@@ -622,6 +622,30 @@ class TypedValues(unittest.TestCase):
         self.assertNotIn("failure", state)
         self.assertIn("CIRCLE", [p["name"] for p in state["params"]])
 
+    def test_a_model_parameter_reads_with_its_default_written_or_computed(self):
+        # Each literal is a traced number (TFloat, TInt) here, and so is a default computed from one.
+        root = project({
+            "frame.py": """
+                from build123d import Box
+                from cad import model
+
+                ARM = 116.0
+                WHEELBASE = model.param("wheelbase", ARM * 2, min=100, max=400)
+                ARMS = model.param("arms", 2 + 2, min=3)
+                THICKNESS = model.param("thickness", 5.0)
+
+                @model
+                def frame():
+                    return Box(WHEELBASE, 20, THICKNESS * ARMS)
+            """,
+        })
+        self.addCleanup(shutil.rmtree, root, True)
+        service = edit.EditService(build=False)
+        self.addCleanup(service.close)
+        state = service.state(str(root / "frame.step"))
+        self.assertTrue(state["ok"], state.get("error"))
+        self.assertEqual([d["formula"] for d in state["dimensions"]][:3], ["ARM*2", "20", "5.0*(2+2)"])
+
 
 # A model-first part, as the agent writes one on the CAD library: build123d by its module, a bare @model,
 # no file written. A rig composes it as the engine composes a child: `plate().shape`.
