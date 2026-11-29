@@ -1230,6 +1230,18 @@ class PartsInOtherUnits(unittest.TestCase):
                 self.assertIn(f"LENGTH = {written}\n", (root / "plate.py").read_text(encoding="utf-8"))
                 self.assertAlmostEqual(self.length(self.service.state(file))["value"], typed_mm, places=6)
 
+    def test_a_named_size_typed_in_another_unit_is_written_in_the_parts(self):
+        # The Sizes list edits the number itself (`literal`), not a dimension: inches included.
+        cases = {"in": ("INCH = 25.4", "6.35 mm", "0.25"), "ft": ("FT = 304.8", "18 in", "1.5"),
+                 "m": ("M = 1000", "320 mm", "0.32"), "km": ("KM = 1000000", "7.5 m", "0.0075")}
+        for name, (constant, typed, written) in cases.items():
+            with self.subTest(name):
+                root, file, state = self.open(unit_plate(name, constant, "2.00" if name == "in" else "1", "1"))
+                width = next(p for p in state["params"] if p["name"] == "WIDTH")
+                changed = self.service.change({"file": file, "literal": width["id"], "text": typed, "files": state["files"]})
+                self.assertTrue(changed["ok"], changed.get("error"))
+                self.assertIn(f"WIDTH = {written}\n", (root / "plate.py").read_text(encoding="utf-8"))
+
     def test_half_a_millimetre_in_a_kilometre_part_is_kept(self):
         root, file, state = self.open(unit_plate("km", *IN_UNITS["km"][:3]))
         dimension = next(d for d in state["dimensions"] if d["formula"] == "LENGTH")

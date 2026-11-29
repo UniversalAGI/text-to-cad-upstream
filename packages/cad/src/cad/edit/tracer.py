@@ -2446,12 +2446,16 @@ def edit(request):
         literal = LITERALS.get(request["literal"])
         if literal is None:
             return {"ok": False, "error": "That number is no longer in the source. Look again."}
+        # A size the part multiplies by its unit is typed in that unit: `6.35 mm` in an inch part is .25.
+        known = STATE[script]
+        length = any(_scale_of_leaf(literal["id"], step) for step in known["steps"])
+        unit = unit_table.unit(known["units"]) if length else unit_table.MM
         try:
-            value = parse_number(request["text"])
+            value = parse_number(request["text"], unit.name)
         except Exception:
             return {"ok": False, "error": f"{request['text']} is not a number."}
         old_value = literal["value"]
-        text = literal_text(value, literal["text"], unit_table.unit(_units_of(request)).code_places)
+        text = literal_text(value, literal["text"], unit.code_places)
         _write_literal(literal, text, files.get(literal["file"]))
         change = {"literal": literal["id"], "name": literal["name"] or literal["text"], "file": literal["file"], "line": literal["line"], "from": literal["text"], "to": text, "was": old_value}
     else:
