@@ -33,6 +33,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
+from cad._internal.units import UNITS
 from cad.edit import authors, line_endings
 
 __all__ = ["EditService", "dependents", "project_root", "script_for", "shared_service"]
@@ -218,7 +219,7 @@ def _project_units(root: Path) -> dict:
         brief = record.get("brief") if folder == root else None
         if not isinstance(brief, dict):
             continue
-        named = {**({"units": brief["units"]} if brief.get("units") in ("in", "mm") else {}),
+        named = {**({"units": brief["units"]} if brief.get("units") in UNITS else {}),
                  **({"material": brief["material"].strip()} if isinstance(brief.get("material"), str) and brief["material"].strip() else {})}
         if named:
             return named

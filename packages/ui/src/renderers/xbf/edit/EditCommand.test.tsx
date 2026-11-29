@@ -39,6 +39,17 @@ it('a fillet waits for edges, then OK writes it with the radius typed', async ()
   });
 });
 
+it("a fillet in a foot part opens at the inch's radius in feet, said in feet, and OK writes it so", async () => {
+  const user = userEvent.setup();
+  const fillet = { ...edit('fillet'), state: { units: 'ft', rows: ROWS } };
+  render(<EditCommand edit={fillet as never} names={NAMES} references={[EDGE]} />);
+  const radius = screen.getByRole('textbox', { name: 'Radius' }) as HTMLInputElement;
+  expect(radius.value).toBe('.0025');
+  expect(radius.closest('div')?.parentElement?.textContent).toContain('ft');
+  await user.click(screen.getByRole('button', { name: 'OK' }));
+  expect(fillet.run.mock.calls[0][0].inputs).toEqual({ radius: '.0025' });
+});
+
 it('a pattern copies the feature picked in the history, and Cancel leaves the script alone', async () => {
   const user = userEvent.setup();
   const pattern = edit('pattern', 'block.py:7');

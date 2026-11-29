@@ -8,6 +8,7 @@
 // `segmentCount` offsets into a shared buffer rather than as points, so it can
 // never be snapped against directly.
 
+import { MM, unitOf } from "../units.js";
 import { measureEntityPair } from "./measureEntities.js";
 
 const PLANAR_SURFACE_TYPES = new Set(["plane", "planar"]);
@@ -401,24 +402,23 @@ export function measurePointFromReference({
 /**
  * A measurement between two picks (`exactMeasurementFromPicks`), read in the part's units where the
  * picks say them (`displayUnit`, "in" for an inch part, as its sketches and dimensions read): an
- * exact reading in millimetres becomes inches, the places it is drawn between kept as they are.
+ * exact reading in millimetres becomes that unit's, the places it is drawn between kept as they are.
  */
 export function measurementFromPicks(pickA, pickB) {
   const made = exactMeasurementFromPicks(pickA, pickB);
-  const unit = pickA?.displayUnit || pickB?.displayUnit || "";
-  return unit === "in" ? inInches(made) : made;
+  return measurementInUnit(made, unitOf(pickA?.displayUnit || pickB?.displayUnit));
 }
 
 const LENGTH_KEYS = Object.freeze(["euclidean", "perpendicular", "centerDistance", "minDistance"]);
 
-/** A measurement in millimetres read in inches: its lengths and its delta, nothing it is drawn by. */
-export function inInches(measurement) {
+/** A measurement in millimetres read in `unit` (`units.js`): its lengths and its delta, nothing it is drawn by. */
+export function measurementInUnit(measurement, unit) {
   if (!measurement || measurement.unit !== "mm" || measurement.approximate === true) return measurement;
-  const converted = { ...measurement, unit: "in" };
+  const converted = { ...measurement, unit: unit.name };
   for (const key of LENGTH_KEYS) {
-    if (typeof measurement[key] === "number") converted[key] = measurement[key] / 25.4;
+    if (typeof measurement[key] === "number") converted[key] = measurement[key] / unit.mmPer;
   }
-  if (Array.isArray(measurement.delta)) converted.delta = measurement.delta.map(value => value / 25.4);
+  if (Array.isArray(measurement.delta)) converted.delta = measurement.delta.map(value => value / unit.mmPer);
   return converted;
 }
 
@@ -497,23 +497,23 @@ function exactMeasurementFromPicks(pickA, pickB) {
  */
 export function entityMeasurementFromPick(pick, { faceArea = null } = {}) {
   const made = exactEntityFromPick(pick, { faceArea });
-  return pick?.displayUnit === "in" ? entityInInches(made) : made;
+  return entityInUnit(made, unitOf(pick?.displayUnit));
 }
 
 /**
- * A single pick's reading in millimetres read in inches, as an inch part shows it: its place,
- * lengths and radii, and its area. Its normal and what it is stay as they are.
+ * A single pick's reading in millimetres read in `unit` (`units.js`), as a part in it shows it: its
+ * place, lengths and radii, and its area. Its normal and what it is stay as they are.
  */
-export function entityInInches(entity) {
+export function entityInUnit(entity, unit) {
   if (!entity || entity.unit !== "mm") return entity;
-  const converted = { ...entity, unit: "in" };
+  const converted = { ...entity, unit: unit.name };
   for (const key of ["length", "radius", "diameter", "majorRadius", "minorRadius"]) {
-    if (typeof entity[key] === "number") converted[key] = entity[key] / 25.4;
+    if (typeof entity[key] === "number") converted[key] = entity[key] / unit.mmPer;
   }
   for (const key of ["point", "center"]) {
-    if (isFinitePoint(entity[key])) converted[key] = entity[key].map(value => value / 25.4);
+    if (isFinitePoint(entity[key])) converted[key] = entity[key].map(value => value / unit.mmPer);
   }
-  if (typeof entity.area === "number") converted.area = entity.area / 25.4 ** 2;
+  if (typeof entity.area === "number") converted.area = entity.area / unit.mmPer ** 2;
   return converted;
 }
 
@@ -620,8 +620,8 @@ export function formatMeasurement(measurement, { precision = 2 } = {}) {
     const unit = measurement.unit || "";
     return `≈ ${value.toFixed(APPROXIMATE_DECIMALS[unit] ?? 2)}${unit ? ` ${unit}` : ""}`;
   }
-  // An inch reading one place finer than a millimetre one, as an inch drawing's dimensions are.
-  const places = roundedPrecision(precision) + (measurement.unit === "in" ? 1 : 0);
+  // A reading as many places finer than a millimetre one as its unit's lengths are: an inch one, one.
+  const places = roundedPrecision(precision) + unitOf(measurement.unit).places - MM.places;
   return `${value.toFixed(places)} ${measurement.unit || "mm"}`;
 }
 
@@ -657,8 +657,8 @@ export function formatEntityMeasurement(entity, { precision = 2 } = {}) {
     return "";
   }
   const unit = entity.unit || "mm";
-  // An inch reads to one more place, as a two-pick measurement does.
-  const digits = roundedPrecision(precision) + (unit === "in" ? 1 : 0);
+  // As many places finer than a millimetre as a two-pick measurement reads its unit to.
+  const digits = roundedPrecision(precision) + unitOf(unit).places - MM.places;
   if (Array.isArray(entity.point)) {
     // A vertex: where it is, as a position reads (no unit after each axis).
     return `${entity.point.map((value, axis) => `${"XYZ"[axis]} ${(Math.abs(value) < 0.5 * 10 ** -digits ? 0 : value).toFixed(digits)}`).join("  ")} ${unit}`;

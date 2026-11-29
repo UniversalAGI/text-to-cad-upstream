@@ -90,7 +90,7 @@ build123d shape works: a drawing takes geometry, not a file.
 - `size`: ISO 216's `A4`, `A3`, `A2`, `A1`, `A0`, or ASME Y14.1's `A` (11 × 8.5
   in), `B`, `C`, `D`, `E`, landscape, with a zone grid.
   `None` lets `three_views` choose: the smallest of A4 to A2 (A to C on an inch
-  sheet) that draws the part at 1:1 or larger, else A3 (B) at a reduced scale;
+  or foot sheet) that draws the part at 1:1 or larger, else A3 (B) at a reduced scale;
   with `scale` fixed, the smallest sheet of that series that holds the views at it.
 - `scale`: 1 = 1:1, 0.5 = 1:2, 2 = 2:1. Values stay true size at any scale.
   `None` lets `three_views` choose the largest standard scale, up to 10:1, that
@@ -106,18 +106,22 @@ build123d shape works: a drawing takes geometry, not a file.
   refused. A field left empty prints as an empty,
   captioned cell. Nothing is stamped from the clock. The drawing function's
   name prints small under the title, so a print leads back to its script.
-- `units`: `"mm"` or `"in"`; anything else is refused. The model is in
-  millimetres either way. On an inch sheet what the sheet measures (dimension
-  values, callout sizes and depths, a hole table's X and Y) prints in inches as
-  ASME Y14.5 writes them: three places, trailing zeros kept, no zero before the
-  point (`.250`, `1.375`). What you state is in inches too, as a drafter writes
-  it on that sheet: `tol`, `limits`, a `Frame`'s tolerance and the sizes a
+- `units`: `"mm"`, `"in"`, `"m"`, `"km"` or `"ft"`; anything else is refused.
+  The model is in millimetres whichever it is. On an inch sheet what the sheet
+  measures (dimension values, callout sizes and depths, a hole table's X and Y)
+  prints in inches as ASME Y14.5 writes them: three places, trailing zeros kept,
+  no zero before the point (`.250`, `1.375`); a foot sheet prints feet the same
+  way, to four places (`.2500`). A metre sheet prints metres to four places and
+  a kilometre sheet kilometres to seven, as millimetres print: trailing zeros
+  dropped, the zero before the point kept (`0.025`). What you state is in the
+  sheet's unit too, as a drafter writes it on that sheet: `tol`, `limits`, a `Frame`'s tolerance and the sizes a
   callout is checked against (`hole(diameter=, depth=, cbore=, csk=)`, a
   thread's `depth`, `slot(width=, length=, depth=)`, `diameter(size=)`,
   `radius(size=)`); a tolerance or limit prints as given (`tol=0.005` reads
   `±.005`). Model points stay model millimetres, and `at`, `offset` and
   `text_height` sheet millimetres. Angles, scales and thread designations read
-  the same on either sheet. The title block's UNITS cell reads `MM` or `IN`.
+  the same on every sheet. The title block's UNITS cell reads the unit: `MM`,
+  `IN`, `M`, `KM` or `FT`.
 - `projection`: `"THIRD ANGLE"` or `"FIRST ANGLE"`. It sets the arrangement
   `three_views` makes and the projection symbol the title block draws.
 - `general_tolerance="ISO 2768-m"`: a note, "TOLERANCES PER ISO 2768-m UNLESS
@@ -385,8 +389,8 @@ when the part leaves no such edge sharp: `FILLETS` when every inside corner is
 filleted, and `ROUNDS` or `CHAMFERS 1 × 45°` (whichever is commoner) when every
 outside edge is rounded or chamfered. Each gives the commonest size. A part
 with sharp edges of both kinds gets no notes; an empty list is the right
-answer for it. For an inch sheet, `geometry_notes(part, units="in")` writes
-the sizes in inches (`FILLETS R.125`).
+answer for it. For a sheet in another unit, `units=` writes the sizes in it:
+`geometry_notes(part, units="in")` gives `FILLETS R.125`.
 
 A blend is a part-cylinder or torus face tangent to the two faces it joins; a
 chamfer is a narrow flat strip bevelling a square edge, or a short cone

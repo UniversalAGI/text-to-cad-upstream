@@ -18,12 +18,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+from cad._internal.units import UNITS, unit
+
 # The title block's fields the panel edits, in the order a Sheet is written with them.
 FIELDS = ("title", "part_number", "material", "revision", "author")
 # ISO 216 sizes, then ASME Y14.1's lettered inch sizes, as `cad.eng_drawing.SHEET_SIZES` names them.
 SIZES = ("A4", "A3", "A2", "A1", "A0", "A", "B", "C", "D", "E")
-# The units a sheet prints, as `cad.eng_drawing.UNITS` names them; a script that names none prints mm.
-UNITS = ("mm", "in")
 # Keywords whose numbers a drafter states in the sheet's unit (tolerances, limits, the sizes a callout
 # is checked against): an inch sheet reads them as inches, so the unit cannot change under them.
 _STATED_LENGTHS = frozenset({"tol", "limits", "tolerance", "diameter", "size", "depth", "cbore", "csk", "width", "length"})
@@ -100,7 +100,7 @@ def _template(name: str, head: str, reads: str, *, material: str, units: str) ->
     fields = [f'title="{title}"', f'part_number="{title.replace(" ", "-")}"']
     if material:
         fields.append(f'material="{material.upper()}"')
-    fields += ['revision="A"', *([f'units="{units}"'] if units == "in" else [])]
+    fields += ['revision="A"', *([f'units="{units}"'] if units != "mm" else [])]
     return f'''{head}
 
 
@@ -200,11 +200,11 @@ def change(text: str, sheet: dict) -> tuple[str, str]:
         raise DrawingError(f"A sheet is {', '.join(SIZES)}.")
     units = str(sheet.get("units") or was["units"]).lower()
     if units not in UNITS:
-        raise DrawingError(f"A sheet prints {' or '.join(UNITS)}.")
+        raise DrawingError(f"A sheet prints {', '.join(UNITS[:-1])} or {UNITS[-1]}.")
     stated = _stated_lengths(tree, call) if units != was["units"] else []
     if stated:
-        raise DrawingError(f"The drawing states {', '.join(stated)} in {was['units']}, and an {units} sheet would read them as {units}. "
-                           f"Ask the agent to change the drawing to {units}, restating them.")
+        raise DrawingError(f"The drawing states {', '.join(stated)} in {unit(was['units']).word}, and a sheet in {unit(units).word} "
+                           f"would read them as {unit(units).word}. Ask the agent to change the drawing to {units}, restating them.")
     kept = [keyword for keyword in call.keywords if keyword.arg not in ("size", "scale", "units", *FIELDS)]
     written = [f'"{size}"']
     for field in FIELDS:

@@ -36,8 +36,6 @@ import { ConfirmButtons } from "./ConfirmButtons.jsx";
 import { nxPlane, treeTitles } from "./nx.js";
 import { EDIT_TEXT_CLASSES } from "./editText.js";
 
-const UNIT_MARKS = Object.freeze({ mm: "mm", in: "in" });
-
 /**
  * Whether the browser floats a card in the dialog's place beside the design tree (`card`): the open
  * command's or sketch's panel, a panel the toolbar opened (Measure Bodies, Expressions...; the Drawing
@@ -54,7 +52,7 @@ function ValueField({ value, unit, label, disabled, onCommit }) {
   return <span className="flex shrink-0 items-center gap-1">
     <FileSheetValueInput value={value} ariaLabel={`${label} value`} disabled={disabled}
       onValueCommit={draft => { const text = String(draft).trim(); if (text && text !== String(value)) onCommit(text); }} />
-    <span className="w-4 text-tiny text-muted-foreground">{UNIT_MARKS[unit] || unit || ""}</span>
+    <span className="w-4 text-tiny text-muted-foreground">{unit || ""}</span>
   </span>;
 }
 

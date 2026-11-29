@@ -13,6 +13,8 @@
  * largest diameter, so the head sits flush.
  */
 
+import { IN, MM, sizeText, unitOf } from "@cad/core/lib/units.js";
+
 // size, pitch, tap drill, clearance [close, normal, loose], socket head [diameter, height], flat head diameter (none below M3).
 const ISO = Object.freeze([
   ["M1.6", 0.35, 1.25, [1.7, 1.8, 2.0], [3.0, 1.6], null],
@@ -41,7 +43,7 @@ const ANSI = Object.freeze([
 
 /** The standards, as Hole Wizard's Standard names them, each in its own unit. */
 export const HOLE_STANDARDS = Object.freeze([{ value: "iso", label: "ISO" }, { value: "ansi", label: "ANSI Inch" }]);
-const UNIT = Object.freeze({ iso: "mm", ansi: "in" });
+const UNIT = Object.freeze({ iso: MM, ansi: IN });
 // What a counterbore clears the head by, across: 1 mm, or 1/32 in.
 const HEAD_CLEARANCE = Object.freeze({ iso: 1, ansi: 1 / 32 });
 const CSK_ANGLE = Object.freeze({ iso: 90, ansi: 82 });
@@ -50,8 +52,11 @@ const FITS = Object.freeze({
   ansi: [{ value: "close", label: "Close" }, { value: "normal", label: "Normal" }],
 });
 
-/** The standard a part starts with: ANSI Inch in an inch part, else ISO. */
-export const defaultStandard = units => (units === "in" ? "ansi" : "iso");
+/** The standard a part starts with: ANSI Inch in an inch or foot part, else ISO. */
+export const defaultStandard = units => (unitOf(units).customary ? "ansi" : "iso");
+
+/** The angle a standard's flat heads are countersunk at, as the Hole panel types it. */
+export const countersinkAngle = standard => String(CSK_ANGLE[standard]);
 
 /** The size a part's Hole opens with: M3, or #4-40 in an inch part. */
 export const defaultSize = standard => (standard === "ansi" ? "#4-40" : "M3");
@@ -76,11 +81,10 @@ export function holeSizeOptions(standard, type) {
 }
 
 // A length in a standard's unit, in the part's, as the panel types one: ".1285" in inches, "3.4" in millimetres.
+// To a hundredth of a millimetre or finer, as the tables give them: 2 places in millimetres, 4 in inches.
 function typed(value, from, units) {
-  const to = units === "in" ? "in" : "mm";
-  const converted = from === to ? value : from === "mm" ? value / 25.4 : value * 25.4;
-  const text = Number(converted.toFixed(to === "in" ? 4 : 2)).toString();
-  return to === "in" ? text.replace(/^0\./, ".") : text;
+  const to = unitOf(units);
+  return sizeText((value * from.mmPer) / to.mmPer, to, Math.ceil(Math.log10(to.mmPer * 100) - 1e-9));
 }
 
 /**
@@ -103,7 +107,7 @@ export function holeFill(values, units) {
   }
   if (values.type === "countersink" && found.flat) {
     filled.csk_diameter = typed(found.flat, unit, units);
-    filled.csk_angle = String(CSK_ANGLE[standard]);
+    filled.csk_angle = countersinkAngle(standard);
   }
   return filled;
 }

@@ -4,23 +4,21 @@
  * what each sends, what the note of a hand change says, and the undo history of hand changes.
  */
 
-import { calloutValues, defaultSize, defaultStandard, holeCallout, holeFill } from "./holeSizes.js";
+import { IN, MM, decimals, sizeText, unitOf } from "@cad/core/lib/units.js";
+import { calloutValues, countersinkAngle, defaultSize, defaultStandard, holeCallout, holeFill } from "./holeSizes.js";
 import { elementOf, isEdgeItem, isFaceItem } from "./selectors.js";
 
 const ACRONYMS = new Set(["id", "od", "pcb", "usb", "led", "cnc", "fdm", "sla"]);
-const UNIT_WORDS = Object.freeze({ mm: "Millimeters", in: "Inches", cm: "Centimeters", m: "Meters" });
-const UNIT_MARKS = Object.freeze({ mm: "mm", in: "in", cm: "cm", m: "m" });
 // The tracer's kinds, in the words a CAD tree uses for them.
 const KIND_NAMES = Object.freeze({ Join: "Combine", Move: "Move", Cut: "Cut", Intersect: "Intersect" });
 // A command's sizes, in the part's own units, as it opens: small next to a part a hand holds.
 // A counterbore and a countersink open twice the hole's diameter (a counterbore as deep as the hole
-// is wide), a countersink at 90 degrees in a metric part and 82 in an inch one, as flat-head screws
-// are made; a draft at 1 degree. Starting values, typed over.
+// is wide), a countersink at its screws' angle (`countersinkAngle`); a draft at 1 degree. Starting
+// values, typed over.
 const DEFAULTS = Object.freeze({
-  mm: { radius: "1", distance: "1", diameter: "3", depth: "5", thickness: "1", spacing: "10", cbore: "6", cboreDepth: "3", csk: "6",
-    cskAngle: "90", draft: "1" },
+  mm: { radius: "1", distance: "1", diameter: "3", depth: "5", thickness: "1", spacing: "10", cbore: "6", cboreDepth: "3", csk: "6" },
   in: { radius: ".03", distance: ".03", diameter: ".125", depth: ".25", thickness: ".04", spacing: ".5", cbore: ".25", cboreDepth: ".125",
-    csk: ".25", cskAngle: "82", draft: "1" },
+    csk: ".25" },
 });
 const HISTORY_LIMIT = 50;
 
@@ -35,12 +33,23 @@ export function sizeName(name) {
 }
 
 /** The project's units in words, for the ribbon: "Inches". */
-export const unitWord = units => UNIT_WORDS[units] || String(units || "");
+export const unitWord = units => unitOf(units).word;
 
 /** A value with its unit as the panels show it: "2.80 in"; an angle or a count keeps its own. */
 export function withUnit(text, unit) {
-  const mark = UNIT_MARKS[unit] || unit || "";
-  return mark ? `${text} ${mark}` : String(text);
+  return unit ? `${text} ${unit}` : String(text);
+}
+
+/**
+ * Starting sizes picked for a millimetre part and an inch one (`sizes.mm`, `sizes.in`, as typed), in a part's
+ * `units`: its own where picked, else its system's, a customary unit's from the inch's and a metric one's
+ * from the millimetre's, converted to the places it shows.
+ */
+export function startingSizes(sizes, units) {
+  const unit = unitOf(units);
+  if (sizes[unit.name]) return sizes[unit.name];
+  const from = unit.customary ? IN : MM;
+  return Object.fromEntries(Object.entries(sizes[from.name]).map(([key, text]) => [key, sizeText((Number(text) * from.mmPer) / unit.mmPer, unit)]));
 }
 
 /**
@@ -323,7 +332,6 @@ export function planeOutline(name, bounds) {
 
 // ---- what the view previews of a command, and the way it goes --------------------------------
 
-const MM_PER_UNIT = Object.freeze({ mm: 1, in: 25.4, cm: 10, m: 1000 });
 const END_WORDS = Object.freeze({ through: "Through All", next: "Up To Next", surface: "Up To Surface", vertex: "Up To Vertex" });
 const AXES = Object.freeze({ X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] });
 // The origin's planes by the axes they hold, as Mirror names them.
@@ -369,7 +377,7 @@ export function extrudePreview(id, values, { units = "mm", sketch = null, frame 
   const reverse = end !== "mid" && Boolean(values.reverse);
   // A thin feature's wall, like a depth written as a size's name, is the server's to preview.
   if (depth === null || !(depth > 0) || values.thin) return { ...base, reverse, arrowOnly: true, label };
-  return { ...base, depth: depth * (MM_PER_UNIT[units] || 1), reverse, label };
+  return { ...base, depth: depth * unitOf(units).mmPer, reverse, label };
 }
 
 /**
@@ -384,7 +392,7 @@ function secondDirection(values, end, units) {
   if (values.end2 === "through") return { through2: true, taper2, label2: END_WORDS.through };
   const depth = plainNumber(values.depth2);
   const label2 = sizeTag(values.depth2, units);
-  return depth !== null && depth > 0 ? { depth2: depth * (MM_PER_UNIT[units] || 1), taper2, label2 } : { arrowOnly: true, taper2, label2 };
+  return depth !== null && depth > 0 ? { depth2: depth * unitOf(units).mmPer, taper2, label2 } : { arrowOnly: true, taper2, label2 };
 }
 
 /**
@@ -395,11 +403,10 @@ function secondDirection(values, end, units) {
  * Never less than the smallest the panel shows.
  */
 export function draggedDepth(reached, end, units = "mm") {
-  const places = units === "in" ? 3 : 2;
-  const perUnit = MM_PER_UNIT[units] || 1;
-  const depth = Math.max(10 ** -places, ((end === "mid" ? 2 : 1) * reached) / perUnit);
-  const text = String(Number(depth.toFixed(places)));
-  return { text, mm: Number(text) * perUnit };
+  const { places, mmPer } = unitOf(units);
+  const depth = Math.max(10 ** -places, ((end === "mid" ? 2 : 1) * reached) / mmPer);
+  const text = decimals(depth, places);
+  return { text, mm: Number(text) * mmPer };
 }
 
 /**
@@ -433,7 +440,7 @@ export function patternPreview(values, units = "mm") {
   const count = plainNumber(values.count);
   const axis = AXES[String(values.direction || "X").toUpperCase()];
   if (!axis || spacing === null || !(spacing > 0) || count === null || !(count >= 2)) return null;
-  return { mark: "pattern", along: axis.map(value => (values.reverse ? -value || 0 : value)), spacing: spacing * (MM_PER_UNIT[units] || 1),
+  return { mark: "pattern", along: axis.map(value => (values.reverse ? -value || 0 : value)), spacing: spacing * unitOf(units).mmPer,
     count: Math.round(count), label: sizeTag(values.spacing, units) };
 }
 
@@ -470,7 +477,7 @@ export function holePreview(values, units = "mm", face = null) {
   const length = normal ? Math.hypot(Number(normal[0]), Number(normal[1]), Number(normal[2])) : 0;
   if (!center || !(length > 0)) return null;
   const unit = Array.from(normal, value => Number(value) / length);
-  const mm = MM_PER_UNIT[units] || 1;
+  const mm = unitOf(units).mmPer;
   // Each hole's place on the face: its offsets from the face's center, put back on the face's plane.
   const placeOf = given => {
     const moved = ["x", "y", "z"].map(axis => (plainNumber(given[axis]) ?? 0) * mm);
@@ -556,7 +563,7 @@ export function planePreview(values, face = null, bounds = null, units = "mm") {
   } else return null;
   const length = Math.hypot(...normal) || 1;
   const along = normal.map(value => ((values.flip ? -1 : 1) * value) / length || 0);
-  const moved = distance * (MM_PER_UNIT[units] || 1);
+  const moved = distance * unitOf(units).mmPer;
   const unitNormal = normal.map(value => value / length);
   // At angle: the normal turned about the plane's own X or Y axis (Y = Z x X), by the right hand.
   const degrees = turnedAngle(values.angle);
@@ -632,44 +639,47 @@ export function mirrorOutline(mark, bounds) {
 }
 
 const GRAMS_PER_OUNCE = 28.349523125;
+const GRAMS_PER_POUND = 453.59237;
+// An area's or a volume's places: one finer than a length's for each place a length is finer than a millimetre's.
+const powerPlaces = unit => 2 * unit.places - MM.places;
 
 /**
  * Mass Properties as SolidWorks lists them, in the part's units (`mass`, as `cad/edit` works
  * them out in millimetres): its mass in a material of `density` g/cm^3 (grams, or ounces with the
- * grams beside them in an inch part; none without a material), its volume, surface area, center of
- * mass and overall size.
+ * grams beside them in an inch or foot part; none without a material), its volume, surface area,
+ * center of mass and overall size.
  */
 export function massRows(mass, units, density = null) {
-  const inch = units === "in";
-  const unitWord = inch ? "in" : "mm";
+  const unit = unitOf(units);
   const said = (value, places) => Number(value.toFixed(places)).toLocaleString("en-US", { maximumFractionDigits: places });
-  const length = value => said(inch ? value / 25.4 : value, inch ? 3 : 2);
+  const length = value => said(value / unit.mmPer, unit.places);
   const rows = [];
   if (density) {
     const grams = (mass.volume * density) / 1000;
-    rows.push({ label: "Mass", value: inch ? `${said(grams / GRAMS_PER_OUNCE, 3)} oz (${said(grams, 2)} g)`
+    rows.push({ label: "Mass", value: unit.customary ? `${said(grams / GRAMS_PER_OUNCE, 3)} oz (${said(grams, 2)} g)`
       : grams >= 1000 ? `${said(grams / 1000, 3)} kg` : `${said(grams, 2)} g` });
   }
-  rows.push({ label: "Volume", value: `${said(inch ? mass.volume / 25.4 ** 3 : mass.volume, inch ? 4 : 2)} ${unitWord}³` });
-  rows.push({ label: "Surface area", value: `${said(inch ? mass.area / 25.4 ** 2 : mass.area, inch ? 4 : 2)} ${unitWord}²` });
-  ["X", "Y", "Z"].forEach((axis, index) => rows.push({ label: `Center of mass ${axis}`, value: `${length(mass.center[index])} ${unitWord}` }));
-  rows.push({ label: "Overall size", value: `${[0, 1, 2].map(axis => length(mass.box[1][axis] - mass.box[0][axis])).join(" x ")} ${unitWord}` });
+  rows.push({ label: "Volume", value: `${said(mass.volume / unit.mmPer ** 3, powerPlaces(unit))} ${unit.name}³` });
+  rows.push({ label: "Surface area", value: `${said(mass.area / unit.mmPer ** 2, powerPlaces(unit))} ${unit.name}²` });
+  ["X", "Y", "Z"].forEach((axis, index) => rows.push({ label: `Center of mass ${axis}`, value: `${length(mass.center[index])} ${unit.name}` }));
+  rows.push({ label: "Overall size", value: `${[0, 1, 2].map(axis => length(mass.box[1][axis] - mass.box[0][axis])).join(" x ")} ${unit.name}` });
   return rows;
 }
 
 /**
  * The part's moments of inertia, as SolidWorks' Mass Properties lists them once it has a material:
  * Lxx, Lyy and Lzz about the center of mass along the part's axes, then the principal moments
- * Px <= Py <= Pz with the axis each is about. In g·mm², or lb·in² in an inch part. None without a
- * density, or when the server gave no moments.
+ * Px <= Py <= Pz with the axis each is about. In grams by the part's unit squared (g·mm²), or
+ * pounds in an inch or foot part (lb·in²). None without a density, or when the server gave no moments.
  */
 export function inertiaRows(mass, units, density = null) {
   if (!density || !mass?.inertia || !mass?.principal) return [];
-  const inch = units === "in";
-  // The server's per unit density (mm^5), times g/mm^3; in an inch part, pounds and square inches.
-  const scale = (density / 1000) * (inch ? 1 / 453.59237 / 25.4 ** 2 : 1);
-  const word = inch ? "lb·in²" : "g·mm²";
-  const said = value => `${Number((value * scale).toPrecision(5)).toLocaleString("en-US", { maximumFractionDigits: 6 })} ${word}`;
+  const unit = unitOf(units);
+  // The server's per unit density (mm^5), times g/mm^3, in the part's mass and length units.
+  const scale = ((density / 1000) * (unit.customary ? 1 / GRAMS_PER_POUND : 1)) / unit.mmPer ** 2;
+  const word = `${unit.customary ? "lb" : "g"}·${unit.name}²`;
+  // Five figures however small, as a part in metres or feet makes them.
+  const said = value => `${(value * scale).toLocaleString("en-US", { maximumSignificantDigits: 5 })} ${word}`;
   const axis = vector => `(${vector.map(part => Number(part.toFixed(3)) + 0).join(", ")})`;
   return [
     ...["xx", "yy", "zz"].map((name, index) => ({ label: `L${name}`, value: said(mass.inertia[index][index]) })),
@@ -765,7 +775,7 @@ export const editCommand = id => EDIT_COMMANDS.find(command => command.id === id
 
 /** A command's inputs as it opens, in the part's units: what the panel shows before anything is typed. */
 export function commandDefaults(id, units) {
-  const size = DEFAULTS[units] || DEFAULTS.mm;
+  const size = startingSizes(DEFAULTS, units);
   switch (id) {
     case "fillet": return { radius: size.radius };
     // Chamfer's types: one distance both ways, a distance each way, or a distance and an angle.
@@ -776,12 +786,12 @@ export function commandDefaults(id, units) {
       const sized = { type: "simple", standard, size: defaultSize(standard), fit: "normal" };
       // Blind by default, as SolidWorks' Hole Wizard opens.
       return { ...sized, diameter: size.diameter, depth: size.depth, through: false, x: "0", y: "0", z: "0", more: [],
-        cbore_diameter: size.cbore, cbore_depth: size.cboreDepth, csk_diameter: size.csk, csk_angle: size.cskAngle, ...holeFill(sized, units) };
+        cbore_diameter: size.cbore, cbore_depth: size.cboreDepth, csk_diameter: size.csk, csk_angle: countersinkAngle(standard), ...holeFill(sized, units) };
     }
     case "shell": return { thickness: size.thickness, outward: false };
     case "offset_face": return { distance: size.distance, reverse: false };
     // A draft's neutral plane is picked: an origin plane's name, or "face" for a face of the part.
-    case "draft": return { angle: size.draft, neutral: "", reverse: false };
+    case "draft": return { angle: "1", neutral: "", reverse: false };
     // A plane's first reference is picked: an origin plane's name, or a face of the part.
     case "plane": return { reference: "", distance: size.depth, flip: false, angle: "0", about: "x", end: "start" };
     case "mirror": return { plane: "YZ" };
@@ -884,13 +894,12 @@ export function patternAxis(items = []) {
  */
 export function clickOffsets(point, center, normal, units) {
   if (!point || !center) return null;
-  const scale = units === "in" ? 1 / 25.4 : 1;
-  const places = units === "in" ? 3 : 2;
+  const { places, mmPer } = unitOf(units);
   const axes = faceOffsetAxes(normal);
   if (!axes.length) return null;
   return Object.fromEntries(axes.map(axis => {
     const index = "xyz".indexOf(axis);
-    return [axis, String(Number(((point[index] - center[index]) * scale).toFixed(places)))];
+    return [axis, decimals((point[index] - center[index]) / mmPer, places)];
   }));
 }
 
@@ -1256,9 +1265,8 @@ export function timeAgo(time, now = Date.now() / 1000) {
 /** A volume a comparison found, in the part's units cubed: "4.29 mm³", "0.26 in³"; a dash when it could not be worked out. */
 export function compareVolume(volume, units = "mm") {
   if (typeof volume !== "number" || !Number.isFinite(volume)) return "-";
-  const inches = units === "in";
-  const value = inches ? volume / 25.4 ** 3 : volume;
-  return `${Number(value.toFixed(inches ? 4 : 2))} ${inches ? "in" : "mm"}³`;
+  const unit = unitOf(units);
+  return `${decimals(volume / unit.mmPer ** 3, powerPlaces(unit))} ${unit.name}³`;
 }
 
 /** What the agent is told of Make Drawing or a change to the drawing's sheet: what was done, and the PDF it wrote. */
@@ -1396,17 +1404,16 @@ export function pullOf(settings) {
 
 /** Draft Analysis' legend: each class's area, in the part's units squared. */
 export function draftRows(areas, units) {
-  const scale = units === "in" ? 25.4 ** 2 : units === "cm" ? 100 : units === "m" ? 1e6 : 1;
-  const unit = units === "in" ? "in²" : units === "cm" ? "cm²" : units === "m" ? "m²" : "mm²";
-  return DRAFT_ORDER.map(key => ({ key, label: DRAFT_CLASSES[key].label, value: `${Number(((areas?.[key] || 0) / scale).toFixed(units === "in" ? 3 : 1))} ${unit}` }));
+  const unit = unitOf(units);
+  return DRAFT_ORDER.map(key => ({ key, label: DRAFT_CLASSES[key].label,
+    value: `${decimals((areas?.[key] || 0) / unit.mmPer ** 2, powerPlaces(unit) - 1)} ${unit.name}²` }));
 }
 
 // ---- Interference Detection ------------------------------------------------------------------------
 
 /** Interference Detection's results: each overlapping pair, and the volume they share in the part's units cubed. */
 export function interferenceRows(pairs, units) {
-  const scale = units === "in" ? 25.4 ** 3 : units === "cm" ? 1000 : units === "m" ? 1e9 : 1;
-  const unit = units === "in" ? "in³" : units === "cm" ? "cm³" : units === "m" ? "m³" : "mm³";
+  const unit = unitOf(units);
   return (pairs || []).map((pair, index) => ({ key: `${index}:${pair.a}:${pair.b}`, label: `${pair.a} and ${pair.b}`,
-    value: `${Number((pair.volume / scale).toPrecision(3))} ${unit}` }));
+    value: `${Number((pair.volume / unit.mmPer ** 3).toPrecision(3))} ${unit.name}³` }));
 }

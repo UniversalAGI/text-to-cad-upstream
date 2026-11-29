@@ -16,6 +16,7 @@ from cad._internal.drawing_base import (
 )
 from cad._internal.drawing_gdt import _draw_frame
 from cad._internal.drawing_views import _broken_size
+from cad._internal.units import unit
 
 if TYPE_CHECKING:
     from cad.eng_drawing import Sheet
@@ -754,9 +755,9 @@ _LARGEST_SCALE = 10.0
 
 
 #: The sizes a sheet choosing its own size steps through, smallest first: ISO
-#: 216's on a millimetre sheet, ASME Y14.1's lettered ones on an inch sheet.
+#: 216's on a metric sheet, ASME Y14.1's lettered ones on an inch or foot sheet.
 _ISO_SIZES = ("A4", "A3", "A2", "A1", "A0")
-_INCH_SIZES = ("A", "B", "C", "D", "E")
+_ASME_SIZES = ("A", "B", "C", "D", "E")
 #: Of those, the first three are the ones tried for a part the sheet can draw at
 #: full size or larger; a part bigger than that goes on the second (A3, B),
 #: reduced. The two largest are tried only at a scale the author fixed.
@@ -766,8 +767,8 @@ _CHOSEN = 3
 def _sizes(sheet: Sheet) -> tuple[str, ...]:
     """The sizes a sheet steps through, smallest first: the series of the size it
     was given, else its unit's."""
-    if sheet.size in _INCH_SIZES or (sheet.size is None and sheet.units == "in"):
-        return _INCH_SIZES
+    if sheet.size in _ASME_SIZES or (sheet.size is None and unit(sheet.units).customary):
+        return _ASME_SIZES
     return _ISO_SIZES
 
 
@@ -779,10 +780,10 @@ def _choose_size_and_scale(sheet: Sheet, extent, iso, room: dict, gap: float | N
 
     A chosen scale is the largest standard one, up to 10:1 and no larger than
     ``ceiling``, that fits. A chosen size is the smallest of A4 to A2 (A to C on
-    an inch sheet), from the ``floor``-th size up, that draws the part at 1:1 or
-    larger, else A3 or B (or the floor's size, if larger) reduced, or the next size
-    up where no standard scale fits that (scale before sheet); given a fixed
-    scale, it is the smallest sheet from the floor up that fits it. A fixed size
+    an inch or foot sheet), from the ``floor``-th size up, that draws the part at
+    1:1 or larger, else A3 or B (or the floor's size, if larger) reduced, or the
+    next size up where no standard scale fits that (scale before sheet); given a
+    fixed scale, it is the smallest sheet from the floor up that fits it. A fixed size
     or scale is kept. A part too big for a fixed scale takes the largest sheet,
     and the render refuses it, naming the scale that fits."""
     scales = ([c for c in _STANDARD_SCALES if c <= (ceiling or _LARGEST_SCALE) + 1e-9] if sheet.scale is None

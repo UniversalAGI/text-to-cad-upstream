@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { LENGTH_UNITS } from "@cad/core/lib/units.js";
 import {
   FileSheetControlRow,
   FileSheetSettingsSection,
@@ -18,8 +19,8 @@ const SIZES = Object.freeze([
   ...["A4", "A3", "A2", "A1", "A0"].map(size => ({ value: size, label: size })),
   ...["A", "B", "C", "D", "E"].map(size => ({ value: size, label: `${size} (ANSI)` }))
 ]);
-// What the sheet prints its sizes in. An inch sheet prints decimal inches (.250), measured off the part.
-const UNITS = Object.freeze([{ value: "mm", label: "Millimetres" }, { value: "in", label: "Inches" }]);
+// What the sheet prints its sizes in. An inch or foot sheet prints decimals with no zero before the point (.250), measured off the part.
+const UNITS = Object.freeze(LENGTH_UNITS.map(unit => ({ value: unit.name, label: unit.word })));
 // The title block's fields, as its cells name them.
 const FIELDS = Object.freeze([["title", "Title"], ["part_number", "Part number"], ["material", "Material"], ["revision", "Revision"],
   ["author", "Drawn by"]]);

@@ -19,6 +19,8 @@ import keyword
 import re
 from dataclasses import dataclass, field
 
+from cad._internal import units as unit_table
+
 # What draws: the entities, and Convert Entities' edges of the model (`convert`, held On Edge).
 GEOMETRY = ("point", "line", "polyline", "circle", "arc", "three_point_arc", "rectangle", "center_rectangle", "slot", "polygon", "convert",
             "linear_pattern", "circular_pattern", "spline")
@@ -44,14 +46,21 @@ class SketchEditError(Exception):
     """A sketch change that cannot be made, said to the engineer."""
 
 
-def number(value: float) -> str:
-    """A coordinate or size as the script writes it: up to six decimals, no trailing zeros."""
-    value = round(float(value), 6)
+def number(value: float, places: int) -> str:
+    """A coordinate or size as the script writes it: up to ``places`` decimals (the sketch's
+    unit's, ``length_places``), no trailing zeros."""
+    value = round(float(value), places)
     if value == 0:
         return "0"
     if value.is_integer() and abs(value) < 1e12:
         return str(int(value))
-    return f"{value:.6f}".rstrip("0").rstrip(".")
+    return f"{value:.{places}f}".rstrip("0").rstrip(".")
+
+
+def length_places(state: dict) -> int:
+    """The decimals a sketch's lengths are written to: six, or more in a sketch in metres or
+    kilometres (``units.code_places`` of its ``unit``)."""
+    return unit_table.code_places(state["unit"])
 
 
 # ---------------------------------------------------------------------------------------------
@@ -200,6 +209,7 @@ class Names:
     def __init__(self, block: Block, state: dict):
         self.block = block
         self.state = state
+        self.places = length_places(state)
         self.curves = {curve["id"]: curve for curve in state.get("curves", [])}
         self.points = {point["id"]: point for point in state.get("points", [])}
         self.relations = {item["id"]: item for item in [*state.get("relations", []), *state.get("dimensions", [])]}
@@ -318,16 +328,17 @@ def _point_argument(names: Names, ref: dict) -> str:
         x, y = (float(value) for value in ref["at"])
     except (KeyError, TypeError, ValueError):
         raise SketchEditError("A point needs a place.") from None
-    return f"({number(x)}, {number(y)})"
+    return f"({number(x, names.places)}, {number(y, names.places)})"
 
 
-def _typed(value) -> str:
-    """A dimension's value as typed: a number, or a named size of the part with plain arithmetic."""
+def _typed(value, places: int) -> str:
+    """A dimension's value as typed: a number (to ``places`` decimals), or a named size of the part
+    with plain arithmetic."""
     text = str(value if value is not None else "").strip()
     if not text:
         raise SketchEditError("A dimension needs a value.")
     try:
-        return number(float(text))
+        return number(float(text), places)
     except ValueError:
         pass
     if not _TYPED.match(text):
@@ -399,7 +410,7 @@ def _draw(block: Block, names: Names, state: dict, op: dict) -> list[str]:
         radius = float(op.get("radius") or 0)
         if radius <= 0:
             raise SketchEditError("A circle needs a radius more than zero.")
-        lines.append(f"{var} = {s}.circle({_point_argument(names, op.get('center'))}, {number(radius)}{built})")
+        lines.append(f"{var} = {s}.circle({_point_argument(names, op.get('center'))}, {number(radius, names.places)}{built})")
         roles = {"center": f"{var}.center"}
         made = [var]
     elif entity == "arc":
@@ -436,7 +447,7 @@ def _draw(block: Block, names: Names, state: dict, op: dict) -> list[str]:
         if radius <= 0:
             raise SketchEditError("A slot needs a width more than zero.")
         lines.append(f"{arc1}, {line1}, {arc2}, {line2} = {s}.slot({_point_argument(names, op.get('center1'))}, "
-                     f"{_point_argument(names, op.get('center2'))}, {number(radius)}{built})")
+                     f"{_point_argument(names, op.get('center2'))}, {number(radius, names.places)}{built})")
         roles = {"center1": f"{arc1}.center", "center2": f"{arc2}.center"}
         made = [arc1, line1, arc2, line2]
     elif entity == "spline":
@@ -458,7 +469,7 @@ def _draw(block: Block, names: Names, state: dict, op: dict) -> list[str]:
             x, y = (float(value) for value in ref.get("at"))
         except (TypeError, ValueError):
             raise SketchEditError("A point needs a place.") from None
-        lines.append(f"{var} = {s}.point({number(x)}, {number(y)}{built})")
+        lines.append(f"{var} = {s}.point({number(x, names.places)}, {number(y, names.places)}{built})")
         roles = {"at": var}
         made = [var]
     else:
@@ -514,7 +525,7 @@ def _dimension(block: Block, names: Names, op: dict) -> list[str]:
         refs.sort(key=lambda ref: ref in names.curves)
     # A driven (reference) dimension, as SolidWorks makes one the sketch already determines.
     driven = ", driven=True" if op.get("driven") else ""
-    return [f"{block.var}.{kind}({', '.join(names.item(ref) for ref in refs)}, {_typed(op.get('value'))}{driven})"]
+    return [f"{block.var}.{kind}({', '.join(names.item(ref) for ref in refs)}, {_typed(op.get('value'), names.places)}{driven})"]
 
 
 def _keyword(call: ast.Call, name: str) -> ast.keyword | None:
@@ -591,11 +602,12 @@ def copy(text: str, line: int, state: dict, items: list[str], by, path: str = "<
         raise SketchEditError("Select the sketch entities to copy first.")
     written: list[str] = []
     made: dict[str, str] = {}
+    places = length_places(state)
 
     def point(name: str) -> str:
         if name not in made:
             var = vars_.next("Point")
-            written.append(f"{var} = {s}.point({number(points[name]['x'] + dx)}, {number(points[name]['y'] + dy)})")
+            written.append(f"{var} = {s}.point({number(points[name]['x'] + dx, places)}, {number(points[name]['y'] + dy, places)})")
             made[name] = var
         return made[name]
 
@@ -609,7 +621,7 @@ def copy(text: str, line: int, state: dict, items: list[str], by, path: str = "<
             written.append(f"{vars_.next('Line')} = {s}.line({start}, {end}{built})")
         elif kind == "circle":
             center = point(curve["center"])
-            written.append(f"{vars_.next('Circle')} = {s}.circle({center}, {number(float(curve['radius']))}{built})")
+            written.append(f"{vars_.next('Circle')} = {s}.circle({center}, {number(float(curve['radius']), places)}{built})")
         elif kind == "arc":
             center, start, end = point(curve["center"]), point(curve["start"]), point(curve["end"])
             turn = ", clockwise=True" if curve.get("clockwise") else ""
@@ -657,7 +669,7 @@ def set_value(text: str, line: int, state: dict, dimension: str, typed: str, pat
     if call is None or made.method not in DIMENSIONS + TOOLS or not call.args:
         raise SketchEditError(f"{dimension} is not written on a line of its own, so edit mode cannot change it. Ask the agent.")
     edits = TextEdits(text)
-    edits.replace_node(call.args[-1], _typed(typed))
+    edits.replace_node(call.args[-1], _typed(typed, names.places))
     return edits.apply()
 
 
@@ -703,7 +715,7 @@ def explode(text: str, line: int, state: dict, items: list[str], path: str = "<s
             if isinstance(point, ast.Tuple) and len(point.elts) == 2:
                 return _segment(text, point.elts[axis])
             # A corner on an existing point: its place as solved.
-            return number(names.points[name]["x" if axis == 0 else "y"])
+            return number(names.points[name]["x" if axis == 0 else "y"], names.places)
 
         p0, p1, p2, p3 = (names.curves[curve]["start"] for curve in made.curves[:4])
         x0, y0 = coordinate(corner, 0, p0), coordinate(corner, 1, p0)
@@ -851,7 +863,7 @@ def delete(text: str, line: int, state: dict, items: list[str], path: str = "<sk
                 where = names.points.get(point)
                 if kept is None and where is None:
                     raise SketchEditError(f"Line {other.statement.lineno} uses what is deleted in a way edit mode cannot change. Ask the agent.")
-                later_edits.append((at, node, kept or f"({number(where['x'])}, {number(where['y'])})"))
+                later_edits.append((at, node, kept or f"({number(where['x'], names.places)}, {number(where['y'], names.places)})"))
             later_edits += [(at, node, f"{var}[{moved[node.slice.value]}]") for node in refs
                             if node.slice.value in moved and moved[node.slice.value] != node.slice.value]
     for at, node, code in later_edits:
@@ -868,7 +880,7 @@ def delete(text: str, line: int, state: dict, items: list[str], path: str = "<sk
                 edits.replace_node(node, other)
             elif point:
                 where = names.points[point]
-                edits.replace_node(node, f"({number(where['x'])}, {number(where['y'])})")
+                edits.replace_node(node, f"({number(where['x'], names.places)}, {number(where['y'], names.places)})")
     for index in sorted(removed):
         statement = block.body[index]
         edits.remove_lines(statement.lineno, statement.end_lineno)

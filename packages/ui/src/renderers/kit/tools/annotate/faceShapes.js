@@ -10,6 +10,8 @@
 // sides meet at; its whole outline only where no four straight sides are found (as at a view that grazes the face). Lengths
 // are in the part's units to a tenth, directions to a thousandth, angles in degrees to a tenth. Pure.
 
+import { unitOf } from "@cad/core/lib/units.js";
+
 /** How near its level's plane each point of a mark on a face lies, in the part's units. */
 const ON_FACE = 0.05;
 // What a length is said to, in the part's units: how near a shape is said as one must come to the ink.
@@ -18,8 +20,6 @@ const ROUNDING = 0.1;
 const SQUARE_DEGREES = 0.5;
 // A hull's points this near (in the part's units) to the line of their neighbours are on one straight side.
 const STRAIGHT = 1e-3;
-// The part's units in the model's millimetres; units the model is not converted from are its own.
-const MILLIMETRES = Object.freeze({ mm: 1, in: 25.4 });
 // +X within this of a face's normal (the cosine of 10°) lies too steeply across the face to measure along it: +Y does.
 const STEEP = Math.cos(10 * Math.PI / 180);
 // Two marks on one face share its frame where their levels are one plane: normals this near (the cosine of half a degree).
@@ -254,13 +254,13 @@ function shapeOf(item, points, tolerance) {
  *
  * @param {readonly import("./annotation3d.js").AnnotationItem[]} items  The annotation's ink, as `projectAnnotations` makes it.
  * @param {{ units?: string, labelOf?: ((ref: string) => string | null) | null }} [options]  `units`: the part's ("mm", the
- *   default, or "in"; the model's coordinates are millimetres). `labelOf`: what the renderer calls a face by a touch's reference
+ *   default, "in", "m", "km" or "ft"; the model's coordinates are millimetres). `labelOf`: what the renderer calls a face by a touch's reference
  *   token ("Hole (6) · face 12", or its chip's label; "" for a face it has no name for, which goes by its token), and null for a
  *   reference that names no face (an edge). Without it no touch is a face's, and no mark is said to be on one.
  * @returns {FaceShapes[]}
  */
 export function faceShapesOf(items, { units = "mm", labelOf = null } = {}) {
-  const scale = 1 / (MILLIMETRES[units] ?? 1);
+  const scale = 1 / unitOf(units).mmPer;
   const tolerance = ON_FACE / scale;
   const faces = [];
   const arrows = new Set();
@@ -301,7 +301,7 @@ function said(shape) {
  * and its plane, and a line for each shape on it. Empty with no mark on a face.
  *
  * @param {readonly FaceShapes[]} groups  `faceShapesOf`'s.
- * @param {string} [units]  The part's ("mm" or "in").
+ * @param {string} [units]  The part's ("mm", "in", "m", "km" or "ft").
  */
 export function faceShapesText(groups, units = "mm") {
   if (!groups.length) return "";

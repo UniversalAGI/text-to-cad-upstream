@@ -11,6 +11,8 @@ import math
 import re
 from functools import lru_cache
 
+from cad._internal.units import unit
+
 
 #: Sheet sizes, landscape, in millimetres: ISO 216's A4 to A0, and ASME Y14.1's
 #: lettered inch sizes A (11 x 8.5 in) to E (44 x 34 in).
@@ -115,12 +117,6 @@ _MIN_TEXT_MM = 1.6
 #: refused with the first of these that fits rather than an arbitrary ratio.
 _STANDARD_SCALES = (50.0, 20.0, 10.0, 5.0, 2.0, 1.0, 1 / 2, 1 / 2.5, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100,
                     1 / 200, 1 / 500, 1 / 1000)
-#: The units a sheet prints. The model's unit is the millimetre whatever the sheet
-#: prints: an inch sheet divides every length it measures by 25.4, and reads every
-#: length its author states in inches. A title block reading IN over millimetre
-#: values is a drawing that is wrong by 25.4 everywhere and looks right.
-UNITS = ("mm", "in")
-_MM_PER_INCH = 25.4
 
 
 def _fmt(value: float) -> str:
@@ -130,28 +126,30 @@ def _fmt(value: float) -> str:
 
 def _length(value: float, units: str = "mm") -> str:
     """A length measured off the model, in millimetres, as a sheet in ``units``
-    prints it: millimetres to two places, trailing zeros dropped (``12.5``);
-    inches as ASME Y14.5 writes them, to three places, trailing zeros kept
-    (``.250``, ``1.375``)."""
-    if units == "mm":
-        return _fmt(value)
-    return _decimal(f"{value / _MM_PER_INCH:.3f}", units)
+    prints it, to its unit's places (:mod:`cad._internal.units`). A metric unit
+    writes it as ISO 129-1 does, trailing zeros dropped (``12.5``); a customary
+    one as ASME Y14.5 writes the inch, trailing zeros kept (``.250``, ``1.375``).
+    The sheet divides what it measures by its unit's millimetres: a title block
+    reading IN over millimetre values is wrong by 25.4 everywhere and looks right."""
+    sheet_unit = unit(units)
+    text = f"{value / sheet_unit.mm_per:.{sheet_unit.places}f}"
+    return _decimal(text, units) if sheet_unit.customary else text.rstrip("0").rstrip(".") or "0"
 
 
 def _decimal(text: str, units: str) -> str:
-    """A number as the sheet's unit writes it: ISO 129-1's millimetre keeps its
-    zero before the point (0.05), ASME Y14.5's inch leaves it off (.005)."""
-    return re.sub(r"^([+-]?)0\.", r"\1.", text) if units == "in" else text
+    """A number as the sheet's unit writes it: ISO 129-1's metric units keep their
+    zero before the point (0.05), ASME Y14.5's customary ones leave it off (.005)."""
+    return re.sub(r"^([+-]?)0\.", r"\1.", text) if unit(units).customary else text
 
 
 def _mm(value: float, units: str) -> float:
     """A length the author stated on a sheet in ``units``, in the model's millimetres."""
-    return value * _MM_PER_INCH if units == "in" else value
+    return value * unit(units).mm_per
 
 
 def _said(value: float, units: str) -> str:
     """A length the author stated, as a message quotes it back: as they gave it."""
-    return f"{value:g}" if units == "in" else _fmt(value)
+    return _fmt(value) if units == "mm" else f"{value:g}"
 
 
 #: The most decimal places a stated tolerance or limit prints to. A value is printed

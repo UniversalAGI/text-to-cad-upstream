@@ -72,7 +72,7 @@ from cad._internal.drawing_assembly import (
 )
 from cad._internal.drawing_base import (
     _BAND_H, _DETAIL_SIZE, _MARGIN, _NOTE_HEIGHT, _NOTE_INSET, PROJECTIONS, _SAME_PLACE, _SECTION_LETTERS,
-    SHEET_SIZES, _STANDARD_SCALES, _TITLE_H, _TITLE_W, UNITS, VIEW_DIRECTIONS, _cross, _dirs, _dot, _fmt, _length,
+    SHEET_SIZES, _STANDARD_SCALES, _TITLE_H, _TITLE_W, VIEW_DIRECTIONS, _cross, _dirs, _dot, _fmt, _length,
     _look, _p3, _places, _scale_label, _text_width, _view_axes, _where,
 )
 from cad._internal.drawing_gdt import Frame, frame_size
@@ -89,6 +89,7 @@ from cad._internal.drawing_sheet import (
     _default_rooms, _list_room, _require_settled, _settle,
 )
 from cad._internal.drawing_views import _flat_face, _view_extent
+from cad._internal.units import UNITS, unit
 
 
 #: Note 1 of a sheet with a general profile; its frame is drawn after the words.
@@ -799,20 +800,23 @@ class Sheet:
     annotation fit at, and a scale the sheet chose steps down when it renders,
     should the annotation added afterwards need more paper.
 
-    ``units="in"`` makes an inch drawing of the same millimetre model. What the
+    ``units="in"`` makes an inch drawing of the same millimetre model, and
+    ``"m"``, ``"km"`` and ``"ft"`` one in metres, kilometres or feet. What the
     sheet measures off the part -- dimension values, callout sizes and depths, a
-    hole table's X and Y -- prints in inches, as ASME Y14.5 writes them: three
-    places, trailing zeros kept, no zero before the point (``.250``,
-    ``1.375``). What the author states is in inches too, as a drafter writes it
-    on that sheet: ``tol``, ``limits``, a frame's tolerance, and the sizes a
-    callout is checked against (``hole(diameter=, depth=, cbore=, csk=)``, the
-    thread's ``depth``, ``slot(width=, length=, depth=)``, ``diameter(size=)``
-    and ``radius(size=)``). A tolerance or limit prints as given, never rounded.
-    Model points stay model millimetres, and ``at``, ``offset`` and the text
-    height sheet millimetres: they place things, and print nowhere. Angles,
-    scales and thread designations read the same on either sheet. Left to choose
-    its size, an inch sheet takes one of ASME Y14.1's A to E; a millimetre one,
-    ISO 216's A4 to A0.
+    hole table's X and Y -- prints in the sheet's unit: inches as ASME Y14.5
+    writes them, to three places, trailing zeros kept, no zero before the point
+    (``.250``, ``1.375``), and feet the same way to four (``.2500``); metres to
+    four places and kilometres to seven, as millimetres print, trailing zeros
+    dropped (``0.05``). What the author states is in the sheet's unit too, as a
+    drafter writes it on that sheet: ``tol``, ``limits``, a frame's tolerance,
+    and the sizes a callout is checked against (``hole(diameter=, depth=, cbore=,
+    csk=)``, the thread's ``depth``, ``slot(width=, length=, depth=)``,
+    ``diameter(size=)`` and ``radius(size=)``). A tolerance or limit prints as
+    given, never rounded. Model points stay model millimetres, and ``at``,
+    ``offset`` and the text height sheet millimetres: they place things, and
+    print nowhere. Angles, scales and thread designations read the same on every
+    sheet. Left to choose its size, an inch or foot sheet takes one of ASME
+    Y14.1's A to E; a metric one, ISO 216's A4 to A0.
     """
 
     size: str | None = "A3"
@@ -882,9 +886,10 @@ class Sheet:
             raise ValueError(f"scale must be a positive number, or None to let three_views() choose; got "
                              f"{self.scale!r}")
         if self.units not in UNITS:
+            *named, last = (f'{unit(name).word} ("{name}")' for name in UNITS)
             raise ValueError(
-                f"units={self.units!r}: a sheet prints millimetres (\"mm\") or inches (\"in\"). The model is in "
-                "millimetres either way; an inch sheet converts what it measures."
+                f"units={self.units!r}: a sheet prints {', '.join(named)} or {last}. The model is in "
+                "mm whichever it prints; a sheet in another unit converts what it measures."
             )
         # The title block prints this label and `three_views` lays the views out to
         # match it. Accepting any string would print "FIRST ANGLE" over a third-angle

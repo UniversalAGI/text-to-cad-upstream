@@ -1136,3 +1136,140 @@ class TypedUnits(unittest.TestCase):
         self.assertEqual(tracer.parse_number("3"), 3.0)
         with self.assertRaises(ValueError):
             tracer.parse_number("WALL")
+
+    def test_feet_kilometres_and_metres_typed_are_the_parts(self):
+        from cad.edit import tracer
+
+        self.assertAlmostEqual(tracer.parse_number("2 ft", "in"), 24.0)
+        self.assertEqual(tracer.parse_number("2 ft", "ft"), 2.0)
+        self.assertAlmostEqual(tracer.parse_number("12in", "ft"), 1.0)
+        self.assertEqual(tracer.parse_number("0.5 km", "m"), 500.0)
+        self.assertEqual(tracer.parse_number("0.5 km", "km"), 0.5)
+        self.assertAlmostEqual(tracer.parse_number("1 m", "km"), 0.001)
+        self.assertEqual(tracer.parse_number("0.5km", "mm"), 500000.0)
+
+    def test_a_length_shows_to_its_units_places(self):
+        from cad.edit import tracer
+
+        self.assertEqual(tracer.display(1.27, "in"), "0.05")
+        self.assertEqual(tracer.display(1500, "m"), "1.5")
+        self.assertEqual(tracer.display(0.05, "km"), "0.0000001")
+        self.assertEqual(tracer.display(76.2, "ft"), "0.25")
+        # A long size in millimetres is its number, not `1.23457e+06`.
+        self.assertEqual(tracer.display(1234567.0, "mm"), "1234567")
+
+
+# A 50 x 20 x 2 mm plate (ft: 76.2 x 30.48 x 2) sized in metres, kilometres or feet, the unit named
+# in the part as an inch part names `INCH = 25.4`.
+IN_UNITS = {
+    "m": ("M = 1000", ".05", ".02", 50.0, "60mm", ".06", 60.0),
+    "km": ("KM = 1000000", ".00005", ".00002", 50.0, "0.06 m", ".00006", 60.0),
+    "ft": ("FT = 304.8", ".25", ".1", 76.2, "6 in", ".50", 152.4),
+}
+
+
+def unit_plate(name: str, constant: str, length: str, width: str) -> dict[str, str]:
+    factor = constant.split(" = ")[0]
+    return {"plate.py": f"""
+        from build123d import Box
+        from cad import model
+
+        {constant}
+        LENGTH = {length}
+        WIDTH = {width}
+
+        @model
+        def plate():
+            return Box(LENGTH*{factor}, WIDTH*{factor}, 2)
+    """}
+
+
+class PartsInOtherUnits(unittest.TestCase):
+    """A part in metres, kilometres or feet reads, shows and edits its sizes in them, as an inch part does."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.service = edit.EditService(build=False)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.service.close()
+
+    def open(self, files: dict[str, str], records_units: str | None = None) -> tuple[Path, str, dict]:
+        root = project(files)
+        self.addCleanup(shutil.rmtree, root, True)
+        records = studio_records(root, records_units) if records_units else Path(tempfile.mkdtemp(prefix="cadgen-studio-"))
+        self.addCleanup(shutil.rmtree, records, True)
+        patch = mock.patch.dict(os.environ, {"STUDIO_PROJECTS_DIR": str(records)})
+        patch.start()
+        self.addCleanup(patch.stop)
+        file = str(root / "plate.step")
+        state = self.service.state(file)
+        self.assertTrue(state["ok"], state.get("error"))
+        return root, file, state
+
+    @staticmethod
+    def length(state: dict) -> dict:
+        """The plate's Length, as its Box row shows it."""
+        return next(each for each in state["rows"][0]["inputs"] if each["label"] == "Length")
+
+    def test_a_part_naming_its_unit_traces_shows_and_takes_its_sizes_in_it(self):
+        for name, (constant, length, width, length_mm, typed, written, typed_mm) in IN_UNITS.items():
+            with self.subTest(name):
+                root, file, state = self.open(unit_plate(name, constant, length, width))
+                self.assertEqual(state["units"], name)
+                self.assertEqual([(p["name"], p["unit"]) for p in state["params"]], [("LENGTH", name), ("WIDTH", name)])
+                shown = self.length(state)
+                self.assertEqual((shown["display"], shown["unit"]), (length.replace(".", "0.", 1), name))
+                self.assertAlmostEqual(shown["value"], length_mm, places=6)
+                # A size typed in another unit is solved in the part's, then the part is read again in millimetres.
+                dimension = next(d for d in state["dimensions"] if d["formula"] == "LENGTH")
+                self.assertEqual(dimension["display"], shown["display"])
+                changed = self.service.change({"file": file, "dimension": dimension["id"], "text": typed, "files": state["files"]})
+                self.assertTrue(changed["ok"], changed.get("error"))
+                self.assertIn(f"LENGTH = {written}\n", (root / "plate.py").read_text(encoding="utf-8"))
+                self.assertAlmostEqual(self.length(self.service.state(file))["value"], typed_mm, places=6)
+
+    def test_half_a_millimetre_in_a_kilometre_part_is_kept(self):
+        root, file, state = self.open(unit_plate("km", *IN_UNITS["km"][:3]))
+        dimension = next(d for d in state["dimensions"] if d["formula"] == "LENGTH")
+        changed = self.service.change({"file": file, "dimension": dimension["id"], "text": "50.5mm", "files": state["files"]})
+        self.assertTrue(changed["ok"], changed.get("error"))
+        self.assertIn("LENGTH = .0000505\n", (root / "plate.py").read_text(encoding="utf-8"))
+        self.assertAlmostEqual(self.length(self.service.state(file))["value"], 50.5, places=6)
+
+    def test_inch_and_millimetre_sizes_are_still_written_to_six_decimals(self):
+        for constant, length, typed, written in (("INCH = 25.4", "2.00", "2.1234567", "2.123457"), ("MM = 1", "20.0", "20.1234567", "20.123457")):
+            with self.subTest(constant):
+                root, file, state = self.open(unit_plate("", constant, length, "1.00"))
+                dimension = next(d for d in state["dimensions"] if d["formula"] == "LENGTH")
+                changed = self.service.change({"file": file, "dimension": dimension["id"], "text": typed, "files": state["files"]})
+                self.assertTrue(changed["ok"], changed.get("error"))
+                self.assertIn(f"LENGTH = {written}\n", (root / "plate.py").read_text(encoding="utf-8"))
+
+    def test_a_gear_module_named_m_is_not_the_metre(self):
+        root, file, state = self.open({"plate.py": """
+            from build123d import Box
+            from cad import model
+
+            M = 2
+
+            @model
+            def plate():
+                return Box(10*M, 5, 2)
+        """})
+        self.assertEqual(state["units"], "mm")
+        self.assertEqual([p["name"] for p in state["params"]], ["M"])
+        self.assertEqual(next(d for d in state["dimensions"] if d["formula"] == "10*M")["display"], "20")
+
+    def test_a_project_in_feet_shows_a_part_naming_no_unit_in_feet(self):
+        root, file, state = self.open({"plate.py": """
+            from build123d import Box
+            from cad import model
+
+            @model
+            def plate():
+                return Box(30.48, 10, 2)
+        """}, "ft")
+        self.assertEqual(state["units"], "ft")
+        self.assertEqual(next(d for d in state["dimensions"] if d["name"] == "Length")["display"], "0.1")

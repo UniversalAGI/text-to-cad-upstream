@@ -20,6 +20,7 @@ from pathlib import Path
 from cad.edit import line_endings
 from cad.edit.service import _project_units, _python_files, dependents, is_part
 from cad._internal.atomic_replace import replace_atomic
+from cad._internal.units import scripted
 
 __all__ = ["SHARED_FILE", "SizesError", "add_shared", "set_size", "shared_folder", "sizes"]
 
@@ -27,8 +28,6 @@ SHARED_FILE = "sizes.py"
 # A named size is a constant: an upper-case name at a script's top level.
 _NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _NUMBER = re.compile(r"^-?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$")
-# Unit factors the scripts name are not sizes (as edit mode's ``tracer.UNIT_NAMES``).
-_UNITS = {"INCH", "INCHES", "IN", "MM", "MM_PER_IN", "MM_PER_INCH"}
 _SHARED_HEADER = '"""Sizes several parts share. A part uses one by name: `from sizes import WALL`."""\n'
 
 
@@ -66,7 +65,8 @@ def _named(statement: ast.stmt) -> tuple[str, ast.expr] | None:
         target, value = statement.target, statement.value
     else:
         return None
-    if not isinstance(target, ast.Name) or not _NAME.match(target.id) or target.id in _UNITS:
+    # A unit a script multiplies its sizes by (``INCH = 25.4``) is not a size.
+    if not isinstance(target, ast.Name) or not _NAME.match(target.id) or scripted(target.id, _number(value)):
         return None
     return target.id, value
 
@@ -200,10 +200,12 @@ def add_shared(folder: str, name: str, text: str, note: str = "") -> dict:
     what it is for, when there is none yet). No part uses it until one imports it."""
     root = _project(folder)
     named, typed, said = name.strip(), text.strip(), " ".join(note.split())
-    if not _NAME.match(named) or named in _UNITS:
+    if not _NAME.match(named):
         raise SizesError("A size's name is capitals, digits and underscores, starting with a letter, like WALL_THICKNESS.")
     if not _NUMBER.match(typed):
         raise SizesError(f"{named} is a number here, like 12.5.")
+    if scripted(named, float(typed)):
+        raise SizesError(f"{named} = {typed} is a unit the parts multiply sizes by. Give the size another name.")
     path = shared_folder(root) / SHARED_FILE
     source = line_endings.read(path) if path.is_file() else _SHARED_HEADER
     if any(size["name"] == named for size in _sizes_in(source)):

@@ -13,6 +13,7 @@ cover the document that reaches disk.
 from __future__ import annotations
 
 import math
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -1974,8 +1975,10 @@ class SheetFurnitureTests(unittest.TestCase):
     def test_a_unit_the_sheet_does_not_print_in_is_refused(self) -> None:
         from cad.eng_drawing import Sheet
 
-        for units in ("cm", "IN", "inch"):
-            with self.subTest(units=units), self.assertRaisesRegex(ValueError, r'millimetres \("mm"\) or inches'):
+        for units in ("cm", "IN", "inch", "M", "feet"):
+            with self.subTest(units=units), self.assertRaisesRegex(
+                    ValueError, r'millimeters \("mm"\), inches \("in"\), meters \("m"\), kilometers \("km"\) or feet '
+                                r'\("ft"\)'):
                 Sheet("A3", units=units)
 
 
@@ -5797,6 +5800,21 @@ def _inch_plate():
     return Box(101.6, 76.2, 12.7, align=align) - Pos(25.4, 12.7, 0) * Cylinder(3.175, 12.7, align=align)
 
 
+def _title(doc) -> dict:
+    """Each title block caption's value: the text standing in its cell."""
+    from cad._internal.drawing_base import _MARGIN, _TITLE_W
+    from cad._internal.drawing_sheet import _TITLE_CELLS
+
+    msp = doc.modelspace()
+    width = max(p[0] for e in msp.query("LWPOLYLINE[layer=='SHEET']") for p in e.get_points("xy")) + _MARGIN
+    cells = {}
+    for name, (x, y, w, h) in _TITLE_CELLS.items():
+        x0, y0 = width - _MARGIN - _TITLE_W + x, _MARGIN + y
+        cells[name] = [e.dxf.text for e in msp.query("TEXT")
+                       if x0 <= e.dxf.insert.x <= x0 + w and y0 <= e.dxf.insert.y <= y0 + h and e.dxf.text != name]
+    return cells
+
+
 class InchSheetTests(unittest.TestCase):
     """Sheet(units="in"): the model stays in millimetres, and what the sheet
     measures prints in inches, as ASME Y14.5 writes them; what the author states
@@ -5809,20 +5827,6 @@ class InchSheetTests(unittest.TestCase):
         top, front, right = sheet.three_views(_inch_plate())
         return sheet, top, front, right
 
-    def _title(self, doc) -> dict:
-        """Each title block caption's value: the text standing in its cell."""
-        from cad._internal.drawing_base import _MARGIN, _TITLE_W
-        from cad._internal.drawing_sheet import _TITLE_CELLS
-
-        msp = doc.modelspace()
-        width = max(p[0] for e in msp.query("LWPOLYLINE[layer=='SHEET']") for p in e.get_points("xy")) + _MARGIN
-        cells = {}
-        for name, (x, y, w, h) in _TITLE_CELLS.items():
-            x0, y0 = width - _MARGIN - _TITLE_W + x, _MARGIN + y
-            cells[name] = [e.dxf.text for e in msp.query("TEXT")
-                           if x0 <= e.dxf.insert.x <= x0 + w and y0 <= e.dxf.insert.y <= y0 + h and e.dxf.text != name]
-        return cells
-
     def test_what_the_sheet_measures_prints_in_inches(self) -> None:
         from cad._internal.drawing_render import _render_sheet
 
@@ -5834,7 +5838,7 @@ class InchSheetTests(unittest.TestCase):
         self.assertEqual(sorted(_dim_texts(doc)), [".500", "3.000", "4.000"],
                          "three places, trailing zeros kept, no zero before the point")
         self.assertEqual(_callouts(doc), ["%%c.250 THRU"])
-        self.assertEqual(self._title(doc)["UNITS"], ["IN"])
+        self.assertEqual(_title(doc)["UNITS"], ["IN"])
         # The same part on a millimetre sheet reads as it always has.
         sheet, top, front, _right = self._sheet("mm")
         top.overall()
@@ -5843,7 +5847,7 @@ class InchSheetTests(unittest.TestCase):
         doc = _render_sheet(sheet, index=1, count=1, label="mm")
         self.assertEqual(sorted(_dim_texts(doc)), ["101.6", "12.7", "76.2"])
         self.assertEqual(_callouts(doc), ["%%c6.35 THRU"])
-        self.assertEqual(self._title(doc)["UNITS"], ["MM"])
+        self.assertEqual(_title(doc)["UNITS"], ["MM"])
 
     def test_a_hole_table_gives_x_y_and_size_in_inches(self) -> None:
         from cad._internal.drawing_render import _render_sheet
@@ -5939,6 +5943,156 @@ class InchSheetTests(unittest.TestCase):
             lines = [line for line in _unstated(facts) if "fillet" in line]
             self.assertEqual(len(lines), expected, (units, given, lines))
 
+
+
+def _unit_plate(width: float, depth: float, thickness: float, bore: float, at: tuple[float, float]):
+    """A plate, its sizes in millimetres as every model's are, with a hole through it at ``at``."""
+    from build123d import Align, Box, Cylinder, Pos
+
+    align = (Align.CENTER, Align.CENTER, Align.MIN)
+    return Box(width, depth, thickness, align=align) - Pos(*at, 0) * Cylinder(bore / 2, thickness, align=align)
+
+
+#: A plate for a sheet in each unit, sized so its numbers print to the unit's places: its sizes; what the sheet
+#: prints for its width, depth and thickness and its hole; what the author states on it (an equal tolerance on the
+#: thickness, an unequal one on the depth, limits on the width, the hole's diameter and a flatness); and how each
+#: of those prints.
+_UNIT_PLATES = {
+    # 1.2 x 0.8 m and 12.5 mm thick, a 25 mm hole: metres to four places, ISO's zero before the point.
+    "m": ((1200, 800, 12.5, 25, (300, 200)), ("1.2", "0.8", "0.0125", "0.025"),
+          (0.0005, (0.0002, 0.0001), (1.1995, 1.2005), 0.025, 0.0002),
+          ("0.0125{\\H0.70x;±0.0005}", "0.8{\\H0.70x;\\S+0.0002^ -0.0001;}", "\\S1.2005^ 1.1995;", "0.0002")),
+    # 50 x 20 m and 1234.5 mm thick, a 2.5 m hole: kilometres to seven places.
+    "km": ((50000, 20000, 1234.5, 2500, (10000, 5000)), ("0.05", "0.02", "0.0012345", "0.0025"),
+           (0.0001, (0.0002, 0.0001), (0.0499, 0.0501), 0.0025, 0.0001),
+           ("0.0012345{\\H0.70x;±0.0001}", "0.02{\\H0.70x;\\S+0.0002^ -0.0001;}", "\\S0.0501^ 0.0499;", "0.0001")),
+    # 4 x 3 ft and 1.5 in thick, a 3 in hole: feet to four places, as ASME Y14.5 writes the inch.
+    "ft": ((1219.2, 914.4, 38.1, 76.2, (304.8, 152.4)), ("4.0000", "3.0000", ".1250", ".2500"),
+           (0.005, (0.002, 0.0015), (3.995, 4.005), 0.25, 0.002),
+           (".1250{\\H0.70x;±.005}", "3.0000{\\H0.70x;\\S+.0020^ -.0015;}", "\\S4.005^ 3.995;", ".002")),
+}
+
+
+class SheetUnitTests(unittest.TestCase):
+    """Sheet(units="m", "km" or "ft"): the model stays in millimetres, and what the
+    sheet measures prints in its unit, to the unit's places; a metre or kilometre
+    sheet as ISO 129-1 writes millimetres, a foot sheet as ASME Y14.5 writes the
+    inch. What the author states on it is in its unit, and prints as given."""
+
+    def _sheet(self, units: str, **fields):
+        from cad.eng_drawing import Sheet
+
+        sizes = _UNIT_PLATES[units][0]
+        sheet = Sheet(None, None, units=units, **fields)
+        top, front, right = sheet.three_views(_unit_plate(*sizes))
+        return sheet, top, front, right, sizes
+
+    def test_what_the_sheet_measures_prints_in_its_unit(self) -> None:
+        from cad._internal.drawing_render import _render_sheet
+
+        for units, (_sizes, (width, depth, thickness, bore), _stated, _printed) in _UNIT_PLATES.items():
+            with self.subTest(units=units):
+                sheet, top, front, _right, (x, y, z, _d, at) = self._sheet(units)
+                top.overall()
+                top.hole((*at, z))
+                front.dim((-x / 2, -y / 2, 0), (-x / 2, -y / 2, z))
+                doc = _render_sheet(sheet, index=1, count=1, label=units)
+                self.assertEqual(sorted(_dim_texts(doc)), sorted([width, depth, thickness]))
+                self.assertEqual(_callouts(doc), [f"%%c{bore} THRU"])
+                self.assertEqual(_title(doc)["UNITS"], [units.upper()])
+
+    def test_a_hole_table_gives_x_y_and_size_in_its_unit(self) -> None:
+        from cad._internal.drawing_render import _render_sheet
+
+        for units, x, y in (("m", "0.9", "0.6"), ("km", "0.035", "0.015"), ("ft", "3.0000", "2.0000")):
+            with self.subTest(units=units):
+                sheet, top, _front, _right, _sizes = self._sheet(units)
+                top.hole_table()
+                doc = _render_sheet(sheet, index=1, count=1, label="table")
+                texts = {e.dxf.text for e in doc.modelspace().query("TEXT")}
+                self.assertTrue({x, y, f"{_UNIT_PLATES[units][1][3]} THRU"} <= texts, texts)
+
+    def test_what_the_author_states_is_in_its_unit_and_prints_as_given(self) -> None:
+        from cad._internal.drawing_render import _render_sheet
+        from cad.eng_drawing import Frame, Profile
+
+        for units, (_sizes, (_w, _d, _t, bore), (tol, pair, limits, diameter, flat), printed) in _UNIT_PLATES.items():
+            with self.subTest(units=units):
+                sheet, top, front, right, (x, y, z, _d, at) = self._sheet(
+                    units, profile=Profile("ASME", "ASME Y14.5-2018"))
+                front.dim((-x / 2, -y / 2, 0), (-x / 2, -y / 2, z), tol=tol)
+                right.dim((x / 2, -y / 2, 0), (x / 2, y / 2, 0), tol=pair)
+                top.dim((-x / 2, y / 2, z), (x / 2, y / 2, z), limits=limits)
+                top.hole((*at, z), diameter=diameter, thru=True)
+                right.frame((x / 2, 0, z / 2), Frame("flatness", flat))
+                doc = _render_sheet(sheet, index=1, count=1, label="stated")
+                texts = " ".join(_dim_texts(doc))
+                equal, unequal, between, flatness = printed
+                self.assertIn(equal, texts, "the tolerance as given, in the sheet's unit")
+                self.assertIn(unequal, texts, "unequal deviations print to one precision, as given")
+                self.assertIn(between, texts)
+                callouts = _callouts(doc)
+                self.assertIn(f"%%c{bore} THRU", callouts, "the diameter stated in the sheet's unit holds")
+                self.assertIn(flatness, callouts, "the frame's tolerance")
+
+    def test_limits_and_sizes_in_its_unit_are_checked_against_the_millimetre_model(self) -> None:
+        from cad._internal.drawing_render import _render_sheet
+
+        for units, (_sizes, (width, depth, _thickness, bore), _stated, _printed) in _UNIT_PLATES.items():
+            with self.subTest(units=units):
+                sheet, top, _front, _right, (x, y, z, d, at) = self._sheet(units)
+                top.dim((-x / 2, y / 2, z), (x / 2, y / 2, z), limits=(float(depth) - 0.0001, float(depth) + 0.0001))
+                with self.assertRaisesRegex(ValueError, rf"do not hold the part, which measures {re.escape(width)}"):
+                    _render_sheet(sheet, index=1, count=1, label="outside")
+                sheet, top, _front, _right, _sizes = self._sheet(units)
+                top.hole((*at, z), diameter=d)
+                with self.assertRaisesRegex(ValueError, rf"reads ⌀{re.escape(bore)} THRU, but the callout was given "
+                                                        rf"diameter={d:g}"):
+                    _render_sheet(sheet, index=1, count=1, label="millimetres")
+
+    def test_a_foot_sheet_chooses_from_the_lettered_sizes_and_a_metric_one_from_iso(self) -> None:
+        from build123d import Cylinder
+
+        from cad.eng_drawing import Sheet
+
+        for units, size in (("ft", "A"), ("m", "A4"), ("km", "A4")):
+            sheet = Sheet(None, None, units=units)
+            sheet.three_views(Cylinder(7, 11), iso=True)
+            self.assertEqual(sheet._size(), size, units)
+
+    def test_an_unstated_diameter_is_asked_for_in_the_sheets_unit(self) -> None:
+        from build123d import Align, Cylinder, Pos
+
+        from cad._internal.drawing_render import _render_sheet
+        from cad._internal.drawing_report import _unstated
+        from cad.eng_drawing import Sheet
+
+        up = (Align.CENTER, Align.CENTER, Align.MIN)
+        shaft = Cylinder(250, 1000, align=up) + Pos(0, 0, 1000) * Cylinder(125, 500, align=up)
+        for units, size in (("mm", "250"), ("m", "0.25"), ("km", "0.00025"), ("ft", "0.82021")):
+            with self.subTest(units=units):
+                sheet = Sheet(None, None, units=units)
+                _top, front = sheet.three_views(shaft, views=("top", "front"))
+                front.overall()
+                facts = _facts()
+                _render_sheet(sheet, index=1, count=1, label=units, facts=facts)
+                (line,) = [line for line in _unstated(facts) if "turned diameter" in line]
+                self.assertIn(f"diameter(..., size={size})", line)
+
+    def test_edge_notes_are_written_in_its_unit(self) -> None:
+        from build123d import Align, Box, Pos, fillet
+
+        from cad.eng_drawing import geometry_notes
+
+        up = (Align.CENTER, Align.CENTER, Align.MIN)
+        pocket = Box(800, 500, 150, align=up) - Pos(0, 0, 50) * Box(400, 200, 100, align=up)
+        inside = [e for e in pocket.edges() if abs(e.center().X) <= 200 + 1e-6 and abs(e.center().Y) <= 100 + 1e-6
+                  and 50 - 1e-6 <= e.center().Z < 150 - 1e-6]
+        part = fillet(inside, 30.48)
+        for units, radius in (("m", "0.0305"), ("km", "0.0000305"), ("ft", ".1000")):
+            with self.subTest(units=units):
+                self.assertEqual(geometry_notes(part, units=units),
+                                 [f"FILLETS R{radius} UNLESS OTHERWISE SPECIFIED."])
 
 class CrowdedSheetTests(unittest.TestCase):
     """Two values in one place on a sheet choosing its size take a larger sheet;

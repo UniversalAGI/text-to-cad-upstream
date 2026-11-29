@@ -122,7 +122,8 @@ every command, and give the person the page once ([Show the model](#show-the-mod
   not every edge left sharp; an edit treats only the edges it makes. The process is
   the request's or the project's; one inferred from the part is an assumption the
   reply names ([fillets and chamfers](references/build123d-modeling.md#fillets-and-chamfers)).
-- Units are millimetres, +Z up.
+- Units are millimetres, +Z up. A part designed in inches, metres, kilometres or feet names its
+  unit and multiplies its sizes by it (`INCH = 25.4`, `M = 1000`, `KM = 1000000`, `FT = 304.8`).
 
 ## Commands
 

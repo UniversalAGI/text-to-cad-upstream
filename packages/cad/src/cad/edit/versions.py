@@ -36,6 +36,7 @@ import threading
 import time
 from pathlib import Path
 from cad._internal.atomic_replace import replace_atomic
+from cad._internal.units import scripted
 
 __all__ = ["VersionsError", "compare", "named_sizes", "restore", "versions"]
 
@@ -57,8 +58,6 @@ DIFF_TIMEOUT = 600
 TEXT_LIMIT = 512 * 1024
 TEXTS_LIMIT = 16
 NOW = "now"
-# Names of units, not of sizes: `LENGTH * INCH` (as the tracer's ``UNIT_NAMES``).
-UNIT_NAMES = {"INCH", "INCHES", "IN", "MM", "MM_PER_IN", "MM_PER_INCH"}
 
 
 class VersionsError(ValueError):
@@ -244,7 +243,7 @@ def named_sizes(source: str | None) -> list[dict] | None:
         else:
             continue
         number = _number(value)
-        if number is None or name.startswith("__") or name.upper() in UNIT_NAMES:
+        if number is None or name.startswith("__") or scripted(name, number):
             continue
         sizes.append({"name": name, "value": number, "line": node.lineno, "col": node.col_offset})
     sizes.sort(key=lambda size: (size["line"], size["col"]))

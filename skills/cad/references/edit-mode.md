@@ -74,8 +74,10 @@ by hand" below.
   finished body and follow it ([PMI](pmi.md)), the general profile taking any face a command adds.
 - **Profiles as `bd.Rectangle`, `bd.RectangleRounded`, `bd.Box` or `bd.Cylinder`, placed with `bd.Pos(...)`**, get
   dimensions drawn on the model. Other shapes still show their sizes in the history.
-- A unit constant named in the file (`INCH = 25.4`; build123d's own is `bd.IN`, 25.4) is fine: lengths
-  show in the project's units, and the commands write theirs by that name (`.03*INCH`).
+- A unit constant named in the file (`INCH = 25.4`, `M = 1000`, `KM = 1000000`, `FT = 304.8`;
+  build123d's own is `bd.IN`, 25.4) is fine: lengths show in the project's units, and the commands
+  write theirs by that name (`.03*INCH`, `.05*M`). The name and its millimetres together mark the
+  unit: `M = 2` is a gear's module, not the metre.
 - **Bring a STEP in as its own line**, `part = step.read(Path(__file__).parent / "bracket.step")`
   (`from cad import step`; `xbf.read` of an xbf converted from it once reads faster), and
   model on that name. It is one feature, the imported body (NX's Body, SolidWorks' Imported1),
@@ -183,7 +185,8 @@ by hand" below.
   `part += bd.loft([sketch1.face(), sketch3.face()])`.
 - **Rib** grows a sketch's straight lines to the body, parallel to the sketch:
   `part += sketch4.rib(2, part)`, `flip=True` for the other side of the line.
-- Sizes are written in the project's units, as the file writes them (`.03*INCH` in an inch part).
+- Sizes are written in the project's units, as the file writes them (`.03*INCH` in an inch part,
+  `.05*M` in a metre one).
 - A line that does not run, or does not make the feature on what was selected, is not written.
 - **Delete** (the key, or a feature's menu in the design tree) takes a feature's lines out of the
   script; the sketch it was made from stays. A line that changes the body in place goes whole
@@ -300,7 +303,7 @@ by hand" below.
 ## Sketches drawn by hand
 
 - A new sketch is a line before the part is returned: `sketch2 = Sketch("Sketch2", plane="Top")`
-  (on a face of the body: `plane=part.faces().sort_by(bd.Axis.Z)[-1]`; in an inch part, `unit=INCH`).
+  (on a face of the body: `plane=part.faces().sort_by(bd.Axis.Z)[-1]`; in an inch part, `unit=INCH`; in metres, `unit=M`).
 - Each stroke, relation and dimension is one more line at the end of the sketch's own lines,
   the entities named as the sketch names them where the name is free (`line1, line2, line3, line4
   = sketch2.rectangle(sketch2.origin, (30, 20))`, `sketch2.length(line1, 30)`). A point drawn on

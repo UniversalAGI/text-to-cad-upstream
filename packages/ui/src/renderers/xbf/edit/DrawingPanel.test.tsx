@@ -38,3 +38,21 @@ it("a drawing written its own way opens, says its sheet is set in its script, an
   await user.click(screen.getByRole('button', { name: 'Close' }));
   expect([edit.stopInspecting.mock.calls.length, edit.drawing.mock.calls.length]).toEqual([1, 0]);
 });
+
+it("the sheet prints in any of the project's units, a drawing in feet opening in feet and kept so", async () => {
+  const user = userEvent.setup();
+  const sheet = (units: string) => ({ saving: false, state: { drawing: { ...DRAWING, units } }, drawing: vi.fn(async () => ({ ok: true })), stopInspecting: vi.fn() });
+  for (const [units, word] of [['mm', 'Millimeters'], ['in', 'Inches'], ['m', 'Meters'], ['km', 'Kilometers']]) {
+    const { unmount } = render(<DrawingPanel edit={sheet(units) as never} />);
+    expect(screen.getByRole('combobox', { name: 'Units' }).textContent).toBe(word);
+    unmount();
+  }
+  const feet = sheet('ft');
+  render(<DrawingPanel edit={feet as never} />);
+  expect(screen.getByRole('combobox', { name: 'Units' }).textContent).toBe('Feet');
+  const revision = screen.getByRole('textbox', { name: 'Revision' });
+  await user.clear(revision);
+  await user.type(revision, 'B{Enter}');
+  await user.click(screen.getByRole('button', { name: 'OK' }));
+  expect(feet.drawing.mock.calls[0][0].sheet.units).toBe('ft');
+});

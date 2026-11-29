@@ -13,8 +13,9 @@ from collections.abc import Hashable
 from dataclasses import dataclass, field
 
 from cad._internal.drawing_annotation import _feature_text, _looks_into, hole_callout_text
-from cad._internal.drawing_base import _MM_PER_INCH, _fmt, _length, _said, _shown, _where
+from cad._internal.drawing_base import _fmt, _length, _said, _shown, _where
 from cad._internal.drawing_features import Slot
+from cad._internal.units import unit
 
 
 @dataclass
@@ -132,12 +133,13 @@ def _unstated(facts: _Facts) -> list[str]:
             fix = f"{where}.overall() states it." if where else "No view on the drawing shows that direction."
             lines.append(f"incomplete: {whose}the overall size along {'XYZ'[axis]} ({_fmt(extent)}) is not "
                          f"dimensioned. {fix}")
-        # diameter(size=) is in the sheet's unit.
-        inch = record.get("units") == {"in"}
+        # diameter(size=) is in the sheet's unit, where the part's sheets print one.
+        printed = record.get("units") or set()
+        units = next(iter(printed)) if len(printed) == 1 else "mm"
         for diameter in turned:
             if any(abs(v - diameter) <= 0.01 for v in record["values"]):
                 continue
-            size = _said(diameter / _MM_PER_INCH, "in") if inch else _fmt(diameter)
+            size = _said(diameter / unit(units).mm_per, units)
             lines.append(
                 f"incomplete: {whose}the turned diameter ⌀{_fmt(diameter)} is not dimensioned. Dimension it across "
                 f"its profile with text=\"%%c<>\", or diameter(..., size={size}) where it is seen as a "
@@ -834,8 +836,8 @@ def geometry_notes(part, *, units: str = "mm") -> list[str]:
     is the note's), or every outside edge rounded (``ROUNDS``) or chamfered
     (``CHAMFERS 1 × 45°``), whichever is commoner. Blends and chamfers of other
     sizes still need stating, and the completeness report says which. A part
-    with sharp edges of both kinds gets no notes. ``units="in"`` writes them
-    for an inch sheet (``FILLETS R.125``)."""
+    with sharp edges of both kinds gets no notes. ``units`` writes them for a
+    sheet in that unit: ``units="in"`` for an inch sheet (``FILLETS R.125``)."""
     from collections import Counter
 
     from cad._internal.drawing_features import blends, chamfers, sharp_edges

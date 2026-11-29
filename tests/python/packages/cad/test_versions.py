@@ -295,6 +295,10 @@ class NamedSizes(unittest.TestCase):
             [(size["name"], size["value"]) for size in versions.named_sizes(source)],
             [("LENGTH", 2.8), ("OFFSET", -3), ("depth", 12.5)],
         )
+        # Metres, kilometres and feet are units too, by name and value: `M = 2` is a gear's module.
+        source = "M = 1000\nKM = 1000000\nFT = 304.8\nMODULE = 2\nM2 = 1000\n"
+        self.assertEqual([size["name"] for size in versions.named_sizes(source)], ["MODULE", "M2"])
+        self.assertEqual([size["name"] for size in versions.named_sizes("M = 2\n")], ["M"])
 
     def test_no_script_or_a_broken_one_has_none(self):
         self.assertIsNone(versions.named_sizes(None))

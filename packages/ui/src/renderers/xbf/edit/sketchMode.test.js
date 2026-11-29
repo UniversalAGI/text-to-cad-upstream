@@ -42,6 +42,7 @@ import {
   tangentStart,
   threePointArc,
   threePointRectangle,
+  rounded,
   toolSize,
   transformOf,
   transformOp,
@@ -197,6 +198,23 @@ test("a fillet's arc is drawn from the places the server works out, its lines up
   // The tools start from a size in the part's units until one is typed.
   assert.equal(toolSize("", "in", "fillet"), "0.1");
   assert.equal(toolSize("WALL", "in", "offset"), "WALL");
+});
+
+test("a metre, kilometre or foot sketch shows, places and starts its tools' sizes in its own units", () => {
+  // Shown to the places the part's sizes are: metres 4, kilometres 7, feet 4.
+  assert.equal(formatValue(1.23456, "m", "length"), "1.2346");
+  assert.equal(formatValue(0.00012346, "km", "diameter"), "Ø0.0001235");
+  assert.equal(formatValue(2.5, "ft", "radius"), "R2.5");
+  // A click lands to the same precision.
+  assert.deepEqual(rounded([1.23456, -0.00004], "m"), [1.2346, -0]);
+  assert.deepEqual(rounded([0.123456789], "km"), [0.1234568]);
+  assert.deepEqual(rounded([1.23456], "ft"), [1.2346]);
+  assert.deepEqual(rounded([1.23456], "in"), [1.235]);
+  // Metric tools start from the millimetre's sizes, the foot's from the inch's, converted.
+  assert.deepEqual(["fillet", "chamfer", "offset", "pattern"].map(tool => toolSize("", "m", tool)), ["0.002", "0.001", "0.001", "0.01"]);
+  assert.equal(toolSize("", "km", "fillet"), "0.000002");
+  assert.deepEqual(["fillet", "chamfer", "pattern"].map(tool => toolSize("", "ft", tool)), [".0083", ".005", ".0417"]);
+  assert.equal(toolSize("", "mm", "pattern"), "10");
 });
 
 test("a spline passes through each point clicked, closes on its first, and is picked by where it runs", () => {

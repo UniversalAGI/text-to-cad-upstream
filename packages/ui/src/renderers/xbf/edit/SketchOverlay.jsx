@@ -28,6 +28,7 @@ import {
   polygonSides,
   refAt,
   relationGlyphs,
+  rounded,
   sketchGeometry,
   snap,
   splineThrough,
@@ -61,11 +62,6 @@ const ORIGIN_PX = 34;
 const LEVELS = 5;
 
 const editableTarget = target => target instanceof HTMLElement && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName));
-// A click's place, to the precision the part's sizes are shown in: 0.01 mm, 0.001 in.
-const rounded = (place, units) => {
-  const factor = units === "in" ? 1000 : 100;
-  return place.map(value => Math.round(value * factor) / factor);
-};
 
 /** SolidWorks' Modify box: a dimension's value, typed over; Enter keeps it, Escape leaves it. */
 function ModifyBox({ box, onDone }) {
@@ -752,7 +748,7 @@ export default function SketchOverlay({ viewport, edit, units, modelEdgeAt = nul
       const toward = pointer?.local || refAt(state, first);
       const screen = pointer?.screen || [0, 0];
       const hint = tool === "rectangle" || tool === "center_rectangle" ? "width x height" : tool === "circle" ? "diameter" : "length";
-      setBox({ x: screen[0] + 56, y: screen[1] + 28, value: key, unit: live.current.units === "in" ? "in" : live.current.units === "mm" ? "mm" : "", typing: true, hint,
+      setBox({ x: screen[0] + 56, y: screen[1] + 28, value: key, unit: live.current.units, typing: true, hint,
         onCommit: text => {
           const typed = typedStroke(tool, live.current.sketch.state, first, toward, text);
           if (typed && live.current.tool === tool && picks[0] === first) void makeStroke(tool, [first, typed.second], typed);
@@ -780,7 +776,7 @@ export default function SketchOverlay({ viewport, edit, units, modelEdgeAt = nul
 
     // The Modify box, at a place on screen, its value set; `onCommit` gets what was typed.
     const openModify = (screen, value, onCommit, kind) => {
-      const unitText = kind === "angle" ? "deg" : live.current.units === "in" ? "in" : live.current.units === "mm" ? "mm" : "";
+      const unitText = kind === "angle" ? "deg" : live.current.units;
       setBox({ x: screen[0], y: screen[1], value, unit: unitText, onCommit });
     };
 

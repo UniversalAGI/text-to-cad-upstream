@@ -34,6 +34,7 @@ from cad.edit.sketching import (
     _typed,
     _Vars,
     find_block,
+    length_places,
     number,
 )
 
@@ -45,6 +46,7 @@ class _Shape:
     """The sketch's solved places: each point's, and each drawn curve's (a fillet's arc aside)."""
 
     def __init__(self, state: dict):
+        self.places = length_places(state)
         self.points = {point["id"]: (float(point["x"]), float(point["y"])) for point in state.get("points", [])}
         self.curves = {curve["id"]: curve for curve in state.get("curves", []) if not curve.get("derived")}
         self.scale = max([1.0, *(abs(c) for place in self.points.values() for c in place)])
@@ -63,8 +65,8 @@ class _Shape:
         return math.hypot(a[0] - b[0], a[1] - b[1]) <= self.tolerance
 
 
-def _place(point) -> str:
-    return f"({number(point[0])}, {number(point[1])})"
+def _place(point, places: int) -> str:
+    return f"({number(point[0], places)}, {number(point[1], places)})"
 
 
 def _built(curve: dict) -> str:
@@ -112,7 +114,7 @@ def fillet(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") 
     block = find_block(text, line, path)
     names = Names(block, state)
     a, b = _corner_lines(state, op, "round")
-    return _append(text, block, [f"{block.var}.fillet({names.curve(a)}, {names.curve(b)}, {_typed(op.get('radius'))})"])
+    return _append(text, block, [f"{block.var}.fillet({names.curve(a)}, {names.curve(b)}, {_typed(op.get('radius'), names.places)})"])
 
 
 def chamfer(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") -> str:
@@ -121,7 +123,7 @@ def chamfer(text: str, line: int, state: dict, op: dict, path: str = "<sketch>")
     block = find_block(text, line, path)
     names = Names(block, state)
     a, b = _corner_lines(state, op, "cut")
-    return _append(text, block, [f"{block.var}.chamfer({names.curve(a)}, {names.curve(b)}, {_typed(op.get('distance'))})"])
+    return _append(text, block, [f"{block.var}.chamfer({names.curve(a)}, {names.curve(b)}, {_typed(op.get('distance'), names.places)})"])
 
 
 def _corner_lines(state: dict, op: dict, verb: str) -> tuple[str, str]:
@@ -260,7 +262,7 @@ def offset(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") 
     items = list(dict.fromkeys(str(item) for item in op.get("items") or [] if str(item) in shape.curves))
     if not items:
         raise SketchEditError("Select a line, an arc or a circle to offset.")
-    typed = _typed(op.get("distance"))
+    typed = _typed(op.get("distance"), names.places)
     try:
         distance = float(op.get("value") if op.get("value") is not None else typed)
     except (TypeError, ValueError):
@@ -282,9 +284,9 @@ def offset(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") 
         curve = shape.curves[circles[0]]
         radius = float(curve["radius"]) + flip * distance
         if radius <= shape.tolerance:
-            raise SketchEditError(f"An offset of {number(distance)} is more than {curve['id']}'s radius.")
+            raise SketchEditError(f"An offset of {number(distance, shape.places)} is more than {curve['id']}'s radius.")
         var = vars_.next("Circle")
-        return _offset_written(text, block, names, items, op, [f"{var} = {s}.circle({names.point(curve['center'])}, {number(radius)}{built(curve)})",
+        return _offset_written(text, block, names, items, op, [f"{var} = {s}.circle({names.point(curve['center'])}, {number(radius, shape.places)}{built(curve)})",
                                      f"{s}.offset_entities({var}, {names.curve(curve['id'])}, {typed})"])
     order, closed = _chain(shape, state, items)
 
@@ -330,7 +332,7 @@ def offset(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") 
             # To the left of a counterclockwise run is toward the center.
             radius = r - side * distance * _arc_turn(curve, forward)
             if radius <= shape.tolerance:
-                raise SketchEditError(f"An offset of {number(distance)} is more than {name}'s radius.")
+                raise SketchEditError(f"An offset of {number(distance, shape.places)} is more than {name}'s radius.")
             grow = radius / r
             pieces.append({"name": name, "kind": "arc", "forward": forward, "c": c, "r": radius,
                            "p": _add(c, _scale(_sub(a, c), grow)), "q": _add(c, _scale(_sub(b, c), grow))})
@@ -347,7 +349,7 @@ def offset(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") 
         here["q"] = there["p"] = met
     for piece in pieces:
         if piece["kind"] == "line" and _dot(_sub(piece["q"], piece["p"]), piece["d"]) <= shape.tolerance:
-            raise SketchEditError(f"An offset of {number(distance)} is more than {piece['name']} can take. Try a smaller one.")
+            raise SketchEditError(f"An offset of {number(distance, shape.places)} is more than {piece['name']} can take. Try a smaller one.")
     # Written in each source's own direction, each corner shared by the pieces that meet there.
     written, made, codes = [], [], {}
 
@@ -356,7 +358,7 @@ def offset(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") 
         if key in codes:
             return codes[key]
         codes[key] = f"{var}.{role}"
-        return _place(place)
+        return _place(place, shape.places)
 
     for piece in pieces:
         curve = shape.curves[piece["name"]]
@@ -443,7 +445,7 @@ def mirror(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") 
         mirrored[point] = f"{var}.{role}"
         if held:
             symmetric.append(point)
-        return _place(reflected(place))
+        return _place(reflected(place), shape.places)
 
     def own_mirror(curve: dict) -> bool:
         """A curve the line mirrors onto itself: a line along it, a circle or an arc centered on it
@@ -465,7 +467,7 @@ def mirror(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") 
             written.append(f"{var} = {s}.line({point_of(curve['start'], var, 'start', True)}, {point_of(curve['end'], var, 'end', True)}{_built(curve)})")
         elif kind == "circle":
             var = vars_.next("Circle")
-            written.append(f"{var} = {s}.circle({point_of(curve['center'], var, 'center', True)}, {number(curve['radius'])}{_built(curve)})")
+            written.append(f"{var} = {s}.circle({point_of(curve['center'], var, 'center', True)}, {number(curve['radius'], shape.places)}{_built(curve)})")
             relations.append(f"{s}.equal({var}, {names.curve(name)})")
         else:
             var = vars_.next("Arc")
@@ -479,7 +481,7 @@ def mirror(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") 
     for name in loose:
         var = vars_.next("Point")
         place = reflected(shape.at(name))
-        written.append(f"{var} = {s}.point({number(place[0])}, {number(place[1])})")
+        written.append(f"{var} = {s}.point({number(place[0], shape.places)}, {number(place[1], shape.places)})")
         mirrored[name] = var
         symmetric.append(name)
     if not made and not loose:
@@ -648,7 +650,7 @@ class _Trim:
         the rest share that. A relation on it moves after ``keeps``, or goes when there is none.
         Returns the point's code for what is written after the block, or None."""
         owner = shared
-        place = _place(self.shape.at(point))
+        place = _place(self.shape.at(point), self.shape.places)
         for index, nodes in self.references(role):
             if self.gone(index):
                 continue
@@ -689,12 +691,12 @@ class _Trim:
             other = self.point_code(point)
             if other is not None:
                 self.later.append(f"{s}.coincident({target}, {other})")
-                return _place(crossing["place"])
+                return _place(crossing["place"], self.shape.places)
         held = next((self.names.curve_code[c] for c in crossing["curves"] if c in self.names.curve_code), None)
         if held is None:
             raise SketchEditError(f"{crossing['curves'][0]} has no name in the script, so edit mode cannot keep a trimmed end on it. Ask the agent.")
         self.later.append(f"{s}.coincident({target}, {held})")
-        return _place(crossing["place"])
+        return _place(crossing["place"], self.shape.places)
 
     def rewritten(self, index: int, swaps: list) -> str:
         """A statement's own text with nodes put as other code, to write it after the block."""
@@ -799,7 +801,7 @@ def trim(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") ->
         argument = _argument(trim_.call, "circle", "center")
         var = trim_.vars.next("Arc")
         shared = None if isinstance(argument, ast.Tuple) else _segment(text, argument)
-        center = trim_.rehome("center", curve["center"], f"{var}.center", shared) or _place(shape.at(curve["center"]))
+        center = trim_.rehome("center", curve["center"], f"{var}.center", shared) or _place(shape.at(curve["center"]), shape.places)
         trim_.drop(trim_.index)
         start = trim_.end_at("start", after, own=False, var=var)
         end = trim_.end_at("end", before, own=False, var=var)
@@ -848,7 +850,7 @@ def trim(text: str, line: int, state: dict, op: dict, path: str = "<sketch>") ->
     # the crossing after it to the curve's end; the two kept in line.
     argument = _argument(trim_.call, method, "end")
     shared = None if isinstance(argument, ast.Tuple) else _segment(text, argument)
-    end_code = trim_.rehome("end", curve["end"], f"{var}.end", shared) or _place(shape.at(curve["end"]))
+    end_code = trim_.rehome("end", curve["end"], f"{var}.end", shared) or _place(shape.at(curve["end"]), shape.places)
     trim_.edits.replace_node(argument, trim_.end_at("end", low, own=True))
     start = trim_.end_at("start", high, own=False, var=var)
     if method == "line":
@@ -994,7 +996,7 @@ def pattern(text: str, line: int, state: dict, op: dict, path: str = "<sketch>")
     listed = f"[{', '.join(codes)}]"
     if str(op.get("type") or "linear") == "circular":
         center = names.item(str(op["center"])) if op.get("center") else f"{s}.origin"
-        angle = _typed(op.get("angle") or "360")
+        angle = _typed(op.get("angle") or "360", names.places)
         return _append(text, block, [f"{var} = {s}.circular_pattern({listed}, {center}, {count}, {angle})"])
-    along = names.curve(str(op["along"])) if op.get("along") else _typed(op.get("angle") or "0")
-    return _append(text, block, [f"{var} = {s}.linear_pattern({listed}, {along}, {_typed(op.get('spacing'))}, {count})"])
+    along = names.curve(str(op["along"])) if op.get("along") else _typed(op.get("angle") or "0", names.places)
+    return _append(text, block, [f"{var} = {s}.linear_pattern({listed}, {along}, {_typed(op.get('spacing'), names.places)}, {count})"])

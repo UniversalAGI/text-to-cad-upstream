@@ -245,6 +245,14 @@ test("writes inches for an inch part", () => {
   ]);
 });
 
+test("writes metres or feet for a part in them", () => {
+  const metres = faceShapesOf([drawn('m', [[1000, 0, 500], [3000, 0, 500], [3000, 1500, 500]])], { units: 'm', labelOf });
+  assert.deepEqual(metres.map(group => [group.frame.origin, group.shapes]), [[[1, 0, 0.5], [{ kind: 'polyline', points: [[0, 0], [2, 0], [2, 1.5]] }]]]);
+  assert.equal(faceShapesText(metres, 'm').split('\n')[0], "Marks on the model, in each face's own coordinates (m):");
+  const feet = faceShapesOf([drawn('ft', [[304.8, 0, 152.4], [609.6, 0, 152.4]])], { units: 'ft', labelOf });
+  assert.deepEqual(feet.map(group => [group.frame.origin, group.shapes]), [[[1, 0, 0.5], [{ kind: 'polyline', points: [[0, 0], [1, 0]] }]]]);
+});
+
 test("takes a face's u along the model's X, or its Y where X is within 10° of the face's normal, and v across them", () => {
   const tilt = degrees => [Math.cos(degrees * Math.PI / 180), 0, Math.sin(degrees * Math.PI / 180)];
   const groups = faceShapesOf([

@@ -76,6 +76,7 @@ import {
   sizeName,
   suppressNote,
   undoStep,
+  unitWord,
   withUnit,
   notASketch,
   redrawJob
@@ -886,4 +887,64 @@ test("a sketch stands on the part it was drawn for: an assembly's component, or 
   assert.equal(sketchPart(none, single, { file: "parts/stand.py", function: "stand", consumed: "parts/stand.py:14" }), "i0");
   assert.equal(sketchPart(none, single, { file: "parts/stand.py", function: "stand", consumed: null }), null, "nothing has used it yet");
   assert.equal(sketchPart(none, new Map(), { file: "parts/stand.py", function: "stand", consumed: "parts/stand.py:14" }), null, "no model yet");
+});
+
+test("a metre, kilometre or foot part reads, previews and measures in its own units, as an inch part does in inches", () => {
+  assert.deepEqual(["mm", "in", "m", "km", "ft"].map(unitWord), ["Millimeters", "Inches", "Meters", "Kilometers", "Feet"]);
+  assert.equal(withUnit("0.05", "m"), "0.05 m");
+  const sketch = { file: "a.py", line: 4 };
+  assert.deepEqual(pick(extrudePreview("extrude", { end: "blind", depth: "0.05" }, { units: "m", sketch }), ["depth", "label"]),
+    { depth: 50, label: "0.05 m" });
+  assert.equal(extrudePreview("extrude", { end: "blind", depth: "0.002" }, { units: "km", sketch }).depth, 2000);
+  assert.equal(extrudePreview("extrude", { end: "blind", depth: "2", direction2: true, depth2: "1" }, { units: "ft", sketch }).depth2, 304.8);
+  assert.equal(patternPreview({ type: "linear", direction: "X", spacing: "2", count: "3" }, "ft").spacing, 609.6);
+  // Each to the places its panels show: metres 4, kilometres 7, feet 4; never an exponent.
+  assert.equal(draggedDepth(1234.56, "blind", "m").text, "1.2346");
+  assert.equal(draggedDepth(609.6, "blind", "ft").text, "2");
+  assert.equal(draggedDepth(-4, "blind", "km").text, "0.0000001");
+  const center = [10, 5, 4];
+  assert.deepEqual(clickOffsets([10 + 1500, 5, 4 - 250], center, [0, 1, 0], "m"), { x: "1.5", z: "-0.25" });
+  assert.deepEqual(clickOffsets([10 + 1234567, 5, 4], center, [0, 1, 0], "km"), { x: "1.234567", z: "0" });
+  assert.deepEqual(clickOffsets([10 + 457.2, 5, 4], center, [0, 1, 0], "ft"), { x: "1.5", z: "0" });
+  assert.equal(compareVolume(2e9, "m"), "2 m³");
+  assert.equal(compareVolume(1e18, "km"), "1 km³");
+  assert.equal(compareVolume(304.8 ** 3, "ft"), "1 ft³");
+  assert.equal(draftRows({ positive: 3e6, negative: 0, needs: 0 }, "m")[0].value, "3 m²");
+  assert.equal(draftRows({ positive: 304.8 ** 2, negative: 0, needs: 0 }, "ft")[0].value, "1 ft²");
+  assert.equal(interferenceRows([{ a: "base", b: "pin", volume: 2.5e9 }], "m")[0].value, "2.5 m³");
+});
+
+test("a command opens with sizes in a metre, kilometre or foot part's units: the millimetre's or the inch's, converted", () => {
+  // Metric units take the millimetre's sizes, a hole an ISO screw's; the foot takes the inch's, a hole an ANSI one's.
+  assert.equal(commandDefaults("fillet", "m").radius, "0.001");
+  assert.equal(commandDefaults("fillet", "km").radius, "0.000001");
+  assert.equal(commandDefaults("fillet", "ft").radius, ".0025");
+  assert.equal(commandDefaults("pattern", "m").spacing, "0.01");
+  assert.deepEqual(pick(commandDefaults("hole", "m"), ["standard", "size", "diameter", "depth", "csk_angle"]),
+    { standard: "iso", size: "M3", diameter: "0.0034", depth: "0.005", csk_angle: "90" });
+  assert.deepEqual(pick(commandDefaults("hole", "km"), ["standard", "diameter", "depth"]),
+    { standard: "iso", diameter: "0.0000034", depth: "0.000005" });
+  assert.deepEqual(pick(commandDefaults("hole", "ft"), ["standard", "size", "diameter", "depth", "csk_angle"]),
+    { standard: "ansi", size: "#4-40", diameter: ".01071", depth: ".0208", csk_angle: "82" });
+  // The millimetre's and the inch's own stay as picked; an angle is never converted.
+  assert.equal(commandDefaults("hole", "in").csk_angle, "82");
+  assert.equal(commandDefaults("hole", "mm").csk_angle, "90");
+  assert.equal(commandDefaults("draft", "km").angle, "1");
+});
+
+test("Mass Properties of a metre or foot part read in its units: kilograms by metric, ounces by customary", () => {
+  // A 2 x 1 x 1 m block of aluminium, and the same in feet.
+  const block = mm => ({ volume: 2 * mm ** 3, area: 10 * mm ** 2, center: [mm, 0, mm / 2], box: [[0, 0, 0], [2 * mm, mm, mm]] });
+  const metre = massRows(block(1000), "m", 2.7);
+  assert.deepEqual([metre[0].value, metre[1].value, metre[2].value, metre[3].value, metre[6].value],
+    ["5,400 kg", "2 m³", "10 m²", "1 m", "2 x 1 x 1 m"]);
+  const foot = massRows(block(304.8), "ft", 2.7);
+  assert.deepEqual([foot[0].value, foot[1].value, foot[3].value, foot[6].value],
+    ["5,393.776 oz (152,910.97 g)", "2 ft³", "1 ft", "2 x 1 x 1 ft"]);
+  assert.equal(massRows(block(1e6), "km")[0].value, "2 km³");
+  // Moments of inertia in grams by the metre squared, pounds by the foot squared.
+  const mass = { volume: 6000, inertia: [[650000, 0, 0], [0, 500000, 0], [0, 0, 250000]],
+    principal: { moments: [250000, 500000, 650000], axes: [[0, 0, 1], [0, 1, 0], [1, 0, 0]] } };
+  assert.equal(inertiaRows(mass, "m", 1)[0].value, "0.00065 g·m²");
+  assert.equal(inertiaRows(mass, "ft", 1)[0].value, "0.000015425 lb·ft²");
 });

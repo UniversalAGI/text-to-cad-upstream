@@ -34,6 +34,8 @@ from OCP.TopExp import TopExp
 from OCP.TopoDS import TopoDS
 from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
 
+from cad._internal import units as unit_table
+
 
 class CommandError(Exception):
     """A command that cannot be made, said to the engineer."""
@@ -474,7 +476,6 @@ class Selections:
 # ---------------------------------------------------------------------------------------------
 # The script: where the body is made, and the line a command writes after it.
 
-UNIT_NAMES = {"INCH", "INCHES", "IN", "MM_PER_IN", "MM_PER_INCH"}
 _BUILDERS = re.compile(r"\bBuild(Part|Sketch|Line)\b")
 
 
@@ -624,17 +625,18 @@ def build123d_names(tree: ast.Module) -> tuple[str | None, ast.ImportFrom | None
     return None, None
 
 
-def unit_name(tree: ast.Module) -> str | None:
-    """The name an inch part multiplies its sizes by (``INCH = 25.4``), where the file has one."""
+def unit_name(tree: ast.Module, unit: unit_table.Unit) -> str | None:
+    """The name a part in ``unit`` multiplies its sizes by (``INCH = 25.4``, ``M = 1000``), where the
+    file has one."""
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
-            if name.upper() in UNIT_NAMES and isinstance(node.value, ast.Constant) and node.value.value == 25.4:
+            if isinstance(node.value, ast.Constant) and unit_table.scripted(name, node.value.value) is unit:
                 return name
         if isinstance(node, ast.ImportFrom):
             for alias in node.names:
                 name = alias.asname or alias.name
-                if name.upper() in UNIT_NAMES:
+                if name.upper() in unit.script_names:
                     return name
     return None
 
@@ -792,33 +794,46 @@ class Plan:
     summary: dict
 
 
-def _number(value: float, dotted: bool) -> str:
-    text = f"{value:.6f}".rstrip("0").rstrip(".") if not float(value).is_integer() else str(int(value))
+def _number(value: float, dotted: bool, places: int = 6) -> str:
+    """``value`` as code, to ``places`` decimals: six, or a length's unit's (``Unit.code_places``)."""
+    text = f"{value:.{places}f}".rstrip("0").rstrip(".") if not float(value).is_integer() else str(int(value))
     if dotted and re.match(r"^-?0\.", text):
         text = text.replace("0.", ".", 1)
     return "0" if text in ("-0", "") else text
 
 
-class _Writer:
-    """Numbers and names written as the file writes them."""
+class Lengths:
+    """Lengths typed in a part's units, written as its file writes them: ``.020*INCH`` in an inch
+    part, the millimetres they are where the file names no unit."""
 
-    def __init__(self, body: Body, units: str, literals: dict, names: Names):
-        self.units = units
-        self.unit = unit_name(body.tree) if units == "in" else None
-        # A file that writes `.060` gets `.020`, not `0.020`.
-        self.dotted = any(literal["file"] == body.rel and re.match(r"^-?\.\d", literal["text"]) for literal in literals.values())
-        self.names = names
+    def __init__(self, tree: ast.Module, units: str, dotted: bool):
+        self.unit = unit_table.unit(units)
+        # A millimetre part's sizes are plain numbers, whatever it names `MM`.
+        self.name = None if self.unit is unit_table.MM else unit_name(tree, self.unit)
+        self.dotted = dotted
 
     def number(self, value: float) -> str:
         return _number(value, self.dotted)
 
+    def size(self, value: float) -> str:
+        """A length in the part's units, as a number: to the decimals its unit is written to."""
+        return _number(value, self.dotted, self.unit.code_places)
+
     def length(self, value: float, factor: str = "") -> str:
-        """A length typed in the project's units, as code: ``.020*INCH`` in an inch part."""
-        if self.units == "in":
-            if self.unit:
-                return f"{self.number(value)}{factor}*{self.unit}"
-            return f"{self.number(value * 25.4)}{factor}"
-        return f"{self.number(value)}{factor}"
+        """A length typed in the part's units, as code."""
+        if self.name:
+            return f"{self.size(value)}{factor}*{self.name}"
+        return f"{_number(value * self.unit.mm_per, self.dotted, unit_table.MM.code_places)}{factor}"
+
+
+class _Writer(Lengths):
+    """Numbers and names written as the file writes them."""
+
+    def __init__(self, body: Body, units: str, literals: dict, names: Names):
+        # A file that writes `.060` gets `.020`, not `0.020`.
+        super().__init__(body.tree, units, any(literal["file"] == body.rel and re.match(r"^-?\.\d", literal["text"])
+                                                for literal in literals.values()))
+        self.names = names
 
 
 def _value(inputs: dict, key: str, label: str, parse, *, positive: bool = True, integer: bool = False,
@@ -1040,7 +1055,6 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
     scale = picked_on.bounding_box().diagonal or 1.0
     selections = Selections(picked_on, picked_var or var, names)
     selected = None
-    units_word = units if units in ("mm", "in") else ""
 
     def reference_plane(named: str) -> str:
         """A reference plane of the part a command names (``named:plane1``), by its name: a new
@@ -1082,14 +1096,14 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
 
     custom_lines = 0
     if command == "custom":
-        code, what, shown, custom_lines = _custom_code(spec, body, edits, old, var, selections, writer, parse, scale, units_word)
+        code, what, shown, custom_lines = _custom_code(spec, body, edits, old, var, selections, writer, parse, scale, units)
         records = RECORDS["custom"]
     elif command in ("fillet", "chamfer"):
         numbers, edges = ([], fixed.parts["edges"]) if fixed else chosen_edges()
         if command == "fillet":
             radius = _value(inputs, "radius", "Radius", parse)
             code = f"{var} = {names('fillet')}({edges}, radius={same('radius', radius, writer.length(radius))})"
-            shown = [("Radius", radius, units_word)]
+            shown = [("Radius", radius, units)]
         else:
             # Chamfer's types, as SolidWorks' Chamfer sets them: one distance both ways, a distance
             # each way (flipped, swapped), or a distance and the angle from it.
@@ -1102,7 +1116,7 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
                 if inputs.get("flip") in (True, "true", "1", 1):
                     length, other = other, length
                 code = f"{var} = {names('chamfer')}({edges}, length={length}, length2={other})"
-                shown = [("Distance", distance, units_word), ("Distance 2", second, units_word)]
+                shown = [("Distance", distance, units), ("Distance 2", second, units)]
             elif kind == "angle":
                 angle = _value(inputs, "angle", "Angle", parse)
                 if angle >= 90:
@@ -1116,10 +1130,10 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
                             f"length2={length})")
                 else:
                     code = f"{var} = {names('chamfer')}({edges}, length={length}, angle={turned})"
-                shown = [("Distance", distance, units_word), ("Angle", angle, "deg")]
+                shown = [("Distance", distance, units), ("Angle", angle, "deg")]
             else:
                 code = f"{var} = {names('chamfer')}({edges}, length={length})"
-                shown = [("Distance", distance, units_word)]
+                shown = [("Distance", distance, units)]
         selected = None if fixed else {"argument": "objects", "items": [selections.topology["edge"].describe(n) for n in numbers]}
         what = fixed.keeps if fixed else counted(len(numbers), "edge")
     elif command == "hole":
@@ -1142,17 +1156,17 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
                 if str(given.get(axis.lower(), "")).strip():
                     offsets[axis] = _value(given, axis.lower(), axis, parse, positive=False)
             if not fixed:
-                unit = 25.4 if units == "in" else 1.0
+                unit = writer.unit.mm_per
                 moved = B.Vector(*(offsets[axis] * unit for axis in ("X", "Y", "Z")))
                 # A slanted face moves its hole in X, Y and Z at once: the place clicked, to the places
                 # the panel shows, is put back on the face's plane; one typed well off it is refused.
                 off = moved.dot(plane.z_dir)
                 if len(offset_axes(plane.z_dir)) == 3 and abs(off) > 1e-9:
                     if abs(off) > 0.05:
-                        raise CommandError(f"Those X, Y and Z put the hole's center {abs(off) / unit:.3g} {units_word or 'mm'} off the face. "
+                        raise CommandError(f"Those X, Y and Z put the hole's center {abs(off) / unit:.3g} {units} off the face. "
                                            "Click the face where the hole goes.")
                     moved -= plane.z_dir * off
-                    offsets = {axis: round(getattr(moved, axis) / unit, 6) for axis in ("X", "Y", "Z")}
+                    offsets = {axis: round(getattr(moved, axis) / unit, writer.unit.code_places) for axis in ("X", "Y", "Z")}
                 if selections.topology["face"].item(numbers[0]).distance_to(plane.origin + moved) > 1e-4 + 1e-6 * scale:
                     raise CommandError("The hole's center is off that face. Click the face where the hole goes.")
             return offsets
@@ -1167,7 +1181,7 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
         align = names("Align")
         under = f"align=({align}.CENTER, {align}.CENTER, {align}.MAX)"
         tool = f"{names('Cylinder')}({same('diameter', diameter, writer.length(diameter, '/2'))}, {depth_code}, {under})"
-        shown = [("Diameter", diameter, units_word)] + ([("Depth", depth, units_word)] if depth is not None else [])
+        shown = [("Diameter", diameter, units)] + ([("Depth", depth, units)] if depth is not None else [])
         # Hole Wizard's types: a counterbore or a countersink at the face for a screw's head,
         # each a solid added to the hole's cylinder, both from the face down.
         kind = str(inputs.get("type") or "simple").lower()
@@ -1180,7 +1194,7 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
                 raise CommandError("A counterbore is shallower than its hole. Make its depth less than the hole's.")
             tool = (f"({tool} + {names('Cylinder')}({same('cbore_diameter', bore, writer.length(bore, '/2'))}, "
                     f"{same('cbore_depth', bore_depth, writer.length(bore_depth))}, {under}))")
-            shown += [("Counterbore diameter", bore, units_word), ("Counterbore depth", bore_depth, units_word)]
+            shown += [("Counterbore diameter", bore, units), ("Counterbore depth", bore_depth, units)]
         elif kind == "countersink":
             sink = _value(inputs, "csk_diameter", "Countersink diameter", parse)
             angle = _value(inputs, "csk_angle", "Countersink angle", parse)
@@ -1192,7 +1206,7 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
             height = (sink - diameter) / 2 / math.tan(math.radians(angle) / 2)
             tool = (f"({tool} + {names('Cone')}({same('diameter', diameter, writer.length(diameter, '/2'))}, "
                     f"{same('csk_diameter', sink, writer.length(sink, '/2'))}, {writer.length(height)}, {under}))")
-            shown += [("Countersink diameter", sink, units_word), ("Countersink angle", angle, "deg")]
+            shown += [("Countersink diameter", sink, units), ("Countersink angle", angle, "deg")]
         code = f"{var} -= {moved}{names('Plane')}({face}) * {tool}"
         if len(places) > 1:
             # Several holes, one feature: the same hole at each place, `Pos(*at)` from the face's center.
@@ -1223,7 +1237,7 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
             sign = "-" if inputs.get("reverse") in (True, "true", "1", 1) else ""
             amount = same("distance", (-1 if sign else 1) * distance, f"{sign}{writer.length(distance)}")
             code = f"{var} = {DIRECT[command]}({var}, {faces}, distance={amount})"
-            shown = [("Distance", distance, units_word)]
+            shown = [("Distance", distance, units)]
         else:
             code = f"{var} = {DIRECT[command]}({var}, {faces})"
             shown = []
@@ -1235,7 +1249,7 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
         # Shell outward, as SolidWorks' has it: the wall grown outside the body, not into it.
         outward = inputs.get("outward") in (True, "true", "1", 1)
         code = f"{var} = {names('offset')}({var}, amount={'' if outward else '-'}{same('thickness', thickness, writer.length(thickness))}, openings={faces})"
-        shown = [("Thickness", thickness, units_word)]
+        shown = [("Thickness", thickness, units)]
         selected = None if fixed else {"argument": "openings", "items": [selections.topology["face"].describe(n) for n in numbers]}
         what = fixed.keeps if fixed else f"{counted(len(numbers), 'face')} open"
     elif command == "plane" and str(inputs.get("mode") or "") in ("mid", "normal"):
@@ -1296,8 +1310,8 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
         taken = _names_in(body.tree)
         target = kept.target if kept is not None else next(f"plane{n}" for n in itertools.count(1) if f"plane{n}" not in taken)
         code = f"{target} = {base}.offset({'-' + _term(written) if flip and distance else written})"
-        shown = [("Offset distance", distance, units_word)]
-        what = f"{writer.number(distance)} {units_word} from {words}{', flipped' if flip else ''}".replace("  ", " ")
+        shown = [("Offset distance", distance, units)]
+        what = f"{writer.size(distance)} {units} from {words}{', flipped' if flip else ''}".replace("  ", " ")
         # At angle, as SolidWorks' second reference turns a plane: about its own X or Y axis, through its origin.
         angle = _value(inputs, "angle", "Angle", parse, positive=False) if str(inputs.get("angle", "")).strip() else 0.0
         if not -180 < angle < 180:
@@ -1572,11 +1586,11 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
         code += moves
         if block is not None:
             at = max(at, block.last_line)
-        shown = [] if through or up_to_next or up_to else [("Depth", depth, units_word)]
+        shown = [] if through or up_to_next or up_to else [("Depth", depth, units)]
         if drafted:
             shown.append(("Draft", angle, "deg"))
         if second and end2 == "blind":
-            shown.append(("Depth 2", depth2, units_word))
+            shown.append(("Depth 2", depth2, units))
         source = f"from {drawn.get('name') or 'the sketch'}" if block is not None or kept is None else "from its profile, as written"
         what = source + (", through all" if through else ", up to next" if up_to_next
                          else ", up to a vertex" if end == "vertex" else ", up to a face" if end == "surface"
@@ -1586,7 +1600,7 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
         if second:
             what += ", through all the other way" if end2 == "through" else ", and the other way"
         if thin:
-            shown.append(("Thickness", wall, units_word))
+            shown.append(("Thickness", wall, units))
             what += {"inside": ", a wall inside it", "outside": ", a wall outside it", "mid": ", a wall astride it"}[side]
     elif command in ("sweep", "sweep_cut"):
         # A profile run along a path, as Swept Boss/Base and Swept Cut run one: the profile
@@ -1635,7 +1649,7 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
         flip = ", flip=True" if inputs.get("flip") in (True, "true", "1", 1) else ""
         code = f"{var} += {block.var}.rib({same('thickness', wall, writer.length(wall))}, {var}{flip})"
         at = max(at, block.last_line)
-        shown = [("Thickness", wall, units_word)]
+        shown = [("Thickness", wall, units)]
         what = f"from {drawn.get('name') or 'the sketch'}"
     else:  # pattern
         kind = str(inputs.get("type") or "linear").lower()
@@ -1702,10 +1716,10 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
                 records = ("move",)
             else:
                 code = f"{var} {sign} [loc * {tool} for loc in {locations}.locations[1:]]"
-            shown = [("Spacing", spacing, units_word), ("Instances", count, "")]
+            shown = [("Spacing", spacing, units), ("Instances", count, "")]
             what = f"{count} along {direction}"
             if second:
-                shown += [("Spacing 2", spacing2, units_word), ("Instances 2", count2, "")]
+                shown += [("Spacing 2", spacing2, units), ("Instances 2", count2, "")]
                 what = f"{count} along {direction} by {count2} along {'Y' if direction == 'X' else 'X'}"
         else:
             raise CommandError("A pattern is linear or circular.")
@@ -1738,7 +1752,8 @@ def plan(spec: dict, *, steps: list[dict], shape, level: int, units: str, litera
                 records=records, selected=selected,
                 summary={"feature": spec["definition"]["name"] if command == "custom" else FEATURE_WORDS[command], "what": what,
                          **({"function": spec["definition"]["function"]} if command == "custom" else {}),
-                         "inputs": [{"label": label, "display": writer.number(value) if isinstance(value, float) else str(value),
+                         "inputs": [{"label": label, "display": (writer.size if unit == units else writer.number)(value)
+                                     if isinstance(value, float) else str(value),
                                      "unit": unit} for label, value, unit in shown]})
 
 
@@ -1763,7 +1778,7 @@ def _call_of(statement: ast.stmt, name: str) -> ast.Call | None:
 
 
 def _custom_code(spec: dict, body: Body, edits: Edits, old: ast.stmt | None, var: str, selections: Selections,
-                 writer: _Writer, parse, scale: float, units_word: str) -> tuple[str, str, list, int]:
+                 writer: _Writer, parse, scale: float, units: str) -> tuple[str, str, list, int]:
     """A custom feature's call (FeatureScript's feature instance), from its dialog: each declared
     parameter typed (``inputs``), picked on the model (``picks``: its faces or edges, written as
     selectors by where they are), kept as the call wrote it (Edit Feature), or left to the function's
@@ -1798,7 +1813,7 @@ def _custom_code(spec: dict, body: Body, edits: Edits, old: ast.stmt | None, var
             words = ("on" if code == "True" else "off") if kind == "bool" else next(
                 (choice["label"].lower() for choice in param.get("choices") or [] if choice["value"] == str(inputs[name])),
                 str(inputs[name]).strip())
-            shown.append((label, words, units_word if kind == "length" else "deg" if kind == "angle" else ""))
+            shown.append((label, words, units if kind == "length" else "deg" if kind == "angle" else ""))
         elif name in written:
             code = written[name]
         elif param.get("required"):
@@ -2111,8 +2126,8 @@ def _read_feature(statement: ast.stmt, text: str, numbers: dict, units: str) -> 
     else:
         return None
     code = lambda node: ast.get_source_segment(text, node) or ""  # noqa: E731
-    typed = lambda mm: None if mm is None else (mm / 25.4) if units == "in" else mm  # noqa: E731
-    size = lambda mm: "" if mm is None else _number(typed(mm), False)  # noqa: E731
+    typed = lambda mm: None if mm is None else mm / unit_table.unit(units).mm_per  # noqa: E731
+    size = lambda mm: "" if mm is None else _number(typed(mm), False, unit_table.unit(units).code_places)  # noqa: E731
     number = lambda key: numbers.get(key)  # noqa: E731
     name = _call_name(value)
     codes: dict = {}

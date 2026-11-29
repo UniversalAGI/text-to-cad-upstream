@@ -5,6 +5,8 @@
  * Dimension makes of what is picked, which relations a selection can take, where a dimension is
  * drawn, and what the agent is told. Everything is in the sketch's own units, on its plane.
  */
+import { decimals, unitOf } from "@cad/core/lib/units.js";
+import { startingSizes } from "./editMode.js";
 import { isFaceItem } from "./selectors.js";
 
 /** The sketch tools, as SolidWorks' Sketch tab names them, and what each asks for, click by click. */
@@ -62,9 +64,19 @@ export const newCurves = (before, after) => {
   return (after?.curves || []).filter(curve => !had.has(curve.id)).map(curve => curve.id);
 };
 
-/** The size a sketch tool uses until one is typed, in the part's units: a fillet's radius, a chamfer's or an offset's distance. */
-export const toolSize = (typed, units, tool) => String(typed ?? "").trim()
-  || (tool === "pattern" ? (units === "in" ? ".5" : "10") : units === "in" ? (tool === "fillet" ? "0.1" : "0.06") : (tool === "fillet" ? "2" : "1"));
+const TOOL_SIZES = Object.freeze({
+  mm: { pattern: "10", fillet: "2", chamfer: "1", offset: "1" },
+  in: { pattern: ".5", fillet: "0.1", chamfer: "0.06", offset: "0.06" },
+});
+
+/** The size a sketch tool uses until one is typed, in the part's units: a fillet's radius, a chamfer's or an offset's distance, a pattern's spacing. */
+export const toolSize = (typed, units, tool) => String(typed ?? "").trim() || startingSizes(TOOL_SIZES, units)[tool];
+
+/** A click's place, to the precision the part's sizes are shown in: 0.01 mm, 0.001 in. */
+export const rounded = (place, units) => {
+  const factor = 10 ** unitOf(units).places;
+  return place.map(value => Math.round(value * factor) / factor);
+};
 
 // How near, as a share of the sketch's size, two places are one.
 const nearness = state => 1e-6 * Math.max(1, ...(state?.points || []).flatMap(point => [Math.abs(point.x), Math.abs(point.y)]));
@@ -780,8 +792,7 @@ export const relationLabel = item => RELATION_WORDS[item.kind] && item.value !==
 export function formatValue(value, units, dimension) {
   if (!Number.isFinite(value)) return "";
   if (dimension === "angle") return `${Number(value.toFixed(1))}°`;
-  const places = units === "in" ? 3 : 2;
-  const text = Number(value.toFixed(places)).toString();
+  const text = decimals(value, unitOf(units).places);
   if (dimension === "diameter") return `Ø${text}`;
   if (dimension === "radius" || dimension === "fillet") return `R${text}`;
   if (dimension === "circular_pattern") return `${Number(value.toFixed(1))}°`;

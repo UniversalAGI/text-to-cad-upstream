@@ -6,7 +6,7 @@ that made it, so an editor can show and change the sketch through the script. A 
 on demand (``solve``), and again only when something changed.
 
 A sketch's numbers are in its own unit: millimetres unless ``unit`` says otherwise (``unit=INCH``
-in a part sized in inches, so its sketch reads in inches too).
+in a part sized in inches, so its sketch reads in inches too; ``unit=M`` in metres, ``unit=FT`` in feet).
 """
 
 from __future__ import annotations
@@ -232,7 +232,7 @@ def _number(value, what: str) -> float:
 class Sketch:
     """A constrained 2D sketch on a plane: ``plane`` is Top, Front or Right (XY, XZ, YZ), a
     build123d Plane, or a planar Face to sketch on; ``offset`` moves it along its normal.
-    ``unit`` is how many millimetres one of the sketch's units is (25.4 for a sketch in inches).
+    ``unit`` is how many millimetres one of the sketch's units is (25.4 for a sketch in inches, 1000 in metres).
     ``origin`` is the sketch's origin, a fixed point to dimension from."""
 
     def __init__(self, name: str = "Sketch1", plane="Top", offset: float = 0.0, unit: float = 1.0):

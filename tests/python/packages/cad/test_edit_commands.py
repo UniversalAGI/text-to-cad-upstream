@@ -535,6 +535,112 @@ class PlateCommands(Commands):
         self.assertNotIn("mirror", script.read_text(encoding="utf-8"))
 
 
+# A plate sized in metres, kilometres or feet, its unit named as an inch part names `INCH = 25.4`:
+# the unit's constant, its length, width and thickness, a fillet's radius in it, and that radius in mm.
+OTHER_UNITS = {
+    "m": ("M", 1000.0, ".05", ".02", ".004", ".001", 1.0),
+    "km": ("KM", 1000000.0, ".00005", ".00002", ".000004", ".000001", 1.0),
+    "ft": ("FT", 304.8, ".2", ".1", ".02", ".005", 1.524),
+}
+
+
+def unit_plate(constant: str, mm_per: float, length: str, width: str, thickness: str) -> dict[str, str]:
+    named = f"{constant} = {mm_per:.15g}\n        " if constant else ""
+    times = f"*{constant}" if constant else f"*{mm_per:.15g}"
+    return {"plate.py": f"""
+        import build123d as bd
+        from cad import model
+
+        {named}LENGTH = {length}
+        WIDTH = {width}
+        THICKNESS = {thickness}
+
+
+        @model
+        def plate():
+            plate = bd.Box(LENGTH{times}, WIDTH{times}, THICKNESS{times})
+            plate.label = "plate"
+            return plate
+    """}
+
+
+def top_edges(length: float, width: float, top: float) -> list[dict]:
+    """A box's four top edges, as the viewer reads them."""
+    return [edge("e1", (0, -width / 2, top), length), edge("e2", (0, width / 2, top), length),
+            edge("e3", (-length / 2, 0, top), width), edge("e4", (length / 2, 0, top), width)]
+
+
+class OtherUnitsCommands(Commands):
+    """A command in a part in metres, kilometres or feet takes and writes its lengths in them, as in an inch part."""
+
+    def fillet(self, files: dict[str, str], mm_per: float, sizes: tuple[str, str, str], radius: str) -> tuple[Path, dict]:
+        root, file, state = self.open(files, "plate.step")
+        length, width, thickness = (float(size) * mm_per for size in sizes)
+        reply = self.command(file, state, "fillet", top_edges(length, width, thickness / 2), {"radius": radius})
+        self.assertTrue(reply["ok"], reply.get("error"))
+        return root, reply
+
+    def test_a_fillet_is_written_by_the_parts_unit_and_rebuilds_to_its_millimetres(self):
+        for name, (constant, mm_per, length, width, thickness, radius, radius_mm) in OTHER_UNITS.items():
+            with self.subTest(name):
+                root, reply = self.fillet(unit_plate(constant, mm_per, length, width, thickness), mm_per, (length, width, thickness), radius)
+                line = next(line.strip() for line in (root / "plate.py").read_text(encoding="utf-8").splitlines() if "bd.fillet(" in line)
+                self.assertTrue(line.endswith(f", radius={radius}*{constant})"), line)
+                fillet = reply["rows"][-1]
+                self.assertEqual([(each["label"], each["display"], each["unit"]) for each in fillet["inputs"]],
+                                 [("Radius", radius.replace(".", "0.", 1), name)])
+                self.assertAlmostEqual(fillet["inputs"][0]["value"], radius_mm, places=6)
+
+    def test_a_tapped_hole_in_a_kilometre_part_keeps_its_millimetres(self):
+        # An M3 tapped hole as the panel fills it in kilometres: written to the millionth of a
+        # millimetre, not rounded to the millimetre (`0.000003`, 3 mm).
+        constant, mm_per, length, width, thickness, _, _ = OTHER_UNITS["km"]
+        root, file, state = self.open(unit_plate(constant, mm_per, length, width, thickness), "plate.step")
+        reply = self.command(file, state, "hole", [face("f1", (0, 0, 2), 1000)],
+                             {"diameter": "0.0000025", "depth": "0.000003", "type": "tapped", "callout": "M3x0.5 tapped hole"})
+        self.assertTrue(reply["ok"], reply.get("error"))
+        self.assertIn("bd.Cylinder(.0000025/2*KM, .000003*KM,", (root / "plate.py").read_text(encoding="utf-8"))
+        hole = reply["rows"][-1]
+        self.assertEqual(hole["kind"], "Hole")
+        self.assertAlmostEqual(hole["inputs"][0]["value"], 2.5, places=9)
+        feature = next(feature for feature in reply["features"] if feature["kind"] == "Hole")
+        self.assertEqual(feature["edit"]["values"]["diameter"], "0.0000025")
+
+    def test_a_part_in_a_projects_unit_naming_none_is_written_in_millimetres(self):
+        from unittest import mock
+
+        from tests.python.packages.cad.test_edit import studio_records
+
+        files = unit_plate("", 304.8, ".2", ".1", ".02")
+        root = project(files)
+        self.addCleanup(shutil.rmtree, root, True)
+        records = studio_records(root, "ft")
+        self.addCleanup(shutil.rmtree, records, True)
+        with mock.patch.dict(os.environ, {"STUDIO_PROJECTS_DIR": str(records)}):
+            file = str(root / "plate.step")
+            state = self.service.state(file)
+            self.assertEqual(state["units"], "ft")
+            reply = self.command(file, state, "fillet", top_edges(60.96, 30.48, 3.048), {"radius": ".005"})
+        self.assertTrue(reply["ok"], reply.get("error"))
+        self.assertIn(", radius=1.524)", (root / "plate.py").read_text(encoding="utf-8"))
+        self.assertEqual([(each["display"], each["unit"]) for each in reply["rows"][-1]["inputs"]], [("0.005", "ft")])
+
+    def test_a_distance_mate_in_a_metre_assembly_is_written_in_metres(self):
+        files = {**MATING, "assemblies/stack.py": MATING["assemblies/stack.py"].replace(
+            "from pin import pin\n", "from pin import pin\n\n        M = 1000\n")}
+        root, file, state = self.open(files, "assemblies/stack.step")
+        self.assertEqual(state["units"], "m")
+        top = {"selector": "o1.1.f6", "type": "plane", "center": [-0.183218, 0, 2], "size": 200 - math.pi * 2.25}
+        bottom = {"selector": "o1.2.f3", "type": "plane", "center": [-3, 2, 7], "size": math.pi * 2.25}
+        reply = self.service.change({"file": file, "files": state["files"],
+                                     "mate": {"type": "distance", "selection": [top, bottom], "distance": "0.003"}})
+        self.assertTrue(reply["ok"], reply.get("error"))
+        self.assertIn("base_part.faces().sort_by(Axis.Z)[-1], 0.003*M))", (root / "assemblies" / "stack.py").read_text(encoding="utf-8"))
+        # The pin's bottom 3 mm over the base's top: from z = 5 up to 11.
+        box = self.service.change({"file": file, "mass": {}, "files": reply["files"]})["mass"]["box"]
+        self.assertAlmostEqual(box[1][2], 11, places=6)
+
+
 class EditingFeatures(Commands):
     """Edit Feature: a command's feature opened with its values, its own line written again."""
 
@@ -2051,11 +2157,20 @@ class Drawings(Commands):
                 drawings.change(script(sheet_args, body), {"units": "in"})
             self.assertIn(named, str(refused.exception))
             self.assertIn("Ask the agent", str(refused.exception))
+        # The units are the table's, each said in words where a change is refused.
+        for units in ("m", "km", "ft"):
+            made, words = drawings.change(script(""), {"units": units})
+            self.assertIn(f'units="{units}"', made)
+            self.assertEqual((words, drawings.read(made)["units"]), (f"units {units}", units))
+        with self.assertRaises(drawings.DrawingError) as refused:
+            drawings.change(script(', units="ft"', "front.width(tol=0.01)\n"), {"units": "m"})
+        self.assertIn("states tol in feet, and a sheet in meters would read them as meters", str(refused.exception))
         # The same drawing, its unit untouched, still takes other changes.
         made, _ = drawings.change(script("", "front.width(tol=0.1)\n"), {"revision": "B"})
         self.assertIn('revision="B"', made)
-        with self.assertRaises(drawings.DrawingError):
+        with self.assertRaises(drawings.DrawingError) as refused:
             drawings.change(script(""), {"units": "cm"})
+        self.assertEqual(str(refused.exception), "A sheet prints mm, in, m, km or ft.")
 
     def test_make_drawing_writes_a_script_beside_the_part_that_draws_it_and_its_sheet_changes(self):
         import build123d as B
@@ -2101,6 +2216,25 @@ class Drawings(Commands):
         script.write_text(script.read_text(encoding="utf-8").replace('sheet = Sheet(', 'sheet = make_sheet(Sheet, '), encoding="utf-8")
         own = self.service.state(file)["drawing"]
         self.assertEqual({key: own[key] for key in ("script", "readable")}, {"script": "block_drawing.py", "readable": False})
+
+    def test_a_drawing_in_metres_kilometres_or_feet_is_made_and_built(self):
+        from cad.edit import drawings
+
+        root, file, state = self.open(BLOCK, "block.step")
+        # Make Drawing for a part in feet writes its sheet in feet.
+        text = drawings.template("block", root / "block.py", root / "block_drawing.py", units="ft")
+        self.assertIn('    sheet = Sheet("A3", title="BLOCK", part_number="BLOCK", revision="A", units="ft")\n', text)
+        made = self.service.change({"file": file, "files": state["files"], "drawing": {"make": True}})
+        self.assertTrue(made["ok"], made.get("error"))
+        script, pdf = root / "block_drawing.py", root / "block_drawing.pdf"
+        # The panel puts the sheet in each unit, and the script draws it to its PDF.
+        for units in ("m", "km", "ft"):
+            pdf.unlink()
+            changed = self.service.change({"file": file, "files": state["files"], "drawing": {"sheet": {"units": units}}})
+            self.assertTrue(changed["ok"], changed.get("error"))
+            self.assertIn(f'units="{units}"', script.read_text(encoding="utf-8"))
+            self.assertEqual(self.service.state(file)["drawing"]["units"], units)
+            self.assertTrue(pdf.exists(), units)
 
 # A part made on a STEP brought in, as another CAD tool imports one: its script reads it, and models on it.
 IMPORTED = {

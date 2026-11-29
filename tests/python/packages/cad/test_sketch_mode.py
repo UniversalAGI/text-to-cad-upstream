@@ -848,6 +848,36 @@ class SketchMode(unittest.TestCase):
         self.assertIn("sketch1.diameter(circle1, 0.25)", self.source())
         self.assertEqual(self.sketch["state"]["unit"], 25.4)
 
+    def test_a_part_in_metres_kilometres_or_feet_sketches_in_them(self):
+        # The constant the part names its unit by (none: the sketch is given its millimetres), what
+        # the part multiplies its sizes by, a diameter typed with another unit, as the sketch writes it.
+        cases = {"m": ("M = 1000", "M", 1000.0, "5mm", "0.005"), "km": ("", "1000000", 1e6, "2.5mm", "0.0000025"),
+                 "ft": ("FT = 304.8", "FT", 304.8, "3in", "0.25")}
+        for name, (constant, factor, mm_per, typed, written) in cases.items():
+            with self.subTest(name):
+                root = project(f"""
+                    from build123d import Box
+                    from cad import model
+
+                    {constant}
+                    SIDE = 1.00
+
+                    @model
+                    def plate():
+                        part = Box(SIDE*{factor}, SIDE*{factor}, .25*{factor})
+                        return part
+                """)
+                self.addCleanup(shutil.rmtree, root, True)
+                (root / "project.json").write_text(f'{{"units": "{name}"}}', encoding="utf-8")
+                self.root, self.file, self.sketch = root, str(root / "plate.step"), None
+                self.files = self.service.state(self.file)["files"]
+                self.start()
+                self.assertIn(f'sketch1 = Sketch("Sketch1", plane="Top", unit={factor})', self.source())
+                self.send({"kind": "draw", "entity": "circle", "center": {"point": "Origin"}, "radius": 0.2})
+                self.send({"kind": "dimension", "dimension": "diameter", "refs": ["Circle1"], "value": typed})
+                self.assertIn(f"sketch1.diameter(circle1, {written})", self.source())
+                self.assertEqual(self.sketch["state"]["unit"], mm_per)
+
 
 if __name__ == "__main__":
     unittest.main()

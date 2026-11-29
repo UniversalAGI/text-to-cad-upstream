@@ -31,7 +31,7 @@ from cad._internal.drawing_base import (
     _CALLOUT_CLEAR, _CALLOUT_GAP, _CALLOUT_LANDING, _CALLOUT_STACK, _CENTRE_OVERSHOOT, _DIM_ROW, _FLAG_SIDE,
     _HATCH_SCALE, HATCHES, _LABEL_GAP, _LABEL_HEIGHT, _LAYERS, _MARGIN, _MIN_TEXT_MM, _PLANE_ROOM, _SAME_PLACE,
     SHEET_SIZES, _SIDES, _STANDARD_SCALES, _SYMBOL_ADVANCE, _TITLE_W, _box_dimension_value, _box_text, _cross,
-    _MM_PER_INCH, _decimal, _dimstyle, _dirs, _dot, _draw_dimension_symbols, _draw_flag, _draw_symbol, _exact, _fmt,
+    _decimal, _dimstyle, _dirs, _dot, _draw_dimension_symbols, _draw_flag, _draw_symbol, _exact, _fmt,
     _ink_width, _length, _look, _looks_down, _mm, _mtext_extent, _places, _runs, _said, _scale_label, _shown, _spans,
     _text_box, _text_width, _where,
 )
@@ -52,6 +52,7 @@ from cad._internal.drawing_views import (
     _edge_points, _edge_polyline, _edges_bounds, _end_on, _merge_centre_lines, _model_to_sheet, _on_cut,
     _pictures_alike, _plane_parent, _sheet_axis, _wire_points,
 )
+from cad._internal.units import unit
 
 if TYPE_CHECKING:
     from cad.eng_drawing import Sheet
@@ -465,6 +466,7 @@ def _draw_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings: l
     dimstyle = _dimstyle(doc, sheet.text_height)
     W, H, th = sheet.width, sheet.height, sheet.text_height
     units = sheet.units
+    sheet_unit = unit(units)
 
     def text(value, x, y, height, align, layer="TITLE", fit: float | None = None):
         # ``fit`` is the width the text may occupy; longer text is set smaller
@@ -1246,11 +1248,12 @@ def _draw_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings: l
             # The value is measured in SHEET millimetres, which are the model's only
             # at 1:1. dimlfac scales what the dimension prints back to true size, per
             # view, so a view drawn at its own scale still reads the part.
-            style_override = {"dimlfac": 1.0 / sv}
-            if units == "in":
-                # And on to inches, printed as ASME Y14.5 prints them: three places,
-                # the trailing zeros kept and no zero before the point (.250).
-                style_override |= {"dimlfac": 1.0 / (sv * _MM_PER_INCH), "dimdec": 3, "dimzin": 4}
+            # And on to the sheet's unit, to its places.
+            style_override = {"dimlfac": 1.0 / (sv * sheet_unit.mm_per), "dimdec": sheet_unit.places}
+            if sheet_unit.customary:
+                # As ASME Y14.5 prints the inch: the trailing zeros kept and no zero
+                # before the point (.250).
+                style_override["dimzin"] = 4
             # A dimension to a hole's or a boss's centre runs its extension line as a
             # centre line, the way a drafter extends the centre mark to the dimension.
             for point, key in ((a, "dimltex1"), (b, "dimltex2")):
@@ -1261,7 +1264,7 @@ def _draw_sheet(sheet: Sheet, *, index: int, count: int, label: str, warnings: l
                 # as given -- dimlfac scales the measurement, not the tolerance.
                 style_override |= {"dimtol": 1, "dimtp": tol[0], "dimtm": tol[1],
                                    "dimtdec": _places(*tol), "dimtfac": 0.7}
-                if units == "in":
+                if sheet_unit.customary:
                     style_override["dimtzin"] = 4  # .005, as the inch writes it
             span = length if aligned else abs(b[0] - a[0]) if horizontal else abs(b[1] - a[1])
             measured = span / sv

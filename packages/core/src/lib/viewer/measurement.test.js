@@ -603,7 +603,8 @@ test("classifyMeasurePick accepts a precomputed edge fit and derives one otherwi
 });
 
 test("an inch part's measurement reads in inches, a place finer, drawn where it was", async () => {
-  const { formatMeasurement, inInches, measurementFromPicks } = await import("./measurement.js");
+  const { formatMeasurement, measurementInUnit, measurementFromPicks } = await import("./measurement.js");
+  const { IN } = await import("../units.js");
   const a = { point: [0, 0, 0] };
   const b = { point: [25.4, 0, 0] };
   const metric = measurementFromPicks(a, b);
@@ -614,7 +615,21 @@ test("an inch part's measurement reads in inches, a place finer, drawn where it 
   assert.deepEqual(inch.delta, [1, 0, 0]);
   // A mesh's approximate reading is in whatever its file measures in, never made inches here.
   const approximate = { unit: "mm", approximate: true, euclidean: 25.4 };
-  assert.equal(inInches(approximate), approximate);
+  assert.equal(measurementInUnit(approximate, IN), approximate);
+});
+
+test("a metre, kilometre or foot part's measurement reads in its units, to their places", async () => {
+  const { formatMeasurement, measurementFromPicks } = await import("./measurement.js");
+  const a = { point: [0, 0, 0] };
+  const reading = (unit, to) => measurementFromPicks({ ...a, displayUnit: unit }, { point: to, displayUnit: unit });
+  const metre = reading("m", [1500, 0, 0]);
+  assert.equal(metre.unit, "m");
+  assert.equal(formatMeasurement(metre), "1.5000 m");
+  assert.deepEqual(metre.delta, [1.5, 0, 0]);
+  assert.equal(formatMeasurement(reading("km", [2500000, 0, 0])), "2.5000000 km");
+  const foot = reading("ft", [0, 609.6, 0]);
+  assert.equal(formatMeasurement(foot), "2.0000 ft");
+  assert.deepEqual(foot.delta, [0, 2, 0]);
 });
 
 test("an inch part's single pick reads in inches too: a vertex's place, a face's area", async () => {
@@ -624,4 +639,18 @@ test("an inch part's single pick reads in inches too: a vertex's place, a face's
   assert.equal(formatEntityMeasurement(entityMeasurementFromPick({ ...vertex, displayUnit: "in" })), "X 1.000  Y 2.000  Z 0.000 in");
   const face = { snapKind: "face", reference: { pickData: { selectorType: "face", surfaceType: "plane" } }, displayUnit: "in" };
   assert.equal(formatEntityMeasurement(entityMeasurementFromPick(face, { faceArea: { state: "ready", area: 645.16 } })).split("  ")[0], "A 1.000 in²");
+});
+
+test("a metre, kilometre or foot part's single pick reads in its units: a vertex's place, a face's area", async () => {
+  const { entityMeasurementFromPick, formatEntityMeasurement } = await import("./measurement.js");
+  const vertex = { snapKind: "vertex", point: [1500, 304.8, 0] };
+  assert.equal(formatEntityMeasurement(entityMeasurementFromPick({ ...vertex, displayUnit: "m" })), "X 1.5000  Y 0.3048  Z 0.0000 m");
+  assert.equal(formatEntityMeasurement(entityMeasurementFromPick({ ...vertex, displayUnit: "ft" })), "X 4.9213  Y 1.0000  Z 0.0000 ft");
+  assert.equal(formatEntityMeasurement(entityMeasurementFromPick({ snapKind: "vertex", point: [2e6, 0, 0], displayUnit: "km" })),
+    "X 2.0000000  Y 0.0000000  Z 0.0000000 km");
+  const face = { snapKind: "face", reference: { pickData: { selectorType: "face", surfaceType: "plane" } } };
+  const area = { faceArea: { state: "ready", area: 2e6 } };
+  assert.equal(formatEntityMeasurement(entityMeasurementFromPick({ ...face, displayUnit: "m" }, area)).split("  ")[0], "A 2.0000 m²");
+  assert.equal(formatEntityMeasurement(entityMeasurementFromPick({ ...face, displayUnit: "ft" }, { faceArea: { state: "ready", area: 92903.04 } }))
+    .split("  ")[0], "A 1.0000 ft²");
 });

@@ -865,15 +865,17 @@ for _name, _label in (("rib", "Rib"), ("thin", "Thin")):
 # ---------------------------------------------------------------------------------------------
 # Formulas, units and numbers as an engineer writes them.
 
-UNIT_NAMES = {"INCH", "INCHES", "IN", "MM", "MM_PER_IN", "MM_PER_INCH"}
+from cad._internal import units as unit_table  # noqa: E402
 
 
 def _is_unit(expr):
-    return expr[0] == "lit" and (LITERALS.get(expr[1], {}).get("name") or "").upper() in UNIT_NAMES
+    literal = LITERALS.get(expr[1], {}) if expr[0] == "lit" else {}
+    return unit_table.scripted(literal.get("name") or "", literal.get("value")) is not None
 
 
 def strip_unit(expr):
-    """`LENGTH*INCH` reads `LENGTH` in an inch project: the unit is how the code meets OCCT."""
+    """`LENGTH*INCH` reads `LENGTH` in an inch project (`LENGTH*M` in a metre one): the unit is how
+    the code meets OCCT."""
     if expr[0] == "*":
         if _is_unit(expr[2]):
             return expr[1], LITERALS[expr[2][1]]["value"]
@@ -933,14 +935,15 @@ def evaluate(expr, override=None):
 
 
 # A size typed with its unit (`1in`, `25.4 mm`, `2"`), as SolidWorks' boxes take one: millimetres per unit.
-_MM_PER = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "inch": 25.4, '"': 25.4, "ft": 304.8}
-_WITH_UNIT = re.compile(r'(?<![\w.])(\d+\.?\d*|\.\d+)\s*(mm|cm|m|inch|in|ft|")(?![\w"])')
+_MM_PER = {**{name: unit_table.unit(name).mm_per for name in unit_table.UNITS},
+           "cm": 10.0, "inch": unit_table.IN.mm_per, '"': unit_table.IN.mm_per}
+_WITH_UNIT = re.compile(r'(?<![\w.])(\d+\.?\d*|\.\d+)\s*(mm|cm|km|m|inch|in|ft|")(?![\w"])')
 
 
 def in_part_units(text, units):
     """``text`` with each size typed with its unit made the number it is in the part's units
-    (``units``, mm or in): `1in` in a millimetre part is `(1 * 25.4)`."""
-    per_part = 25.4 if units == "in" else 1.0
+    (``units``, one of ``unit_table.UNITS``): `1in` in a millimetre part is `(1 * 25.4)`."""
+    per_part = unit_table.unit(units or "mm").mm_per
     return _WITH_UNIT.sub(lambda found: f"({found.group(1)} * {_MM_PER[found.group(2)]!r} / {per_part!r})", str(text))
 
 
@@ -975,12 +978,13 @@ def _number_text(value):
     return f"{value:.6f}".rstrip("0").rstrip(".")
 
 
-def literal_text(value, old_text):
+def literal_text(value, old_text, places):
     """A new value written the way the old one was: as many decimals (`.060` to `.050`, `2.80` to
-    `3.10`), and without a leading zero where the old one had none."""
+    `3.10`), and without a leading zero where the old one had none; to ``places`` decimals at most
+    (six, or a length's unit's: ``Unit.code_places``)."""
     if old_text.lstrip("+-").isdigit() and float(value).is_integer():
         return str(int(value))
-    needed = f"{value:.6f}".rstrip("0").rstrip(".")
+    needed = f"{value:.{places}f}".rstrip("0").rstrip(".")
     places = len(needed.split(".")[1]) if "." in needed else 0
     written = len(old_text.split(".")[1]) if "." in old_text else 0
     text = f"{value:.{max(places, written)}f}"
@@ -990,10 +994,9 @@ def literal_text(value, old_text):
 
 
 def display(value_mm, units):
-    """A length in the project's units, as a drawing writes it."""
-    value = value_mm / 25.4 if units == "in" else value_mm
-    rounded = round(value, 3 if units == "in" else 2)
-    return f"{rounded:.3f}".rstrip("0").rstrip(".") if units == "in" else f"{rounded:g}"
+    """A length in the project's units, to the places a drawing writes it to."""
+    unit = unit_table.unit(units)
+    return f"{round(value_mm / unit.mm_per, unit.places):.{unit.places}f}".rstrip("0").rstrip(".")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -1007,7 +1010,7 @@ _VERSION_COUNT = 12
 
 
 def _scale_of(value):
-    """The factor a length goes through to reach millimetres: 25.4 when written in inches."""
+    """The factor a length goes through to reach millimetres: 25.4 when written in inches, 1000 in metres."""
     if not isinstance(value, (TFloat, TInt)):
         return None
     _, unit = strip_unit(value._e)
@@ -2141,11 +2144,17 @@ def _units():
         try:
             data = json.loads(candidate.read_text(encoding="utf-8"))
             units = data.get("brief", {}).get("units") or data.get("units")
-            if units in ("in", "mm"):
+            if units in unit_table.UNITS:
                 return units
         except (OSError, ValueError):
             continue
     return None
+
+
+def _named_units():
+    """The unit the traced part's literals name (``INCH = 25.4``, ``M = 1000``), else millimetres."""
+    named = (unit_table.scripted(literal["name"] or "", literal["value"]) for literal in LITERALS.values())
+    return next((unit.name for unit in named if unit is not None), "mm")
 
 
 def trace(request):
@@ -2204,7 +2213,7 @@ def trace(request):
     finally:
         sys.path.remove(str(script.parent))
 
-    units = request.get("units") or _units() or ("in" if any(lit.get("name", "") and lit["name"].upper() in UNIT_NAMES for lit in LITERALS.values()) else "mm")
+    units = request.get("units") or _units() or _named_units()
     steps = list(STEPS)
     # An assembly's history is its parts' histories, each read from that part's own model.
     components = _components(steps)
@@ -2256,7 +2265,7 @@ def trace(request):
         }
         for literal in LITERALS.values()
         # Used by the part, or named at the top of its own script (a parameter added, not used yet).
-        if literal["name"] and literal["name"].upper() not in UNIT_NAMES
+        if literal["name"] and not _is_unit(("lit", literal["id"]))
         and (literal["id"] in used or (literal["name"].isupper() and Path(literal["path"]).resolve() == script))
     ]
     params.sort(key=lambda p: (p["file"], p["line"]))
@@ -2442,8 +2451,9 @@ def edit(request):
         except Exception:
             return {"ok": False, "error": f"{request['text']} is not a number."}
         old_value = literal["value"]
-        _write_literal(literal, literal_text(value, literal["text"]), files.get(literal["file"]))
-        change = {"literal": literal["id"], "name": literal["name"] or literal["text"], "file": literal["file"], "line": literal["line"], "from": literal["text"], "to": literal_text(value, literal["text"]), "was": old_value}
+        text = literal_text(value, literal["text"], unit_table.unit(_units_of(request)).code_places)
+        _write_literal(literal, text, files.get(literal["file"]))
+        change = {"literal": literal["id"], "name": literal["name"] or literal["text"], "file": literal["file"], "line": literal["line"], "from": literal["text"], "to": text, "was": old_value}
     else:
         state = STATE[script]
         if "input" in request:
@@ -2472,11 +2482,13 @@ def edit(request):
         except Exception:
             return {"ok": False, "error": f"{request['text']} is not a number."}
         is_length = dimension.get("length", True)
-        target = typed * 25.4 if state["units"] == "in" and is_length else typed
+        unit = unit_table.unit(state["units"])
+        target = typed * unit.mm_per if is_length else typed
+        places = unit.code_places if is_length else 6
         expr = dimension["expr"]
         literal = LITERALS[leaf]
         value = _solve(expr, leaf, target)
-        text = literal_text(round(value, 6), literal["text"])
+        text = literal_text(round(value, places), literal["text"], places)
         _write_literal(literal, text, files.get(literal["file"]))
         change = {"literal": literal["id"], "name": literal["name"] or literal["text"], "file": literal["file"], "line": literal["line"], "from": literal["text"], "to": text, "was": literal["value"]}
     traced = trace(request)
@@ -3351,7 +3363,7 @@ def add_parameter(request):
     if name in known:
         return {"ok": False, "error": f"This part has a {name} already. Pick another name."}
     try:
-        value = sketching._typed(spec.get("value"))
+        value = sketching._typed(spec.get("value"), unit_table.unit(_units_of(request)).code_places)
     except sketching.SketchEditError:
         return {"ok": False, "error": "A parameter's value is a number, or the part's sizes with plain arithmetic."}
     missing = [each for each in sketching.typed_names(value) if each not in known]
@@ -3689,13 +3701,15 @@ def _sized(request, spec):
             typed = parse_number(str(each.get("text") or ""), state["units"] if dimension.get("length", True) else None)
         except Exception:
             return None, f"{dimension['label']} needs a number."
-        target = typed * 25.4 if state["units"] == "in" and dimension.get("length", True) else typed
+        unit = unit_table.unit(state["units"])
+        target = typed * unit.mm_per if dimension.get("length", True) else typed
+        places = unit.code_places if dimension.get("length", True) else 6
         try:
             value = _solve(dimension["expr"], leaf, target)
         except RuntimeError as error:
             return None, f"{dimension['label']}: {error}"
         literal = LITERALS[leaf]
-        text = literal_text(round(value, 6), literal["text"])
+        text = literal_text(round(value, places), literal["text"], places)
         if leaf in writes and writes[leaf][1] != text:
             return None, f"{dimension['label']} shares a number with another size here. Change one at a time."
         writes[leaf] = (literal, text)
@@ -4066,6 +4080,7 @@ def _settle(text, path, block, sketch):
     edits = sketching.TextEdits(text)
     done = set()
     scale = max([1.0, *(abs(c) for p in sketch.points for c in (p.x, p.y))])
+    places = unit_table.code_places(sketch.unit)
 
     def put(literal_id, value):
         literal = LITERALS.get(literal_id) if literal_id else None
@@ -4073,7 +4088,7 @@ def _settle(text, path, block, sketch):
             return
         done.add(literal_id)
         if abs(float(literal["value"]) - value) > 1e-9 * scale:
-            edits.replace(literal["line"], literal["col"], literal["line"], literal["end"], sketching.number(value))
+            edits.replace(literal["line"], literal["col"], literal["line"], literal["end"], sketching.number(value, places))
 
     for point in sketch.points:
         for literal_id, value in zip(point.literals, (point.x, point.y)):
@@ -4192,8 +4207,9 @@ def _sketch_new(request, op):
     else:
         return {"ok": False, "error": "Pick a plane or a flat face to sketch on."}
     unit_code = None
-    if state["units"] == "in":
-        unit_code = commands.unit_name(body.tree) or "25.4"
+    unit = unit_table.unit(state["units"])
+    if unit is not unit_table.MM:
+        unit_code = commands.unit_name(body.tree, unit) or commands._number(unit.mm_per, False)
     # An offset plane, as SolidWorks' Plane at an Offset distance: the plane or face moved along
     # its normal, in the sketch's (the part's) units.
     offset_code = None
@@ -4203,7 +4219,7 @@ def _sketch_new(request, op):
         except Exception:  # noqa: BLE001 - said to the engineer: what the box takes
             return {"ok": False, "error": "Offset distance needs a number."}
         if offset:
-            offset_code = commands._number(offset, False)
+            offset_code = commands._number(offset, False, unit.code_places)
     line_text = sketching.sketch_line(var, name, plane_code, unit_code, offset_code)
     # Before the line that returns the part, or after the body's line when it is that line.
     function = body.function
@@ -4267,7 +4283,8 @@ def _sketch_value(request, path, text, block, sketch, state, op, files):
                                                "line": LITERALS[c]["line"]} for c in candidates]}
     literal = LITERALS[leaf]
     value = _solve(raw._e, leaf, target)
-    written = literal_text(round(value, 6), literal["text"])
+    places = 6 if dimension.kind == "angle" else unit_table.code_places(sketch.unit)
+    written = literal_text(round(value, places), literal["text"], places)
     if _block_literal(literal, path, block):
         edits = sketching.TextEdits(text)
         edits.replace(literal["line"], literal["col"], literal["line"], literal["end"], written)
@@ -4330,7 +4347,7 @@ def _scaled_to_first(text, path, block, sketch, entry, state, op):
             return text
         seen.add(literal_id)
         literal = LITERALS[literal_id]
-        edits.replace(literal["line"], literal["col"], literal["line"], literal["end"], sketching.number(value * factor))
+        edits.replace(literal["line"], literal["col"], literal["line"], literal["end"], sketching.number(value * factor, unit_table.code_places(sketch.unit)))
     return edits.apply()
 
 
@@ -4345,7 +4362,7 @@ def _determined(request, path, text, line, state, op):
         return False
     had = {each["id"] for each in state.get("dimensions") or []}
     try:
-        probe = sketching.change(text, line, state, {**op, "value": sketching.number(measured)}, str(path))
+        probe = sketching.change(text, line, state, {**op, "value": sketching.number(measured, sketching.length_places(state))}, str(path))
         _, sketch, _ = _sketch_run(request, path, probe, line)
         redundant = {relation.name for relation in sketch.solve().redundant}
     except (sketching.SketchEditError, _sketch_api.SketchError):
@@ -4558,7 +4575,8 @@ def sketch_edit(request):
     for key in ("value", "text"):
         if isinstance(op.get(key), str) and _WITH_UNIT.search(op[key]):
             try:
-                op = {**op, key: _number_text(round(parse_number(op[key], _units_of(request)), 6))}
+                units = _units_of(request)
+                op = {**op, key: sketching.number(parse_number(op[key], units), unit_table.unit(units).code_places)}
             except Exception:  # noqa: BLE001 - left as typed, refused as the sketch refuses it
                 pass
     kind = op.get("kind")
@@ -4600,7 +4618,7 @@ def sketch_edit(request):
                 if literal_id in seen or not _block_literal(literal, path, block):
                     return False
                 seen.add(literal_id)
-                edits.replace(literal["line"], literal["col"], literal["line"], literal["end"], sketching.number(float(value)))
+                edits.replace(literal["line"], literal["col"], literal["line"], literal["end"], sketching.number(float(value), sketching.length_places(state)))
                 return True
 
             for move in op.get("points") or []:
@@ -4657,7 +4675,8 @@ def sketch_edit(request):
                 # Driving again, it keeps what it measures now (a number typed over, not a size's name).
                 shown = next((each for each in state.get("dimensions") or [] if each["id"] == dimension), None)
                 if shown and shown.get("driven") and shown.get("literal") and shown.get("value") is not None:
-                    text = sketching.set_value(text, line, state, dimension, sketching.number(float(shown["value"])), str(path))
+                    text = sketching.set_value(text, line, state, dimension,
+                                                sketching.number(float(shown["value"]), 6 if shown["kind"] == "angle" else sketching.length_places(state)), str(path))
                 _, probe, _ = _sketch_run(request, path, text, line)
                 if dimension in {relation.name for relation in probe.solve().redundant}:
                     raise sketching.SketchEditError(f"{dimension} would over define {sketch.name}: what it sizes is already set. "

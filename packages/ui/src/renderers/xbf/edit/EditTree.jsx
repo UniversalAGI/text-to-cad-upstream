@@ -14,7 +14,6 @@ import { MassPropertiesIcon } from "./cadIcons.jsx";
 import { materialWords } from "../../../lib/materialWords.js";
 import { WORKSPACE_PRESS_CLASS } from "../../../lib/workspaceSurface.js";
 
-const UNIT_MARKS = Object.freeze({ mm: "mm", in: "in" });
 // A row under the pointer is the workspace's pale blue, the selected one its deeper blue.
 const ROW_HOVER_CLASS = "hover:bg-cad-ws-hover", ROW_SELECTED_CLASS = "bg-cad-ws-selected";
 // What a feature that failed to build says, beside its title and on hover.
@@ -225,7 +224,7 @@ export function ExpressionRows({ edit }) {
           <span className="flex shrink-0 items-center gap-1">
             <FileSheetValueInput value={param.text} ariaLabel={`${sizeName(param.name)} value`} disabled={disabled}
               onValueCommit={draft => { const text = String(draft).trim(); if (text && text !== String(param.text)) edit.change({ literal: param.id, text }); }} />
-            <span className="w-4 text-tiny text-muted-foreground">{UNIT_MARKS[param.unit] || param.unit || ""}</span>
+            <span className="w-4 text-tiny text-muted-foreground">{param.unit || ""}</span>
           </span>
         </div>)}
     {edit.status === "reading" || !edit.addParameter ? null : <AddParameter edit={edit} disabled={disabled} />}

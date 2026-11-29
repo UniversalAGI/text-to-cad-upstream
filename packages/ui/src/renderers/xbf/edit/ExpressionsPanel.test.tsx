@@ -57,3 +57,12 @@ it("opens in the browser's command card, where the other Inspect panels open", (
   expect(screen.queryByRole('dialog', { name: 'Equations' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Equations' }).getAttribute('aria-expanded')).toBe('false');
 });
+
+it("says each expression's unit beside it, in a part in metres as in one in millimetres", () => {
+  const metres = { ...STATE, units: 'm', params: [{ id: 'frame.py:3', name: 'SPAN', text: '2.5', unit: 'm' }, { id: 'frame.py:4', name: 'TEETH', text: '12', unit: '' }] };
+  render(<ExpressionsPanel edit={edit({ state: metres }) as never} />);
+  const dialog = screen.getByRole('dialog', { name: 'Equations' });
+  const span = within(dialog).getByRole('textbox', { name: 'Span value' });
+  expect(span.parentElement?.textContent).toBe('m');
+  expect(within(dialog).getByRole('textbox', { name: 'Teeth value' }).parentElement?.textContent).toBe('');
+});

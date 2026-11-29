@@ -80,7 +80,6 @@ const HOLE_TYPES = Object.freeze([{ value: "simple", label: "Hole" }, { value: "
   { value: "countersink", label: "Countersink" }, { value: "tapped", label: "Straight Tap" }]);
 // A hole whose sizes are the engineer's own, typed rather than a standard screw's.
 const CUSTOM = "custom";
-const UNIT_MARKS = Object.freeze({ mm: "mm", in: "in" });
 // Chamfer's types, as SolidWorks' Chamfer names them.
 const CHAMFER_TYPES = Object.freeze([{ value: "equal", label: "Equal distance" }, { value: "distances", label: "Distance distance" },
   { value: "angle", label: "Angle distance" }]);
@@ -127,7 +126,7 @@ function OtherHoles({ places, axes, units, disabled, onChange, onRemove }) {
 function NumberRow({ label, value, unit = "", disabled, onChange }) {
   return <FileSheetControlRow label={label} trailing={<span className="flex shrink-0 items-center gap-1">
     <FileSheetValueInput value={value} ariaLabel={label} disabled={disabled} onValueCommit={draft => onChange(String(draft).trim())} />
-    <span className="min-w-4 text-tiny text-muted-foreground">{UNIT_MARKS[unit] || unit}</span>
+    <span className="min-w-4 text-tiny text-muted-foreground">{unit}</span>
   </span>} />;
 }
 

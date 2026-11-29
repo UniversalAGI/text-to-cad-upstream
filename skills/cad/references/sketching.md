@@ -49,7 +49,8 @@ if __name__ == "__main__":
   face: out of the solid); a negative amount goes the other way.
 - `unit=` is how many millimetres one of the sketch's units is: `unit=INCH` in a part sized in
   inches, so its coordinates and dimensions read in inches (`s.length(line, LENGTH)` with
-  `LENGTH = 2.80`). Angles are in degrees either way.
+  `LENGTH = 2.80`); `unit=M`, `unit=KM` or `unit=FT` in metres, kilometres or feet. Angles are in
+  degrees either way.
 
 ## Geometry
 

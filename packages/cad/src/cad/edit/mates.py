@@ -254,10 +254,10 @@ def change(text: str, assembly, spec: dict, units: str, components: list[str]) -
             values = [float(str(spec.get("angle") or "").strip())]
     except ValueError:
         raise MateError(f"Type the {'distance' if kind == 'distance' else 'angle'} as a number.") from None
-    unit = 25.4 if units == "in" else 1.0
+    lengths = commands.Lengths(tree, units, False)
     try:
         # The mate made of what was picked, as the script will make it: it says what it cannot take.
-        made = getattr(engine, TYPES[kind])(moving_item, fixed_item, *[values[0] * unit] if kind == "distance" else values,
+        made = getattr(engine, TYPES[kind])(moving_item, fixed_item, *[values[0] * lengths.unit.mm_per] if kind == "distance" else values,
                                             **({"flip": True} if flip and kind not in ("perpendicular", "angle", "lock") else {}))
     except engine.MateError as error:
         raise MateError(str(error)) from None
@@ -286,7 +286,7 @@ def change(text: str, assembly, spec: dict, units: str, components: list[str]) -
     moving_code = commands.Selections(children[second], moving_var, names).write(second_kind, [second_number], one=True)
     written = [moving_code, fixed_code]
     if kind == "distance":
-        written.append(_Lengths(tree, units).length(values[0]))
+        written.append(lengths.length(values[0]))
     elif kind == "angle":
         written.append(commands._number(values[0], False))
     if flip and kind not in ("perpendicular", "angle", "lock"):
@@ -326,7 +326,7 @@ def change(text: str, assembly, spec: dict, units: str, components: list[str]) -
                 and each["index"] == len(call.args) - 1)
     mover = components[second] if second < len(components) else "a part"
     holder = components[first] if first < len(components) else "a part"
-    words = {"coincident": "on", "concentric": "on one axis with", "distance": f"{commands._number(values[0], False) if values else ''} "
+    words = {"coincident": "on", "concentric": "on one axis with", "distance": f"{lengths.size(values[0]) if values else ''} "
              f"{units or 'mm'} from", "parallel": "parallel to", "perpendicular": "square to",
              "angle": f"at {commands._number(values[0], False) if values else ''} degrees to", "tangent": "tangent to",
              "lock": "locked to"}[kind]
@@ -356,20 +356,6 @@ class _Tree:
 
     def __init__(self, tree: ast.Module):
         self.tree = tree
-
-
-class _Lengths:
-    """Lengths in the part's units, as its other lines write them: ``.5*INCH`` in an inch part."""
-
-    def __init__(self, tree: ast.Module, units: str):
-        self.units = units
-        self.unit = commands.unit_name(tree) if units == "in" else None
-
-    def length(self, value: float) -> str:
-        value = round(value, 6)
-        if self.units == "in":
-            return f"{commands._number(value, False)}*{self.unit}" if self.unit else commands._number(value * 25.4, False)
-        return commands._number(value, False)
 
 
 def _step_function(text: str) -> str | None:

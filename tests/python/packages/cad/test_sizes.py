@@ -130,6 +130,15 @@ class SizesTest(unittest.TestCase):
             sizes.add_shared(str(self.root), "WALL", "3")
         with self.assertRaisesRegex(sizes.SizesError, "capitals, digits and underscores"):
             sizes.add_shared(str(self.root), "wall", "3")
+        with self.assertRaisesRegex(sizes.SizesError, "is a unit the parts multiply sizes by"):
+            sizes.add_shared(str(self.root), "KM", "1000000")
+        # A gear's module is a size, though its name is the metre's.
+        sizes.add_shared(str(self.root), "M", "2")
+
+    def test_a_metre_kilometre_or_foot_a_part_names_is_its_unit_not_a_size(self) -> None:
+        self.write("plate.py", "M = 1000\nKM = 1000000\nFT = 304.8\nLENGTH = .05\nMODULE = 2\nINCH = 3\n\n\n@model\ndef plate():\n    return LENGTH\n")
+        listed = sizes.sizes(str(self.root))
+        self.assertEqual([size["name"] for size in listed["groups"][0]["sizes"]], ["LENGTH", "MODULE", "INCH"])
 
     def test_a_project_with_no_parts_keeps_shared_sizes_in_its_folder(self) -> None:
         self.assertEqual(sizes.shared_folder(self.root), self.root)
