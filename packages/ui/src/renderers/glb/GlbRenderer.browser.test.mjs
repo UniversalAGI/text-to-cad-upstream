@@ -301,12 +301,12 @@ test('a static GLB opens on its native scene in Select: its tools, its display m
   await display(page, { mode: 'parts' });
   const palette = dominantColors(await capture(page));
   assert.ok(!palette.some(red) && !palette.some(blue), `a palette colour per part: ${JSON.stringify(palette)}`);
-  // The grid draws in any mode.
+  // The grid draws in any mode: the viewer opens with it on, so switching it off is the change.
   const parts = await capture(page);
-  await display(page, { grid: true });
+  await display(page, { grid: false });
   assert.ok(differingPixels(parts, await capture(page)) > 0, 'the grid draws under Parts');
-  // Solid with the grid off restores the initial look.
-  await display(page, { mode: 'solid', grid: false });
+  // Solid with the grid on restores the initial look.
+  await display(page, { mode: 'solid', grid: true });
   assert.equal(differingPixels(shaded, await capture(page)), 0, 'the look is fully reversible');
 
   // A GLB's own answers to the host: its state, and a command's pick refused (a person picks its nodes).

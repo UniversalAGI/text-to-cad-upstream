@@ -3,8 +3,8 @@ import test from 'node:test';
 import { resolveViewSettings } from '@cad/core/common/viewSettings.js';
 import { DISPLAY_MODE_OPTIONS } from './DisplayModeOptions.js';
 import {
-  cameraForViewSettings, mergePreviewSettings, mergeViewerDisplaySettings, previewDisplaySettings,
-  viewerDisplaySettingsForCamera
+  DISPLAY_DEFAULTS, DISPLAY_RESET_PATCH, cameraForViewSettings, mergePreviewSettings, mergeViewerDisplaySettings, openedDisplaySettings,
+  previewDisplaySettings, viewerDisplaySettingsForCamera
 } from './viewerDisplaySettings.js';
 
 test('the viewer offers the display modes in their intended order: Preview is no display mode, and Grid a switch', () => {
@@ -13,11 +13,24 @@ test('the viewer offers the display modes in their intended order: Preview is no
   ]);
 });
 
+test('the viewer opens a file with the grid on, keeps a grid switched off, and Reset puts it back on', () => {
+  assert.equal(DISPLAY_DEFAULTS.grid, true);
+  assert.equal(resolveViewSettings({}).grid.enabled, false, 'a snapshot, which opens no file, has no grid unless asked');
+  assert.deepEqual(openedDisplaySettings({ mode: 'solid' }), { grid: true, mode: 'solid' }, 'a record that does not say the grid');
+  assert.deepEqual(openedDisplaySettings({ mode: 'xray', grid: true }), { grid: true, mode: 'xray' });
+  const off = mergeViewerDisplaySettings(openedDisplaySettings({ mode: 'solid' }), { grid: false });
+  assert.deepEqual(off, { mode: 'solid', grid: false });
+  assert.deepEqual(openedDisplaySettings(off), { grid: false, mode: 'solid' }, 'switched off, it opens off');
+  assert.equal(resolveViewSettings(openedDisplaySettings(off)).grid.enabled, false);
+  assert.equal(resolveViewSettings(mergeViewerDisplaySettings(off, DISPLAY_RESET_PATCH)).grid.enabled, true);
+});
+
 test('live patches merge only what they say and preserve the shared camera and tools', () => {
   const current = { mode: 'solid', camera: { focalLength: 80 }, clip: { enabled: true, axis: 'y', at: 0.35 } };
   assert.deepEqual(mergeViewerDisplaySettings(current, { mode: 'parts' }), { ...current, mode: 'parts' });
   assert.deepEqual(mergeViewerDisplaySettings(current, { grid: true }), { ...current, grid: true });
-  assert.deepEqual(mergeViewerDisplaySettings({ ...current, grid: true }, { grid: false }), current, 'a grid switched off is left unsaid');
+  assert.deepEqual(mergeViewerDisplaySettings({ ...current, grid: true }, { grid: false }), { ...current, grid: false }, 'a grid switched off is said');
+  assert.deepEqual(mergeViewerDisplaySettings(current, { grid: false }), current, 'a display that never said the grid is not made to say it is off');
   assert.throws(() => mergeViewerDisplaySettings(current, { lighting: { exposure: 1 } }), /Unsupported/);
   assert.throws(() => mergeViewerDisplaySettings(current, { modes: { solid: { flat: true } } }), /Unsupported display fields: modes/);
   // Preview's settings merge group by group, field by field.

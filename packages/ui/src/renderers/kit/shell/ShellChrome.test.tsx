@@ -503,7 +503,7 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([right(), displayButton().querySelector('.lucide-chevron-down'), pressed(), displayCard()]).toEqual([['Display', 'Preview'], null, ['false', 'false'], null]);
   let card = await openDisplay(user);
   expect([pressed(), card.getAttribute('aria-label'), within(card).getByRole('heading', { level: 3 }).textContent]).toEqual([['true', 'true'], 'Display', 'Display']);
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'false']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'true']]]);
   expect(within(card).getAllByRole('button').filter(node => node.hasAttribute('data-value-dropdown')).map(box => box.getAttribute('aria-label'))).toEqual(['Projection', 'Style', 'Background']);
   // It slides in from the view's right edge, as the sidebar's peek does from the left: the peek's own motion.
   expect(card.closest('[data-settings-card-slide]')!.className).toContain(PANEL_PEEK_IN_RIGHT_CLASS);
@@ -511,11 +511,12 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   // A change shows at once, and the card stays open while the person works.
   await choose(user, card, 'Projection', 'Perspective');
   await user.click(gridSwitch());
+  expect(gridSwitch().getAttribute('aria-checked')).toBe('false');
   await choose(user, card, 'Background', 'Dark');
   expect([displayButton().getAttribute('data-view-projection'), displayCard() !== null, reset().hasAttribute('disabled')]).toEqual(['perspective', true, false]);
   // Reset: the file's own settings as a file with no saved record has them; the Background, the person's, left.
   await user.click(reset());
-  expect(cardSections(displayCard()!)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Dark'], ['grid', 'false']]]);
+  expect(cardSections(displayCard()!)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Dark'], ['grid', 'true']]]);
   expect(reset().hasAttribute('disabled')).toBe(true);
   // Escape in it closes it and hands the keyboard back to the button; the button and the X close it too.
   act(() => within(displayCard()!).getByRole('button', { name: 'Style' }).focus());
@@ -535,7 +536,7 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([right(), viewportProps.current.viewCube, document.querySelector('[data-zoom-pill]'), document.querySelector('[data-view-corner]')])
     .toEqual([['Display', 'Preview'], false, null, null]);
   card = await openDisplay(user);
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'false']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'true']]]);
 });
 
 it("a dismissed alert's own icon, at the navbar's right, brings its card back; it goes with the card's return, and when the alert clears", async () => {
@@ -626,14 +627,14 @@ it("with no navbar Display and Preview end the strip and the corner is the cube 
   const card = await openDisplay(user);
   await choose(user, card, 'Projection', 'Perspective');
   expect([displayButton().getAttribute('data-view-projection'), glyph(), displayButton().getAttribute('aria-pressed')]).toEqual(['perspective', cube, 'true']);
-  // The drawing tools and the kept controls taken up while it is open: it stays, and they stay as they were as the grid goes on.
+  // The drawing tools and the kept controls taken up while it is open: it stays, and they stay as they were as the grid goes off.
   await user.click(tool('Keep'));
   await user.click(tool('Draw'));
   const stack = shown();
   const controls = screen.getByRole('toolbar', { name: 'Annotation controls' });
   await user.click(gridSwitch());
   expect([displayCard() !== null, gridSwitch().getAttribute('aria-checked'), shown(), screen.getByRole('toolbar', { name: 'Annotation controls' })])
-    .toEqual([true, 'true', stack, controls]);
+    .toEqual([true, 'false', stack, controls]);
   expect([tool('Draw').getAttribute('aria-pressed'), tool('Keep').getAttribute('aria-pressed')]).toEqual(['true', 'true']);
   // Preview closes it, and its settings button wears Display's cube.
   await user.click(screen.getByRole('button', { name: 'Preview' }));

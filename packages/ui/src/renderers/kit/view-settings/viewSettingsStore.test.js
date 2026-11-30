@@ -52,7 +52,7 @@ test("Preview edits preserve the scene and no-op mode, grid and reset actions pu
   assert.equal(updates, 0);
   store.setGrid(true);
   store.setGrid(false);
-  assert.deepEqual(store.getSnapshot().display, { mode: "solid" }, "a grid switched off is left unsaid");
+  assert.deepEqual(store.getSnapshot().display, { mode: "solid", grid: false }, "a grid switched off is said, so the file opens with it off");
 });
 
 test("Clip edits preserve all unrelated renderer inputs through both resolution stages", () => {

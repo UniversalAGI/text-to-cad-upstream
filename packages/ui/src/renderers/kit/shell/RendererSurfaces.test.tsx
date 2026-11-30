@@ -168,11 +168,11 @@ it("an annotation is Quick Edit's attachment, which sends the note with the file
   fireEvent.keyDown(note, { key: 'Enter' });
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   // The view on screen, as a snapshot job says it (its mode and Grid switch with it, so the snapshot
-  // replays it), with the annotation in the same snapshot file.
+  // replays it: the viewer opens with the grid on, so a view left alone carries it), with the annotation in the same snapshot file.
   const [request] = promptFiles.create.mock.calls[0] as any[];
   expect(request).toMatchObject({ name: 'one.harness', input: '/models/one.harness', annotation: { units: 'mm', marks: [{ id: 'a', kind: 'stroke' }] } });
   expect(request.views).toEqual([{ label: 'current view', camera: { position: [0, -100, 0], target: [0, 0, 0], up: [0, 0, 1], orthographicHalfHeight: 40 },
-    display: { mode: 'solid', grid: false }, width: 1600, height: 1200 }]);
+    display: { mode: 'solid', grid: true }, width: 1600, height: 1200 }]);
   const context = send.mock.calls[0][0] as any;
   expect(context.parts.map((part: any) => [part.kind, part.label ?? part.id])).toEqual([['text', 'text'], ['reference', 'file'],
     ['attachment', 'Snapshot (cad model snapshot --annotation)']]);

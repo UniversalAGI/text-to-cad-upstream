@@ -256,7 +256,7 @@ it('a robot\'s Display leaves Select the tool, and a pose set by hand stays when
   await user.click(within(robot.pane.querySelector<HTMLElement>('[data-navbar-view-controls]')!).getByRole('button', { name: 'Display' }));
   const card = document.querySelector<HTMLElement>('[data-display-settings-card]')!;
   await user.click(within(card).getByRole('switch', { name: 'Show grid' }));
-  expect([within(card).getByRole('switch', { name: 'Show grid' }).getAttribute('aria-checked'), robot.toolNames(), robot.knobs()]).toEqual(['true', SELECT_IN_HAND, 1]);
+  expect([within(card).getByRole('switch', { name: 'Show grid' }).getAttribute('aria-checked'), robot.toolNames(), robot.knobs()]).toEqual(['false', SELECT_IN_HAND, 1]);
   await user.click(within(card).getByRole('button', { name: 'Close display settings' }));
 
   // A pose off its default stays in the section when the filter puts the knobs away; its Pose row
