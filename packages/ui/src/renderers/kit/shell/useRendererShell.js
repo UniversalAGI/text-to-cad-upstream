@@ -18,7 +18,7 @@ import { normalizeToolStack } from "../tools/toolStackLayout.js";
 import { normalizePlayback } from "../tools/playbar/playbackPreferences.js";
 import { useAppliedViewSettings } from "../view-settings/useAppliedViewSettings.js";
 import { useViewSettings } from "../view-settings/useViewSettings.js";
-import { DISPLAY_RESET_PATCH, cameraForViewSettings, viewerDisplaySettingsForCamera } from "../view-settings/viewerDisplaySettings.js";
+import { DISPLAY_RESET_PATCH, cameraForViewSettings, openedDisplaySettings, viewerDisplaySettingsForCamera } from "../view-settings/viewerDisplaySettings.js";
 import { attachLiveBinding } from "./liveBinding.js";
 import { shellLoadReport } from "./loadReport.js";
 import { createViewPromptContext, promptDeliveryError } from "./promptContext.js";
@@ -251,7 +251,7 @@ export function useRendererShell({
   const { display: displaySettings, preview: previewLook, scene: desiredScene, store: viewSettingsStore } = useViewSettings(colorScheme, viewSettings, viewport.gradient || viewport.canvas);
   useLayoutEffect(() => { viewSettingsStore.configure({ features }); }, [viewSettingsStore, features]);
   // Before the first paint, like every later edit: through the store, never around it.
-  useLayoutEffect(() => { viewSettingsStore.restore(restored.display, restored.preview); }, [viewSettingsStore, restored]);
+  useLayoutEffect(() => { viewSettingsStore.restore(openedDisplaySettings(restored.display), restored.preview); }, [viewSettingsStore, restored]);
   const ownViewerRef = useRef(null);
   const viewerRef = providedViewerRef || ownViewerRef;
   // Preview's viewport, while it is open (`PreviewView.jsx`), and the view on screen: what a live

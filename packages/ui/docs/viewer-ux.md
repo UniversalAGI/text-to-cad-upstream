@@ -201,9 +201,9 @@ chrome that floats over the picture. The home is the navbar over the library.
   (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. Render is Preview's, never a Style.
 - A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
   eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
-  ([Icons](design-system.md#icons)). Show grid is off by default; Background is Light or Dark.
+  ([Icons](design-system.md#icons)). Show grid is on by default; Background is Light or Dark.
 - **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
-  Orthographic, Solid, no grid; a board: Top, 2D, Board, Orthographic). It never touches the Background, the person's
+  Orthographic, Solid, grid on; a board: Top, 2D, Board, Orthographic). It never touches the Background, the person's
   own and the same in every file of the tab. It is off while nothing differs.
 - **No camera reset row.** The camera comes back by Zoom to fit (F, a double-click on empty space, the view's menu,
   the zoom menu) and by the cube. Why: a second reset beside Reset would read as the same thing.

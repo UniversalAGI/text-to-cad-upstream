@@ -744,9 +744,10 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   await page.getByRole('menu').waitFor({ state: 'detached' });
   assert.equal(await first.locator('[data-viewer-navbar] [data-navbar-panel]').count(), 1, 'an STL has its panel (its Model tab, its one body), so its toggle');
   const grid = display.getByRole('switch', { name: 'Show grid', exact: true });
+  assert.equal(await grid.getAttribute('aria-checked'), 'true', 'a file opened for the first time has the grid on');
   await grid.click();
-  assert.equal(await grid.getAttribute('aria-checked'), 'true');
-  await page.waitForFunction(() => window.cadHarness.a.controller.readState().display.grid === true);
+  assert.equal(await grid.getAttribute('aria-checked'), 'false');
+  await page.waitForFunction(() => window.cadHarness.a.controller.readState().display.grid === false);
   assert.equal(await display.count(), 1, 'the grid switched leaves the card open');
   await page.evaluate(() => window.cadHarness.mounted(false));
   await display.waitFor({ state: 'detached' }).catch(async (error) => {
@@ -765,7 +766,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   assert.deepEqual(Object.keys(before.renderers), [JSON.stringify(['/models/part.stl', 'mesh'])], 'one record per file, keyed [absolute path, renderer id]');
   for (const saved of Object.values(before.renderers)) {
     assert.ok(Math.abs(saved.camera.zoom - 1.1) < 1e-6, `the camera is persisted: ${JSON.stringify(saved.camera)}`);
-    assert.deepEqual([saved.display.mode, saved.display.grid], ['solid', true], 'and the display: its mode and the Grid switch');
+    assert.deepEqual([saved.display.mode, saved.display.grid], ['solid', false], 'and the display: its mode and the Grid switch, off said too, so the file opens with it off');
   }
   await page.evaluate(() => window.cadHarness.mounted(true));
   // Whether Display's card is open is transient, not file state.
@@ -1039,6 +1040,8 @@ test('a scene that arrives in place is framed when whole', async (t) => {
   // A SCENE THAT ARRIVES IN PLACE. The same scene identity grows fourfold and says it is not
   // whole yet: the viewport adopts what arrived (it is drawn, larger) but does NOT re-frame,
   // so the triangle runs off the canvas. When the scene says it is whole, it is framed again.
+  // This test is about the camera's frame, and the grid the viewer opens with reaches the canvas's edge by nature.
+  await page.evaluate(() => window.cadHarness.a.controller.setDisplaySettings({ grid: false }));
   const opened = await waitForFrame(frame => frame.painted > 500 && frame.atEdge === 0, 'showed the framed triangle');
   // The pose: where the camera looks from (its direction), at, and its zoom. How far back an
   // orthographic eye stands is no part of the picture (`kit/camera/orthographicEye.js`).

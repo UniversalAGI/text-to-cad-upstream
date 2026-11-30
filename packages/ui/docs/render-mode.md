@@ -24,7 +24,8 @@ display). Native snapshots remain technical images rendered by OCCT.
 
 A file without CAD edges (STL, 3MF, GLB, a robot) offers Solid, drawn without edges, and
 Parts where it has several parts, objects or links; Shaded would be Solid again there. The
-grid is off by default and the same measuring grid in every mode. Appearance, camera, Clip
+grid is the same measuring grid in every mode: on in a file the viewer opens until it is
+switched off there, and off in a snapshot unless asked. Appearance, camera, Clip
 and Explode are shared. Camera defaults to orthographic with a 50mm lens; Render resolves to
 perspective without overwriting that shared camera choice.
 
@@ -34,7 +35,8 @@ perspective without overwriting that shared camera choice.
 { "mode": "parts", "grid": true, "appearance": "light", "camera": { "projection": "orthographic" } }
 ```
 
-Omitted mode is Solid, and `mode` is one of the six; `grid` is a boolean, off unless said.
+Omitted mode is Solid, and `mode` is one of the six; `grid` is a boolean, off unless said
+(the viewer says it for every file it opens: on, until the person switches it off).
 The display also takes `clip` and `exploded`. Anything else is refused: there are no
 per-mode settings, style groups or axes. Preview's own settings (`parts`, `lighting`,
 `background`, `floor`) are a separate sparse object (`normalizePreviewSettings`): `parts`
@@ -59,7 +61,7 @@ pose/framing only. A Quick Edit's views carry the mode and the grid (`display.mo
 
 `kit/view-settings/viewSettingsStore.js` owns one sparse display, and Preview's settings,
 per mounted file. `selectMode(mode)` selects a mode; `setGrid(on)` switches the grid (off
-is left unsaid); `patch(patch)` merges the display's shared fields. `patchPreview(patch)`
+is said too, once the display says the grid); `patch(patch)` merges the display's shared fields. `patchPreview(patch)`
 merges Preview's settings and `resetPreview()` removes them. `restore(display, preview)`
 replaces state once on mount; persistence reads the latest `getSnapshot().display` and
 `.preview`. `renderScene()` resolves Preview's scene without committing anything.

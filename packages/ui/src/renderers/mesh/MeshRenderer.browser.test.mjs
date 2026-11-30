@@ -251,7 +251,7 @@ async function togglePreview(page, pane, enter) {
     && document.querySelector('[data-testid="one"] [aria-busy="false"]'));
 }
 const display = (page, patch) => page.evaluate(next => window.cadHarness.a.controller.setDisplaySettings(next), patch);
-// Grid lines are a share of the picture too; with the grid off (as a file opens), only the
+// Grid lines are a share of the picture too; with the grid switched off (a file opens with it on), only the
 // model's own colours are counted.
 const GUIDES_OFF = { grid: false };
 // A colour with no hue to speak of: the viewer's neutral surface, lit or not, or the backdrop.
