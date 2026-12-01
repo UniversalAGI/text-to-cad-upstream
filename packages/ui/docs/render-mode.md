@@ -132,20 +132,19 @@ across the default framing at density 1, a brighter major line every fifth, and 
 and Y lines three times as heavy, in neutral greys, never a hue (`GRID_LINE_DEFAULTS`: on the
 dark backdrop `#a0a0b0` majors and origin lines at 0.9 and `#4a4a5a` minors at 0.6 of that, the
 platform's tokens; on the light one `#454545` and `#bbbbbb`), with a dot at the origin, white on
-dark, a fixed size on screen, anti-aliased in the fragment shader. Where its cells crowd under a
-few pixels (zoomed out, far off in perspective, or foreshortened at a slant) it coarsens fivefold,
-per pixel, by the cell's size on screen (the mean of its two sides), the minors fading as the
-majors become the minors, so it keeps about the same density at any zoom or tilt, as an adaptive
-CAD grid does, with no moire; both directions always share one step, so its cells stay square, seen
-as rhombuses at a slant; zoomed in it keeps the part's step. Like a CAD viewport's
-floor it fills the view at any zoom, pan or tilt: the view that draws it fits it to its camera
-(`followGridToView`; the viewer each frame and a snapshot once, before the depth fit that reads the
-floor it covers, `gridFootprint`). It is whole in front of what the camera looks at and dissolves
-with depth behind it, from a quarter of the camera's distance to two and a half, in either
-projection (an orthographic camera's distance is the one at which the lens frames it), so a tilted
-view's back is gone, as on the platform; its quad covers what of the floor the frame shows before
-that fade ends, so no edge of it is on screen. It fades as the plane turns edge-on, and seen from
-below the floor its lines are gone and only the origin's dot shows, as on the platform.
+dark, a fixed size on screen, anti-aliased in the fragment shader. Its cells are square and one
+size across the whole floor, so perspective alone makes the far ones smaller, as on the platform;
+where they shrink to a few pixels a line's coverage blends into its average, so the far floor is an
+even haze with no moire. The view that draws it fits it to its camera (`followGridToView`; the
+viewer each frame and a snapshot once, before the depth fit that reads the floor it covers,
+`gridFootprint`): it is whole in front of what the camera looks at, so the floor under the frame's
+bottom edge is always drawn, and dissolves with depth behind it, from a quarter of the camera's
+distance to two and a half, in either projection (an orthographic camera's distance is the one at
+which the lens frames it); its quad covers what of the floor the frame shows before that fade ends,
+so no edge of it is on screen. Zoomed far out, past about fifty cells across the frame, it steps up
+fivefold for the whole view at once, the minors fading as the majors become the minors
+(`gridLevel`). It fades only in the last two degrees as the plane turns edge-on, and seen from below
+the floor its lines are gone and only the origin's dot shows, as on the platform.
 Display has no separate Axes setting. The grid's step, the stage and the Render studio's floor are
 SIZED from the model's rest placement for every renderer: a pose, a
 playing routine, or a pose set in Preview never rescales or

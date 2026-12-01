@@ -12,6 +12,10 @@ import {
   createGridMesh,
   followGridToView,
   gridFootprint,
+  GRID_FADE_END_DISTANCES,
+  GRID_FADE_START_DISTANCES,
+  GRID_MAX_CELLS_ACROSS,
+  gridLevel,
   GRID_LINE_DEFAULTS,
   GRID_MAJOR_EVERY,
   GRID_TARGET_VISIBLE_CELLS,
@@ -54,17 +58,20 @@ test("about ten minor cells cross the default framing, at any scale; density sca
 });
 
 // Where the frame's point (`x`, `y` in -1..1) meets the floor, and the grid there: whether its quad
-// covers it and the strength of its depth fade (the shader's smoothstep); null where that point
-// looks above the horizon.
+// covers it and the strength of its fade (the shader's smoothstep, over depth behind the target); null
+// where that point looks above the horizon.
 function floorUnder(grid, camera, x, y) {
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(new THREE.Vector2(x, y), camera);
+  // An orthographic ray may meet the floor behind its near plane: the frame still shows it.
+  if (camera.isOrthographicCamera) raycaster.ray.origin.addScaledVector(raycaster.ray.direction, -1e6);
   const hit = raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
   if (!hit) return null;
   const { targetDepth, fadeStart, fadeEnd } = grid.material.uniforms;
   const behind = -hit.clone().applyMatrix4(camera.matrixWorldInverse).z - targetDepth.value;
   const t = Math.min(1, Math.max(0, (behind - fadeStart.value) / (fadeEnd.value - fadeStart.value)));
   const { min, max } = gridFootprint(grid);
+  // The frame's own corner is on the footprint's edge: computed two ways, it may differ in the last digits.
   const slack = 1e-9 * (max[0] - min[0] + max[1] - min[1]);
   return {
     fade: 1 - t * t * (3 - 2 * t),
@@ -72,12 +79,12 @@ function floorUnder(grid, camera, x, y) {
   };
 }
 
-// The views the next tests fit the grid to: [name, camera, target, the frame's y whose floor is
-// well behind the target in a tilted view, or null].
+// The views the next tests fit the grid to: [name, camera, target, the frame's y whose floor is far
+// behind the target in a tilted view, or null].
 function viewsOf(fit) {
-  const aim = (camera, target, distance, elevationDegrees = 35.26) => {
-    const elevation = (elevationDegrees * Math.PI) / 180;
-    camera.position.set(Math.cos(elevation) / Math.SQRT2, -Math.cos(elevation) / Math.SQRT2, Math.sin(elevation))
+  const aim = (camera, target, distance, elevationDegrees = 35.26, azimuthDegrees = -45) => {
+    const elevation = (elevationDegrees * Math.PI) / 180, azimuth = (azimuthDegrees * Math.PI) / 180;
+    camera.position.set(Math.cos(elevation) * Math.cos(azimuth), Math.cos(elevation) * Math.sin(azimuth), Math.sin(elevation))
       .multiplyScalar(distance).add(target);
     camera.up.set(0, 0, 1);
     camera.lookAt(target);
@@ -90,14 +97,17 @@ function viewsOf(fit) {
   const orthographic = zoom =>
     Object.assign(new THREE.OrthographicCamera(-halfHeight * 1.5, halfHeight * 1.5, halfHeight, -halfHeight, 0.1, 1e7), { zoom });
   const origin = new THREE.Vector3();
+  const panned = new THREE.Vector3(900, -600, 0);
   return [
     ["the default view", aim(perspective(), origin, fit), origin, null],
     ["zoomed out twenty times", aim(perspective(), origin, fit * 20), origin, null],
-    ["panned far from the origin", aim(perspective(), new THREE.Vector3(900, -600, 0), fit), new THREE.Vector3(900, -600, 0), null],
+    ["panned far from the origin", aim(perspective(), panned, fit), panned, null],
     ["tilted low", aim(perspective(), origin, fit, 8), origin, 0.25],
+    ["the front, just above the floor", aim(perspective(), origin, fit, 5, -90), origin, 0.18],
     ["orthographic", aim(orthographic(1), origin, fit * 40), origin, null],
     ["orthographic, zoomed out twenty times", aim(orthographic(0.05), origin, fit * 800), origin, null],
-    ["orthographic, tilted low", aim(orthographic(1), origin, fit * 40, 10), origin, 1]
+    ["orthographic, tilted low", aim(orthographic(1), origin, fit * 40, 10), origin, 1],
+    ["orthographic front, just above the floor", aim(orthographic(1), origin, fit * 40, 5, -90), origin, 1]
   ];
 }
 
@@ -114,19 +124,44 @@ test("the grid covers all the floor a frame shows before its fade ends, in eithe
   }
 });
 
-test("the grid is whole in front of what the view looks at and dissolves behind it: a tilted view's back is gone", () => {
+test("the floor under the frame's bottom edge is always drawn, in every view; the grid dissolves only behind what the view looks at", () => {
   const grid = createGridMesh(THREE, { ...buildGridConfig(12, VIEWER_SCENE_SCALE.CAD), ...style });
   for (const [name, camera, target, back] of viewsOf(fitDistanceForRadius(null, 12))) {
     followGridToView(grid, camera, target);
-    for (const x of [-1, 0, 1]) assert.equal(floorUnder(grid, camera, x, -1).fade, 1, `${name}: the near floor (${x}, -1) at full strength`);
-    if (back !== null) assert.ok(floorUnder(grid, camera, 0, back).fade < 0.05, `${name}: the floor far behind, at (0, ${back}), has dissolved`);
+    const { fadeStart, fadeEnd } = grid.material.uniforms;
+    assert.ok(Math.abs(fadeEnd.value / fadeStart.value - GRID_FADE_END_DISTANCES / GRID_FADE_START_DISTANCES) < 1e-9);
+    for (const x of [-1, -0.5, 0, 0.5, 1]) {
+      const floor = floorUnder(grid, camera, x, -1);
+      assert.ok(floor && floor.fade === 1 && floor.covered, `${name}: the floor under the bottom edge at (${x}, -1) is drawn whole`);
+    }
+    if (back !== null) assert.ok((floorUnder(grid, camera, 0, back)?.fade ?? 0) < 0.05, `${name}: the floor far behind, at (0, ${back}), has dissolved`);
   }
+});
+
+test("the grid keeps the part's step at any working zoom and steps up fivefold, for the whole view at once, only zoomed far out", () => {
+  const cell = buildGridConfig(12, VIEWER_SCENE_SCALE.CAD).cellSize;
+  assert.deepEqual(gridLevel(cell, cell * 11), { step: cell, blend: 0 }, "the default view's ten-odd cells");
+  assert.deepEqual(gridLevel(cell, cell * GRID_MAX_CELLS_ACROSS), { step: cell, blend: 0 });
+  const halfway = gridLevel(cell, cell * GRID_MAX_CELLS_ACROSS * 5 ** 1.5);
+  assert.ok(Math.abs(halfway.step / cell - 5) < 1e-9 && Math.abs(halfway.blend - 0.5) < 1e-9, "a level and a half up");
+  // Seamless: just short of a level the minors have faded and the majors are the minors; at it, the
+  // next level's minors are those same lines.
+  const before = gridLevel(cell, cell * GRID_MAX_CELLS_ACROSS * 25 * (1 - 1e-9));
+  const at = gridLevel(cell, cell * GRID_MAX_CELLS_ACROSS * 25);
+  assert.ok(before.blend > 0.999 && Math.abs((before.step * 5) / at.step - 1) < 1e-9 && at.blend < 1e-9);
+  // In a view: the default framing keeps the step; twenty times out, the whole grid has stepped up.
+  const grid = createGridMesh(THREE, { ...buildGridConfig(12, VIEWER_SCENE_SCALE.CAD), ...style });
+  const [[, home, homeTarget], [, far, farTarget]] = viewsOf(fitDistanceForRadius(null, 12));
+  followGridToView(grid, home, homeTarget);
+  assert.deepEqual([grid.material.uniforms.minorStep.value, grid.material.uniforms.levelBlend.value], [cell, 0]);
+  followGridToView(grid, far, farTarget);
+  assert.ok(grid.material.uniforms.minorStep.value >= cell * 5, "zoomed out twenty times");
 });
 
 test("seen from below the floor the grid's lines are gone and its origin dot alone shows, as on the platform", () => {
   const { fragmentShader } = createGridMesh(THREE, { ...buildGridConfig(12, VIEWER_SCENE_SCALE.CAD), ...style }).material;
   // The edge-on fade reads the eye's side of the floor: below it, the lines are multiplied away.
-  assert.match(fragmentShader, /lines \*= smoothstep\(0\.01, 0\.12, toEye\.z\);/);
+  assert.match(fragmentShader, /lines \*= smoothstep\(0\.0088, 0\.0350, toEye\.z\);/);
   // The dot is laid over the lines after every fade, so it shows from any side.
   assert.match(fragmentShader, /lines \*= smoothstep[^;]*;\s*vec4 ink = over\(lines, originColor, originDot\);/);
 });
@@ -166,14 +201,14 @@ test("the grid is one shader quad on the XY plane, drawn behind what is on its p
   assert.equal(hex(material.uniforms.minorColor.value), "#654321");
   assert.equal(hex(material.uniforms.originColor.value), "#fedcba");
   assert.equal(material.uniforms.minorStep.value, config.cellSize);
-  // Anti-aliased with derivatives, coarsened fivefold where its cells shrink on screen, faded by
-  // depth and by a grazing view.
+  // Anti-aliased with derivatives, its lines blending into their average where its cells shrink to
+  // a few pixels, faded radially and by a grazing view.
   assert.match(material.fragmentShader, /fwidth/);
-  assert.match(material.fragmentShader, /pow\(5\.0, floor\(lod\)\)/);
-  // One level for both directions, from the cell's size on screen (the mean of its two sides), so
-  // the cells stay square at any angle: one step divides x and y alike.
-  assert.match(material.fragmentShader, /cellPixels = minorStep \/ sqrt\(unitsPerPixel\.x \* unitsPerPixel\.y\);/);
-  assert.match(material.fragmentShader, /vec2 fine = plane \/ \(minorStep \* pow\(5\.0, floor\(lod\)\)\);/);
+  assert.match(material.fragmentShader, /smoothstep\(vec2\(0\.25\), vec2\(0\.50\), cellsPerPixel\)/);
+  // One step divides x and y alike over the whole floor, so the cells are square and one size: no
+  // level is chosen per pixel.
+  assert.match(material.fragmentShader, /vec2 fine = plane \/ minorStep;/);
+  assert.doesNotMatch(material.fragmentShader, /lod/);
   assert.match(material.fragmentShader, /smoothstep\(fadeStart, fadeEnd/);
   const hits = [];
   grid.raycast(new THREE.Raycaster(), hits);

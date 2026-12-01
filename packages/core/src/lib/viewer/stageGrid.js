@@ -14,34 +14,38 @@ import {
 } from "../themeSettings.js";
 import { DEFAULT_AUTO_ZOOM_PADDING } from "./autoZoom.js";
 
-// The grid is UniversalAGI's platform viewer's floor: faint minor lines at a round step (1, 2 or
-// 5 x 10^n model units), a brighter major line every fifth, and the origin's X and Y lines three
-// times as heavy, all in neutral greys, with a dot at the origin; anti-aliased in one fragment
-// shader on one quad. Like a CAD viewport's floor it fills the view at any zoom, pan or tilt: the
-// quad is fitted to the view that draws it (`followGridToView`), whole in front of what the camera
-// looks at and dissolving with depth behind it, in either projection, so the floor reads in depth
-// and has no edge of its own; seen from below the floor its lines are gone and only the origin's
-// dot shows, as on the platform. Wherever its cells shrink on screen (zoomed out, far off in
-// perspective, or foreshortened at a grazing angle) it coarsens fivefold, the minors fading out as
-// the majors become the minors, so it keeps about the same density at any zoom or tilt, as an
-// adaptive CAD grid does, and there is no moire. Both directions always share one step, so its
-// cells stay square, seen as rhombuses at a slant, as on the platform. Zoomed in it keeps its
-// step: the cells are the part's.
+// The grid is UniversalAGI's platform viewer's floor (surrogate-platform's `grid-actor.ts`): faint
+// minor lines at a round step (1, 2 or 5 x 10^n model units), a brighter major line every fifth,
+// and the origin's X and Y lines three times as heavy, in neutral greys, with a dot at the origin;
+// anti-aliased in one fragment shader on one quad. Its cells are one size across the whole floor
+// and square, so perspective alone makes the far ones smaller, as on the platform; where they shrink
+// to a few pixels the lines blend into an even haze rather than shimmer. Fitted to the view that
+// draws it (`followGridToView`), it is whole in front of what the camera looks at, so the floor under
+// the frame's bottom edge is always drawn, and dissolves with depth behind it into the distance, in
+// either projection, so it has no edge of its own; zoomed far out it steps up fivefold for the whole
+// view at once (`gridLevel`). Seen from below the floor its lines are gone and only the origin's dot
+// shows, as on the platform.
 //
 // About ten minor cells across the default framing at density 1, as the platform's ten per model
 // span; density scales the count.
 export const GRID_TARGET_VISIBLE_CELLS = 10;
 export const GRID_MAJOR_EVERY = 5;
 // Where the grid starts to fade, and where it has faded out, in depth behind what the camera looks
-// at, in the camera's distances to it: the platform's fall-off, about two distances out, so the top
-// of a default view is faint and a tilted view's back dissolves. Nothing in front of it fades.
+// at, in the camera's distances to it: about the platform's fall-off into the distance, so a tilted
+// view's back dissolves. Nothing in front of it fades.
 export const GRID_FADE_START_DISTANCES = 0.25;
 export const GRID_FADE_END_DISTANCES = 2.5;
+// How many cells the frame's height holds at what the camera looks at before the grid steps up
+// fivefold, zoomed far out: about five times the default view's. The platform stops zooming out
+// there instead; this keeps the grid readable however far the camera goes.
+export const GRID_MAX_CELLS_ACROSS = 50;
 // The viewer's perspective lens (`useViewerRuntime`): an orthographic camera's distance is the one at
 // which this lens frames the height it shows.
 const VIEW_FOV_DEGREES = 48;
-// The sine of the view's angle to the floor below which the grid has faded out, edge-on.
-const EDGE_ON_SINE = 0.12;
+// The sine of the view's angle to the floor (about 2 degrees) below which the grid fades out as it
+// turns edge-on: it is gone at a quarter of it, where its lines would all lie on the horizon. Above
+// it the floor is whole, however low the view; the haze keeps its far lines from shimmering.
+const EDGE_ON_SINE = 0.035;
 // The inks, per viewport scheme (`lib/viewportTheme.js`, the scene's colours written once).
 export const GRID_LINE_DEFAULTS = GRID_COLORS;
 // Widths in drawing-buffer pixels, as the platform's lines (1, 1 and 3), and how strong the minors
@@ -53,10 +57,10 @@ const MINOR_STRENGTH = 0.6;
 const AXIS_STRENGTH = 1.1;
 // The origin's dot: its radius in drawing-buffer pixels, the same on screen at any zoom or angle.
 const ORIGIN_DOT_RADIUS = 5;
-// A cell's size on screen in drawing-buffer pixels (the geometric mean of its two sides, so its
-// area holds) below which the finest lines start to fade: they are gone at a fifth of it, where the
-// grid has coarsened a level.
-const LOD_MIN_CELL_PIXELS = 12;
+// The cell sizes on screen, in cells per drawing-buffer pixel (a quarter: cells four pixels apart),
+// over which a family of lines blends into its average, where the lines can no longer be told apart.
+const HAZE_FROM_CELLS_PER_PIXEL = 0.25;
+const HAZE_TO_CELLS_PER_PIXEL = 0.5;
 // The XYZ palette; the Axes setting's line is the third axis, Z, through the origin: blue, as on the view cube.
 export const GRID_AXIS_COLORS = AXIS_COLORS;
 const GRID_Z_AXIS_COLOR = GRID_AXIS_COLORS.light.z;
@@ -143,17 +147,23 @@ uniform vec3 minorColor;
 uniform vec3 originColor;
 uniform float opacity;
 uniform float minorStep;
+uniform float levelBlend;
 uniform float targetDepth;
 uniform float fadeStart;
 uniform float fadeEnd;
 varying vec3 vWorld;
 varying float vViewDepth;
 
-// How much of this pixel the lines at every whole x and every whole y of \`coord\` cover, box
-// filtered by the pixel: a line thinner than a pixel is fainter rather than broken.
+// How much of this pixel the lines \`width\` drawing-buffer pixels wide at every whole x and every
+// whole y of \`coord\` cover: box filtered by the pixel, so a line thinner than a pixel is fainter
+// rather than broken, and, where the cells shrink to a few pixels and the lines can no longer be
+// told apart, their average over a cell, so the far floor is an even haze with no moire.
 float lineCover(vec2 coord, float width) {
-  vec2 dist = abs(fract(coord - 0.5) - 0.5) / max(fwidth(coord), vec2(1e-7));
+  vec2 cellsPerPixel = max(fwidth(coord), vec2(1e-7));
+  vec2 dist = abs(fract(coord - 0.5) - 0.5) / cellsPerPixel;
   vec2 cover = clamp(vec2(0.5 * width + 0.5) - dist, 0.0, min(width, 1.0));
+  vec2 average = min(vec2(width) * cellsPerPixel, vec2(1.0));
+  cover = mix(cover, average, smoothstep(vec2(${HAZE_FROM_CELLS_PER_PIXEL.toFixed(2)}), vec2(${HAZE_TO_CELLS_PER_PIXEL.toFixed(2)}), cellsPerPixel));
   return max(cover.x, cover.y);
 }
 
@@ -176,16 +186,12 @@ void main() {
   #include <logdepthbuf_fragment>
   vec2 plane = vWorld.xy;
   vec2 unitsPerPixel = max(fwidth(plane), vec2(1e-7));
-  // The level of detail here, one for both directions so the cells stay square: how many fivefold
-  // steps up from the base step a cell must go to stay LOD_MIN_CELL_PIXELS across on screen. Its
-  // fraction fades the finest lines out and turns the majors into minors, so a step up is seamless.
-  float cellPixels = minorStep / sqrt(unitsPerPixel.x * unitsPerPixel.y);
-  float lod = max(0.0, log(${LOD_MIN_CELL_PIXELS.toFixed(2)} / cellPixels) / log(${GRID_MAJOR_EVERY.toFixed(1)}));
-  float blend = fract(lod);
-  vec2 fine = plane / (minorStep * pow(${GRID_MAJOR_EVERY.toFixed(1)}, floor(lod)));
-  // Minors, then majors, then the next level's majors, each over the last.
-  vec4 lines = over(vec4(0.0), minorColor, lineCover(fine, ${MINOR_WIDTH.toFixed(2)}) * (1.0 - blend) * ${MINOR_STRENGTH.toFixed(2)} * opacity);
-  lines = over(lines, mix(color, minorColor, blend), lineCover(fine / ${GRID_MAJOR_EVERY.toFixed(1)}, ${MAJOR_WIDTH.toFixed(2)}) * mix(1.0, ${MINOR_STRENGTH.toFixed(2)}, blend) * opacity);
+  // One step for both directions and the whole floor, so the cells are square and one size. Minors,
+  // then majors, then the next level's majors, each over the last; while the view steps up a level
+  // (\`levelBlend\`), the minors fade out and the majors take the minors' ink.
+  vec2 fine = plane / minorStep;
+  vec4 lines = over(vec4(0.0), minorColor, lineCover(fine, ${MINOR_WIDTH.toFixed(2)}) * (1.0 - levelBlend) * ${MINOR_STRENGTH.toFixed(2)} * opacity);
+  lines = over(lines, mix(color, minorColor, levelBlend), lineCover(fine / ${GRID_MAJOR_EVERY.toFixed(1)}, ${MAJOR_WIDTH.toFixed(2)}) * mix(1.0, ${MINOR_STRENGTH.toFixed(2)}, levelBlend) * opacity);
   lines = over(lines, color, lineCover(fine / ${(GRID_MAJOR_EVERY * GRID_MAJOR_EVERY).toFixed(1)}, ${MAJOR_WIDTH.toFixed(2)}) * opacity);
   // The origin's lines: X runs along y = 0, Y along x = 0.
   vec2 axisDistance = abs(plane.yx) / unitsPerPixel.yx;
@@ -196,11 +202,12 @@ void main() {
   // The origin's lines over the grid's.
   lines = over(lines, color, max(axis.x, axis.y) * min(1.0, opacity * ${AXIS_STRENGTH.toFixed(2)}));
 
-  // The lines dissolve with depth behind what the view looks at and fade as the plane turns edge-on;
-  // seen from below the floor they are gone. The origin's dot shows from any side.
+  // The lines dissolve with depth behind what the view looks at, never in front of it, and fade as
+  // the plane turns edge-on; seen from below the floor they are gone. The origin's dot shows from any
+  // side.
   vec3 toEye = isOrthographic ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(cameraPosition - vWorld);
   lines *= 1.0 - smoothstep(fadeStart, fadeEnd, vViewDepth - targetDepth);
-  lines *= smoothstep(0.01, ${EDGE_ON_SINE.toFixed(2)}, toEye.z);
+  lines *= smoothstep(${(EDGE_ON_SINE / 4).toFixed(4)}, ${EDGE_ON_SINE.toFixed(4)}, toEye.z);
   vec4 ink = over(lines, originColor, originDot);
   if (ink.a < 0.002) discard;
   gl_FragColor = vec4(ink.rgb / ink.a, ink.a);
@@ -215,6 +222,7 @@ function applyGridUniforms(material, config) {
   uniforms.originColor.value.set(config.originColor);
   uniforms.opacity.value = config.opacity;
   uniforms.minorStep.value = config.cellSize;
+  uniforms.levelBlend.value = 0;
 }
 
 /**
@@ -231,6 +239,7 @@ export function createGridMesh(THREE, config) {
       originColor: { value: new THREE.Color() },
       opacity: { value: 1 },
       minorStep: { value: 1 },
+      levelBlend: { value: 0 },
       targetDepth: { value: 0 },
       fadeStart: { value: 0 },
       fadeEnd: { value: 1 }
@@ -257,6 +266,8 @@ export function createGridMesh(THREE, config) {
 
 export function updateGridMesh(mesh, config) {
   applyGridUniforms(mesh.material, config);
+  // The step `followGridToView` steps up from.
+  mesh.userData.cellSize = config.cellSize;
 }
 
 // The view depth of world point (`x`, `y`, `z`): its distance in front of `camera`'s eye plane.
@@ -316,21 +327,38 @@ function coverVisibleFloor(mesh, camera, maxDepth) {
 }
 
 /**
- * Fits the grid to the view that draws it, as a CAD viewport's floor: it dissolves with depth
- * behind what the camera looks at (`target`), in the camera's distances to it (an orthographic
- * camera's, the distance at which the viewer's lens frames the height it shows), and its quad
- * covers what of the floor the frame shows before that fade ends, so no edge of it is ever on
- * screen. The viewer calls it each frame, and a snapshot once, before the depth fit that reads its
- * footprint (`gridFootprint`).
+ * The grid's level for a frame `frameHeight` world units tall at what the camera looks at, over
+ * cells of `cellSize`: its minor `step`, the cell size until the frame holds GRID_MAX_CELLS_ACROSS of
+ * them and five times it for each fivefold more, and `blend`, how far its finest lines have faded
+ * into the next level (0 to 1), so the steps are seamless.
+ */
+export function gridLevel(cellSize, frameHeight) {
+  const level = Math.log(frameHeight / (cellSize * GRID_MAX_CELLS_ACROSS)) / Math.log(GRID_MAJOR_EVERY);
+  if (!(level > 0)) return { step: cellSize, blend: 0 };
+  const whole = Math.floor(level);
+  return { step: cellSize * GRID_MAJOR_EVERY ** whole, blend: level - whole };
+}
+
+/**
+ * Fits the grid to the view that draws it, as a CAD viewport's floor: whole in front of what the
+ * camera looks at (`target`) and dissolving with depth behind it, over the camera's distance to it (an
+ * orthographic camera's, the distance at which the viewer's lens frames the height it shows); its quad
+ * covering what of the floor the frame shows before that fade ends, so no edge of it is ever on
+ * screen; and its level for how much floor the frame shows (`gridLevel`). The viewer calls it each
+ * frame, and a snapshot once, before the depth fit that reads its footprint (`gridFootprint`).
  */
 export function followGridToView(mesh, camera, target) {
   camera.updateMatrixWorld();
+  const frameHeight = camera.isOrthographicCamera
+    ? (camera.top - camera.bottom) / camera.zoom
+    : (2 * camera.position.distanceTo(target) * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom;
+  const distance = frameHeight / (2 * Math.tan((VIEW_FOV_DEGREES * Math.PI) / 360));
   const targetDepth = viewDepth(camera, target.x, target.y, target.z);
-  const distance = camera.isOrthographicCamera
-    ? (camera.top - camera.bottom) / (2 * camera.zoom) / Math.tan((VIEW_FOV_DEGREES * Math.PI) / 360)
-    : targetDepth;
-  if (!Number.isFinite(distance) || distance <= 0) return;
+  if (!Number.isFinite(distance) || distance <= 0 || !Number.isFinite(targetDepth)) return;
+  const { step, blend } = gridLevel(mesh.userData.cellSize, frameHeight);
   const { uniforms } = mesh.material;
+  uniforms.minorStep.value = step;
+  uniforms.levelBlend.value = blend;
   uniforms.targetDepth.value = targetDepth;
   uniforms.fadeStart.value = distance * GRID_FADE_START_DISTANCES;
   uniforms.fadeEnd.value = distance * GRID_FADE_END_DISTANCES;
