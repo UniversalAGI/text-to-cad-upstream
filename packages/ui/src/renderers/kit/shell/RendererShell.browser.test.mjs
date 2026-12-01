@@ -294,7 +294,8 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript(() => { window.Worker = undefined; });
-  await page.goto(`${origin}/?file=panel.harness&home=1`);
+  // Orthographic: the double tap's fit is read against that lens's frame.
+  await page.goto(`${origin}/?file=panel.harness&home=1&projection=orthographic`);
   await page.addStyleTag({ content: '#root > div { width: 390px !important; height: 700px !important; }' });
   const pane = page.getByTestId('one');
   await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').waitFor();
@@ -918,7 +919,8 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   });
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => { window.Worker = undefined; });
-  await page.goto(`${origin}/?file=plate.stl`);
+  // Opened orthographic, the lens whose fit mathematics this reads.
+  await page.goto(`${origin}/?file=plate.stl&projection=orthographic`);
   const pane = page.getByTestId('one');
   await pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
   await page.waitForFunction(() => window.cadHarness.a.controller?.readState().loading === false);

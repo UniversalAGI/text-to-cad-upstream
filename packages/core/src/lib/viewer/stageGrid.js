@@ -48,10 +48,14 @@ const VIEW_FOV_DEGREES = 48;
 const EDGE_ON_SINE = 0.035;
 // The inks, per viewport scheme (`lib/viewportTheme.js`, the scene's colours written once).
 export const GRID_LINE_DEFAULTS = GRID_COLORS;
-// Widths in drawing-buffer pixels, as the platform's lines (1, 1 and 3), and how strong the minors
-// and the origin's lines are beside the grid's opacity (the platform's 0.55 and 0.99 beside 0.9).
-const MINOR_WIDTH = 1;
-const MAJOR_WIDTH = 1;
+// Widths in drawing-buffer pixels, and how strong the minors and the origin's lines are beside the
+// grid's opacity (the platform's 0.55 and 0.99 beside 0.9). The platform draws its lines aliased, one
+// full pixel wherever they fall; an anti-aliased line one pixel wide that falls between two pixels
+// lights each by half, and reads a quarter dimmer on average. At a pixel and a half its brightest
+// pixel is lit fully wherever it falls, as the platform's is, and never brighter. The origin's lines
+// are three, as the platform's.
+const MINOR_WIDTH = 1.5;
+const MAJOR_WIDTH = 1.5;
 const AXIS_WIDTH = 3;
 const MINOR_STRENGTH = 0.6;
 const AXIS_STRENGTH = 1.1;

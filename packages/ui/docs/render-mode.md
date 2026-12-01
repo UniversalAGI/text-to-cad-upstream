@@ -26,8 +26,9 @@ A file without CAD edges (STL, 3MF, GLB, a robot) offers Solid, drawn without ed
 Parts where it has several parts, objects or links; Shaded would be Solid again there. The
 grid is the same measuring grid in every mode: on in a file the viewer opens until it is
 switched off there, and off in a snapshot unless asked. Appearance, camera, Clip
-and Explode are shared. Camera defaults to orthographic with a 50mm lens; Render resolves to
-perspective without overwriting that shared camera choice.
+and Explode are shared. A file opened for the first time is in perspective with a 50mm lens, its floor
+receding as on UniversalAGI's platform; Orthographic is Display's Projection, kept in the file's view once
+chosen. Render resolves to perspective without overwriting that shared camera choice.
 
 ## Sparse public contract
 

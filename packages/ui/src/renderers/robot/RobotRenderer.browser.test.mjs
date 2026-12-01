@@ -94,8 +94,9 @@ async function open(t, file, { panel = true } = {}) {
     for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { get() { throw new Error(`Renderer accessed ${name}`); } });
   });
   // Committed, not loaded: what follows waits for the view itself (its canvas, its tiles, its text),
-  // never for the page's every resource under one fixed bound.
-  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}`, { waitUntil: 'commit' });
+  // never for the page's every resource under one fixed bound. Orthographic: the knobs are pressed by pixel
+  // where that lens draws them.
+  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&projection=orthographic`, { waitUntil: 'commit' });
   const pane = page.getByTestId('one');
   const tools = pane.getByRole('group', { name: 'Interaction tools' });
   const robot = {

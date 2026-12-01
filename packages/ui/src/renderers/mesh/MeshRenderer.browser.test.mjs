@@ -115,6 +115,7 @@ after(async () => {
 });
 
 // `width`: the view's. `clock`: the page's timers Playwright's, to run forward (`page.clock`).
+// Its scenarios press and read the model by pixel where an orthographic view draws it, so each page opens in one.
 async function open(t, file, { width = 800, clock = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 500 }, deviceScaleFactor: 1 });
   if (clock) await page.clock.install();
@@ -128,7 +129,7 @@ async function open(t, file, { width = 800, clock = false } = {}) {
       Object.defineProperty(window, name, { get() { throw new Error(`Renderer accessed ${name}`); } });
     }
   });
-  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&width=${width}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&width=${width}&projection=orthographic`);
   return { page, errors, pane: page.getByTestId('one') };
 }
 

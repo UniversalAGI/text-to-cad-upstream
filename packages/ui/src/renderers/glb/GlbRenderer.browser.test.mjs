@@ -78,6 +78,7 @@ after(async () => {
 });
 
 // `record` opens the page as a previous session left its tab (`window.__cadTabRecord`); `width`, the view's.
+// Its scenarios press and read the model by pixel where an orthographic view draws it, so each page opens in one.
 async function open(t, file, { record = null, width = 800, clock = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 500 }, deviceScaleFactor: 1 });
   // `clock`: the page's timers Playwright's, to run forward (`page.clock`).
@@ -93,7 +94,7 @@ async function open(t, file, { record = null, width = 800, clock = false } = {})
     }
   });
   if (record) await page.addInitScript(stored => { window.__cadTabRecord = stored; }, record);
-  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&width=${width}`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&width=${width}&projection=orthographic`);
   return { page, errors, pane: page.getByTestId('one') };
 }
 

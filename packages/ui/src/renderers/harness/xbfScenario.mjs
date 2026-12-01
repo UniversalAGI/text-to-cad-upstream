@@ -140,8 +140,9 @@ export async function serveXbfHarness(t, { fixture = 'bracket', edit = structure
    * its structure and its parts, as the engine served them after an edit of the model (`edit`:
    * what is served is made of that structure, its parts the fixture's). `part`: the plate alone, a part file. `hold`: the
    * structure held back until its `release()`, the view as it is before the file arrives. `width`: the page's.
+   * `projection`: the lens the file opens under (the harness's `?projection=`), else the viewer's own.
    */
-  const open = async ({ timeout = 30000, part = false, hold = false, width = VIEWPORT.width } = {}) => {
+  const open = async ({ timeout = 30000, part = false, hold = false, width = VIEWPORT.width, projection = null } = {}) => {
     if (part || served.structure === plate) served = { version: VERSION, structure: part ? plate : initial, parts: fixture };
     if (hold) held = [];
     const page = await browser.newPage({ viewport: { ...VIEWPORT, width }, deviceScaleFactor: 1 });
@@ -151,7 +152,7 @@ export async function serveXbfHarness(t, { fixture = 'bracket', edit = structure
     page.on('pageerror', error => errors.push(error.message));
     // No Worker: what a worker would build is built on the main thread, as for a host without one.
     await page.addInitScript(() => { window.Worker = undefined; });
-    await page.goto(`http://127.0.0.1:${server.address().port}/?file=${FILE}`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/?file=${FILE}${projection ? `&projection=${projection}` : ''}`);
     const update = async (change = structure => structure, edit = structure => structure) => {
       const built = typeof change === 'string';
       const next = built ? edit(JSON.parse(readFileSync(join(FIXTURES, change, 'structure.json')))) : change(JSON.parse(served.structure));
