@@ -96,6 +96,20 @@ function host(initial: HostContext, hostCapabilities: Record<string, unknown> = 
 const home: Launch = { protocol: 9, page: 'home', model: null, pick: true };
 const sized = (notify: ReturnType<typeof vi.fn>) => notify.mock.calls.filter(([method]) => method === 'ui/notifications/size-changed');
 
+it("the model area opens on the host's light or dark, as the chrome does, and Display's Background changes it for the view", () => {
+  for (const [theme, background] of [['dark', 'dark'], ['light', 'light'], [undefined, 'light']] as const) {
+    const { bridge, server } = host(theme ? { theme } : {});
+    render(<App bridge={bridge as any} server={server as any} launch={home} />);
+    expect(viewer.props!.tabStore.settings.getSnapshot().viewportBackground, `a ${theme ?? 'themeless'} host`).toBe(background);
+    cleanup();
+  }
+  const { bridge, server } = host({ theme: 'dark' });
+  render(<App bridge={bridge as any} server={server as any} launch={home} />);
+  act(() => viewer.props!.tabStore.settings.update({ viewportBackground: 'light' }));
+  act(() => bridge.change({ theme: 'dark' }));
+  expect(viewer.props!.tabStore.settings.getSnapshot().viewportBackground).toBe('light');
+});
+
 it('a tab host gets the page it always had, down to its bottom: the home, with no card to size and no full-size button', () => {
   const { bridge, server } = host({ displayMode: 'fullscreen', safeAreaInsets: { top: 4, bottom: 72 } });
   const { container } = render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar' }} />);

@@ -11,7 +11,8 @@ test("the viewport's Background is Light by default, its own whatever the app's 
   assert.deepEqual(resolveViewportTheme(undefined, "dark"), {
     background: "light", scheme: "light", canvas: APP_THEME_COLORS.light.canvas, gradient: ["#f4f5f6", "#dfe2e5"]
   });
-  assert.deepEqual(resolveViewportTheme("dark", "light"), { background: "dark", scheme: "dark", canvas: APP_THEME_COLORS.dark.canvas, gradient: null });
+  // Dark is black, as UniversalAGI's platform viewer's model area.
+  assert.deepEqual(resolveViewportTheme("dark", "light"), { background: "dark", scheme: "dark", canvas: "#000000", gradient: null });
   assert.equal(normalizeViewportBackground("theme"), "light");
   assert.deepEqual(resolveViewportTheme("theme", "dark"), resolveViewportTheme("light"));
 });

@@ -24,11 +24,12 @@ export const DEFAULT_VIEWPORT_BACKGROUND = "light";
 /**
  * The two looks a viewport is drawn in. Light: a soft grey gradient, never white, so a white part
  * reads against it, top to bottom; `canvas` the flat colour a 2D view draws on and the box behind a
- * scene takes, the light canvas (between the gradient's ends). Dark: the dark canvas, flat.
+ * scene takes, the light canvas (between the gradient's ends). Dark: black, flat, as UniversalAGI's
+ * platform viewer.
  */
 export const VIEWPORT_LOOKS = Object.freeze({
   light: Object.freeze({ scheme: "light", canvas: APP_THEME_COLORS.light.canvas, gradient: Object.freeze(["#f4f5f6", "#dfe2e5"]) }),
-  dark: Object.freeze({ scheme: "dark", canvas: APP_THEME_COLORS.dark.canvas, gradient: null })
+  dark: Object.freeze({ scheme: "dark", canvas: "#000000", gradient: null })
 });
 
 /**
@@ -63,10 +64,10 @@ export const SCENE_COLORS = Object.freeze({
   box: Object.freeze({ border: "#2979ff", fill: "rgba(41, 121, 255, 0.12)" })
 });
 
-/** The floor grid's line, per viewport scheme. */
+/** The floor grid's line, per viewport scheme: UniversalAGI's platform viewer's neutral greys. */
 export const GRID_COLORS = Object.freeze({
-  light: Object.freeze({ color: "#4ea8cc", opacity: 0.45 }),
-  dark: Object.freeze({ color: "#5d9ac0", opacity: 0.35 })
+  light: Object.freeze({ color: "#454545", opacity: 0.9 }),
+  dark: Object.freeze({ color: "#a0a0b0", opacity: 0.9 })
 });
 
 /**

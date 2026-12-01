@@ -25,7 +25,7 @@ function createRuntime() {
 const style = { color: "#123456", xAxisColor: "#ff0000", yAxisColor: "#00ff00", opacity: 0.5 };
 const hex = color => `#${color.getHexString()}`;
 
-test("grid steps are round: 1, 2 or 5 x 10^n, a major every 10 minors (5 after a 2)", () => {
+test("grid steps are round: 1, 2 or 5 x 10^n, a major every 5 minors, as on UniversalAGI's platform", () => {
   assert.equal(niceGridStep(0.06), 0.1);
   assert.equal(niceGridStep(6), 10);
   assert.equal(niceGridStep(1.5), 2);
@@ -33,11 +33,11 @@ test("grid steps are round: 1, 2 or 5 x 10^n, a major every 10 minors (5 after a
     const { cellSize, majorEvery } = buildGridConfig(radius, VIEWER_SCENE_SCALE.CAD);
     const digit = Math.round(cellSize / 10 ** Math.floor(Math.log10(cellSize) + 1e-9));
     assert.ok([1, 2, 5].includes(digit), `${cellSize} is a round step`);
-    assert.equal(majorEvery, digit === 2 ? 5 : 10);
+    assert.equal(majorEvery, 5);
   }
 });
 
-test("about twenty minor cells cross the default framing, at any scale; density scales the count", () => {
+test("about ten minor cells cross the default framing, at any scale; density scales the count", () => {
   for (const [radius, scale] of [[12, VIEWER_SCENE_SCALE.CAD], [480, VIEWER_SCENE_SCALE.CAD], [0.12, VIEWER_SCENE_SCALE.URDF]]) {
     const framing = radius * 2 * DEFAULT_AUTO_ZOOM_PADDING;
     const cells = framing / buildGridConfig(radius, scale).cellSize;
@@ -62,11 +62,11 @@ test("the grid fills the default view and only dissolves far out; its square hol
   assert.equal(config.size, config.fadeEnd * 2);
 });
 
-test("graph paper: a cool blue ink the viewer and the snapshot share, majors heavier than minors", () => {
+test("graph paper: the platform's neutral grey ink the viewer and the snapshot share, majors stronger than minors", () => {
   for (const appearance of ["light", "dark"]) {
     const { color, opacity } = GRID_LINE_DEFAULTS[appearance];
     const { r, g, b } = new THREE.Color(color);
-    assert.ok(b > r && g > r, `${appearance} ${color} is a cyan-blue, not a grey`);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 0.1, `${appearance} ${color} is a grey, not a hue`);
     const viewer = viewGridDefaults(appearance);
     assert.deepEqual([viewer.color, viewer.opacity], [color, opacity], `the viewer's ${appearance} grid`);
     const snapshot = resolveCadGridSettings({ enabled: true }, { colorMode: appearance });
@@ -75,7 +75,16 @@ test("graph paper: a cool blue ink the viewer and the snapshot share, majors hea
   const { fragmentShader } = createGridMesh(THREE, { ...buildGridConfig(12, VIEWER_SCENE_SCALE.CAD), ...style }).material;
   const [, minorWidth] = fragmentShader.match(/gridLines\(plane \/ minorStep, ([\d.]+)/);
   const [, majorWidth] = fragmentShader.match(/gridLines\(plane \/ majorStep, ([\d.]+)/);
-  assert.ok(Number(majorWidth) > Number(minorWidth));
+  const [, minorStrength] = fragmentShader.match(/max\(minor \* ([\d.]+), major\)/);
+  assert.ok(Number(majorWidth) >= Number(minorWidth));
+  assert.ok(Number(minorStrength) < 0.5, "the minors are the fainter lines");
+});
+
+test("seen from below the floor the paper is gone, as on the platform: only the eye above it sees it", () => {
+  const { fragmentShader } = createGridMesh(THREE, { ...buildGridConfig(12, VIEWER_SCENE_SCALE.CAD), ...style }).material;
+  // Signed: the eye's side of the floor, not the angle alone (an absolute value would draw it from below).
+  assert.match(fragmentShader, /alpha \*= smoothstep\(0\.01, 0\.12, toEye\.z\);/);
+  assert.doesNotMatch(fragmentShader, /abs\(toEye\.z\)/);
 });
 
 test("the grid is one shader quad on the XY plane, drawn behind what is on its plane and never picked", () => {

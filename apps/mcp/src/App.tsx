@@ -191,7 +191,13 @@ export default function App({ bridge, server, launch: initial, presentation = 't
   // Inline, the server named this view (the agent reads it by that name); a tab names itself.
   const view = useMemo(() => initial.view ?? newViewId(), [initial.view]);
   const live = useMemo(createLiveRegistry, []);
-  const tabStore = useMemo(() => createTabStore(memoryTabRecord()), []);
+  const tabStore = useMemo(() => {
+    const store = createTabStore(memoryTabRecord());
+    // The model area opens on the host's light or dark, as the view's chrome does (the app menu's
+    // System); Display's Background changes it for as long as this view is open.
+    store.settings.update({ viewportBackground: bridge.hostContext.theme === 'dark' ? 'dark' : 'light' });
+    return store;
+  }, [bridge]);
   const context = useHostContext(bridge);
   // The person's theme, from the app menu: System follows the host's; Light or Dark is theirs, over
   // it, for as long as this view is open (its tab store is the view's own).

@@ -3,18 +3,23 @@ import { normalizePreviewSettings, normalizeViewSettings, resolveViewSettings } 
 import { buildStepClipPatch } from "@cad/core/lib/viewer/clipPlane.js";
 
 // A file's display with no saved record, as the viewer opens it: what Display's Reset puts back (its Style, the grid
-// and the camera's projection; never the Background, the person's). The viewer's grid is on until the person switches
-// it off; a snapshot's stays off unless asked (`resolveViewSettings`).
+// and the camera's projection; never the Background, the person's). The viewer opens with the grid on and the camera
+// in perspective, as UniversalAGI's platform viewer does, so its floor recedes to a horizon, until the person changes
+// them; a snapshot's grid stays off and its camera orthographic unless asked (`resolveViewSettings`).
 const BLANK = resolveViewSettings({});
-export const DISPLAY_DEFAULTS = Object.freeze({ mode: BLANK.mode, grid: true, projection: BLANK.camera.projection });
+export const DISPLAY_DEFAULTS = Object.freeze({ mode: BLANK.mode, grid: true, projection: "perspective" });
 /** The patch that puts a display's Style, grid and projection back to `DISPLAY_DEFAULTS`. */
 export const DISPLAY_RESET_PATCH = Object.freeze({ mode: DISPLAY_DEFAULTS.mode, grid: DISPLAY_DEFAULTS.grid, camera: { projection: DISPLAY_DEFAULTS.projection } });
 
 /**
- * A file's stored display as the viewer opens it: a record that does not say the grid (a file never opened, or one
- * left before the grid was on by default) gets the viewer's, and one that says it keeps what it says.
+ * A file's stored display as the viewer opens it: a record that does not say the grid or the projection (a file never
+ * opened, or one left before these defaults) gets the viewer's, and one that says them keeps what it says.
  */
-export const openedDisplaySettings = stored => ({ grid: DISPLAY_DEFAULTS.grid, ...stored });
+export const openedDisplaySettings = stored => ({
+  grid: DISPLAY_DEFAULTS.grid,
+  ...stored,
+  camera: { projection: DISPLAY_DEFAULTS.projection, ...stored?.camera }
+});
 
 // A patch merges into what is there, in the same shape: `mode` picks the mode and `grid` switches
 // the grid; the shared groups merge field by field.

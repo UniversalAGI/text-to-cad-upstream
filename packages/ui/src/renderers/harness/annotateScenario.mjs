@@ -82,6 +82,8 @@ export async function runAnnotateScenario({ page, pane, errors, update }) {
   const draw = tool('Draw');
   await viewport.waitFor();
   await page.waitForFunction(() => window.cadHarness.a.controller?.readState().loading === false);
+  // The grid off, and with it the origin's triad: their X is red, as the ink counted here is.
+  await page.evaluate(() => window.cadHarness.a.controller.setDisplaySettings({ grid: false }));
   await until('no ink before drawing', seen => seen.red < NONE && seen.green < NONE);
 
   // Draw opens on the pen; its controls are one row under the strip, no panel of the tool stack: both families'

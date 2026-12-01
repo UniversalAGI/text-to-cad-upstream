@@ -14,31 +14,34 @@ import {
 } from "../themeSettings.js";
 import { DEFAULT_AUTO_ZOOM_PADDING } from "./autoZoom.js";
 
-// The grid is graph paper on the floor, in the manner of Tinkercad's workplane: thin minor lines
-// at a round step (1, 2 or 5 x 10^n model units) and a heavier major line every 5 or 10 of them
-// (so a major is 10^n or 5 x 10^n too), in one cool cyan-blue ink, with a red X axis and a green
-// Y axis through the origin (the view cube's colours), all anti-aliased in one fragment shader on
-// one quad. Each family of lines fades only once its cells crowd to a few pixels, so there is no
-// moire at a grazing angle or zoomed out, and the whole sheet dissolves gently far from the
-// origin, so it reaches the edges of the default view yet has no edge of its own.
+// The grid is graph paper on the floor, drawn as UniversalAGI's platform viewer draws its own: thin
+// minor lines at a round step (1, 2 or 5 x 10^n model units) and a major line every 5 of them, in
+// neutral greys, with a red X axis and a green Y axis through the origin (the view cube's colours),
+// all anti-aliased in one fragment shader on one quad. Each family of lines fades only once its
+// cells crowd to a few pixels, so there is no moire at a grazing angle or zoomed out, and the whole
+// sheet dissolves gently far from the origin, so it reaches the edges of the default view yet has
+// no edge of its own. Seen from below the floor it is gone, as on the platform.
 //
-// About twenty minor cells across the default framing at density 1; density scales the count.
-export const GRID_TARGET_VISIBLE_CELLS = 20;
+// About ten minor cells across the default framing at density 1, as the platform's; density scales the count.
+export const GRID_TARGET_VISIBLE_CELLS = 10;
 // Where the grid starts to fade, and where it has faded out, from the origin, in default framings
 // (the model's diameter with the fit's padding): past the corners of the default view, so the
 // paper fills it and only dissolves toward the horizon.
 export const GRID_FADE_START_FRAMINGS = 1.5;
 export const GRID_FADE_END_FRAMINGS = 6;
 // The paper's ink: one colour, the majors' at full strength; the minors are the same ink, lighter.
-// A light cyan-blue on a light backdrop; a cool steel blue that reads on a dark one without glowing.
+// The platform's greys: a dark grey on a light backdrop, a light one on a dark backdrop.
 // (`lib/viewportTheme.js`, the scene's colours written once.)
 export const GRID_LINE_DEFAULTS = GRID_COLORS;
-// Line widths in drawing-buffer pixels, and how strong each family is beside the grid's opacity.
-const MINOR_WIDTH = 0.75;
-const MAJOR_WIDTH = 1.25;
+// Line widths in drawing-buffer pixels, and how strong each family is beside the grid's opacity. The
+// platform draws its lines aliased, a full pixel wherever they fall; at a pixel and a half a line's
+// brightest pixel is lit fully wherever it falls too. Its minors are about a third as bright as its majors.
+const MINOR_WIDTH = 1.5;
+const MAJOR_WIDTH = 1.5;
 const AXIS_WIDTH = 1.5;
-const MINOR_STRENGTH = 0.6;
-const AXIS_STRENGTH = 1.9;
+const MINOR_STRENGTH = 0.3;
+// The X and Y axes as strong as they always were (0.85 of full), the grid's opacity now the platform's.
+const AXIS_STRENGTH = 0.95;
 // The pixel size of a cell below which its family starts to fade (it is gone at 2.5x less).
 const MINOR_CROWD = 3.5;
 const MAJOR_CROWD = 3.5;
@@ -101,8 +104,8 @@ export function buildGridConfig(radius, sceneScaleMode, floorSettings = {}) {
   const gridDensity = normalizeGridDensity(floorSettings?.grid?.density);
   const safeRadius = clampSceneModelRadius(radius, sceneScaleMode);
   const framing = safeRadius * 2 * DEFAULT_AUTO_ZOOM_PADDING;
-  const { step: cellSize, digit } = roundStep(framing / (GRID_TARGET_VISIBLE_CELLS * gridDensity), true);
-  const majorEvery = digit === 2 ? 5 : 10;
+  const { step: cellSize } = roundStep(framing / (GRID_TARGET_VISIBLE_CELLS * gridDensity), true);
+  const majorEvery = 5;
   const fadeEnd = framing * GRID_FADE_END_FRAMINGS;
   return {
     size: fadeEnd * 2,
@@ -167,10 +170,11 @@ void main() {
   float alpha = axisAlpha + gridAlpha * (1.0 - axisAlpha);
   vec3 rgb = (axisColor * axisAlpha + color * gridAlpha * (1.0 - axisAlpha)) / max(alpha, 1e-5);
 
-  // Dissolve far from the origin, and, gently, where the plane turns edge-on to the view.
+  // Dissolve far from the origin, and, gently, where the plane turns edge-on to the view; from below
+  // the floor (the eye on its far side) the paper is gone, as on the platform, and the part shows.
   vec3 toEye = isOrthographic ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(cameraPosition - vWorld);
   alpha *= 1.0 - smoothstep(fadeStart, fadeEnd, length(plane));
-  alpha *= smoothstep(0.01, 0.12, abs(toEye.z));
+  alpha *= smoothstep(0.01, 0.12, toEye.z);
   if (alpha < 0.002) discard;
   gl_FragColor = vec4(rgb, alpha);
   #include <colorspace_fragment>

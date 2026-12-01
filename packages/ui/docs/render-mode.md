@@ -28,7 +28,7 @@ grid is the same measuring grid in every mode: on in a file the viewer opens unt
 switched off there, and off in a snapshot unless asked. The viewer's grid also draws the Z
 axis through the origin and marks the origin with a small X, Y, Z triad drawn over the canvas
 (`kit/camera/OriginTriad.jsx`); a snapshot's grid is the floor's X and Y lines alone.
-Appearance, camera, Clip and Explode are shared. Camera defaults to orthographic with a 50mm lens; Render resolves to
+Appearance, camera, Clip and Explode are shared. A file opens in perspective with a 50mm lens, as on UniversalAGI's platform; Render resolves to
 perspective without overwriting that shared camera choice.
 
 ## Sparse public contract
@@ -129,11 +129,12 @@ and floor/grid planes on every frame; a perspective near plane stays at or beyon
 a near plane at the eye. The grid's bounds also fit the far plane;
 it is independent of the studio floor used by Render. The grid
 (`lib/viewer/stageGrid.js`, one shader quad the viewer and the snapshot both draw) is graph
-paper on the floor, after Tinkercad's workplane: thin minor lines at a round step (1, 2 or
-5 x 10^n) near twenty across the default framing at density 1, a heavier major line every 5 or
-10 of them, in one cool cyan-blue ink (`GRID_LINE_DEFAULTS`: `#4ea8cc` at 0.45 on a light
-backdrop, `#5d9ac0` at 0.35 on a dark one; minors are the same ink at 0.6 of its strength), with
-a red X and a green Y axis through the origin, anti-aliased in the fragment shader. Each family
+paper on the floor, drawn as UniversalAGI's platform viewer draws its own: thin minor lines at a
+round step (1, 2 or 5 x 10^n) near ten across the default framing at density 1, a major line
+every 5 of them, in neutral greys (`GRID_LINE_DEFAULTS`: `#454545` on a light backdrop, `#a0a0b0`
+on a dark one, both at 0.9; minors are the same ink at 0.3 of its strength), with a red X and a
+green Y axis through the origin, anti-aliased in the fragment shader. Seen from below the floor
+the sheet is gone, so it never covers the part. Each family
 of lines fades only once its cells crowd under about 3.5 pixels, so there is no moire zoomed
 out or at a grazing angle; the sheet is at full strength to 1.5 framings from the origin, past
 the default view's corners, and dissolves gently by 6, and fades a little as the plane turns

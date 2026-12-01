@@ -625,7 +625,7 @@ store) and forgotten with it. Nothing is in localStorage, and nothing is shared 
 in a session, and settings that outlived it would surprise the next one.
 
 - **Tab-wide**: the appearance (System, Light or Dark; a new tab follows the system), the viewport's Background (Light
-  unless picked), the home's layout, the folder the explorer was last in, and the tool stack's layout.
+  unless picked; an agent's view, `apps/mcp`, opens on its host's light or dark), the home's layout, the folder the explorer was last in, and the tool stack's layout.
 - **Per file**, by its path and its view: the panel's open state, width and tab; the Display card's values; the
   camera; Explode and Clip; the pose; hidden and isolated parts and the tree's folds; a board's layers, side, mode and
   3D projection; Preview's settings; Speed and Loop.
