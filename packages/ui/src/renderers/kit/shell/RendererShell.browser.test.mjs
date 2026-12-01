@@ -1715,3 +1715,44 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
   assert.equal(at.overCube, true, `the card over all the cube draws, its centre and its four corners: ${JSON.stringify(at)}`);
   assert.deepEqual(errors, []);
 });
+
+// The note that the host's agent is changing the part (`StudioWorkingNote.jsx`, said by `workingHost`) is a row of the
+// frame's status place, so it stands under the strip, never under its box: a desktop, a narrow pane beside a chat and
+// a phone, each in the viewport's light and dark, whole and in the frame.
+test('the note that the agent is changing the part stands clear of the strip, whole, in the viewport\'s scheme, at every width', async (t) => {
+  const origin = await serve(t);
+  for (const [width, height] of [[1280, 720], [520, 700], [390, 700]]) {
+    const context = await browser.newContext({ viewport: { width, height } });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(`${origin}/?file=panel.harness&home=1`);
+    await page.addStyleTag({ content: `#root > div { width: ${width}px !important; height: ${height}px !important; }` });
+    const strip = page.locator('[data-cad-tool-groups] [aria-label="Interaction tools"]');
+    await strip.waitFor();
+    for (const scheme of ['dark', 'light']) {
+      await page.evaluate(next => window.__cadViewportBackground(next), scheme);
+      await page.evaluate(() => window.cadHarness.workingHost.set({ working: true }));
+      await page.locator('[data-studio-working]').waitFor();
+      await settle(page);
+      const at = await page.evaluate(() => {
+        const rect = element => { const box = element.getBoundingClientRect(); return { left: box.left, top: box.top, right: box.right, bottom: box.bottom }; };
+        const note = document.querySelector('[data-studio-working]');
+        const text = note.querySelector('span:last-child');
+        return { note: rect(note), strip: rect(document.querySelector('[data-cad-tool-groups] [aria-label="Interaction tools"]')),
+          viewWidth: document.querySelector('[data-testid="one"]').getBoundingClientRect().width, whole: text.scrollWidth <= text.clientWidth,
+          scheme: note.closest('[data-viewport-status]')?.getAttribute('data-scheme') ?? null };
+      });
+      const apart = at.note.top >= at.strip.bottom || at.note.bottom <= at.strip.top || at.note.left >= at.strip.right || at.note.right <= at.strip.left;
+      assert.equal(apart, true, `${width}px ${scheme}: the note clear of the strip: ${JSON.stringify(at)}`);
+      assert.equal(at.whole, true, `${width}px ${scheme}: the note's words whole: ${JSON.stringify(at)}`);
+      assert.ok(at.note.left >= 0 && at.note.right <= at.viewWidth, `${width}px ${scheme}: the note inside the view: ${JSON.stringify(at)}`);
+      assert.equal(at.scheme, scheme, `${width}px: the note in the viewport's scheme, as the status is`);
+      await page.evaluate(() => window.cadHarness.workingHost.set({ working: false }));
+      await page.locator('[data-studio-working]').waitFor({ state: 'detached' });
+    }
+    assert.deepEqual(errors, []);
+  }
+});

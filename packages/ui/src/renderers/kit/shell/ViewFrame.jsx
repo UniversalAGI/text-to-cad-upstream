@@ -1,10 +1,12 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "@cad/ui/i18n";
 import { cn } from "@cad/ui/utils";
 import { PANEL_SHEET_LEFT_CLASS } from "../../../file-viewer/panelPeek.js";
 import ViewerAlertCard from "../status/ViewerAlertCard.jsx";
 import ViewerLoadingOverlay from "../status/ViewerLoadingOverlay.js";
 import { ViewPreviewLabel, ViewUpdateStatus } from "../status/ViewUpdateStatus.jsx";
+import StudioWorkingNote from "./StudioWorkingNote.jsx";
+import { workingHost } from "../../../tab-store/workingHost.js";
 import FloatingToolBar, { StripTouchProvider } from "../tools/FloatingToolBar.js";
 import PreviewChrome from "../tools/PreviewChrome.jsx";
 import { ToolbarTooltipScope } from "@cad/ui/primitives/toolbar-button";
@@ -129,10 +131,14 @@ export default function ViewFrame({ rootRef = null, measureRef = null, surface =
   // It says what the picture is doing, over the picture: in its scheme (Preview's backdrop's while Preview is up), never
   // the app's, under the strip as at the top centre.
   const statusScheme = previewing ? (preview?.scheme ?? scheme) : scheme;
-  const statusNode = !status || (chromeHidden && alert?.alert) ? null : <div className={cn("pointer-events-none flex max-w-full items-center gap-2", statusScheme)}
+  // Studio (studio-base): and, while the host's agent is changing the project, that it is (`workingHost`), in the same place:
+  // while the workspace's toolbar is up it has no update status of its own, but still says this.
+  const working = useSyncExternalStore(workingHost.subscribe, workingHost.get, workingHost.get) && !compact;
+  const statusNode = (!status && !working) || (chromeHidden && alert?.alert) ? null : <div className={cn("pointer-events-none flex max-w-full items-center gap-2", statusScheme)}
     data-viewport-status="" data-scheme={statusScheme ?? undefined}>
-    {status.preview ? <ViewPreviewLabel /> : null}
-    <ViewUpdateStatus status={status.update ?? IDLE_STATUS} onRetry={status.onRetry ?? undefined} className="rounded-md bg-background/95 px-1 py-0.5 shadow-sm" />
+    {status?.preview ? <ViewPreviewLabel /> : null}
+    {status ? <ViewUpdateStatus status={status.update ?? IDLE_STATUS} onRetry={status.onRetry ?? undefined} className="rounded-md bg-background/95 px-1 py-0.5 shadow-sm" /> : null}
+    {working ? <StudioWorkingNote /> : null}
   </div>;
   const ownRoot = useRef(null);
   const root = rootRef ?? ownRoot;

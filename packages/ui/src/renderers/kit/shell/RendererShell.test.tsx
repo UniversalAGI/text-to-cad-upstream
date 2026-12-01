@@ -144,14 +144,19 @@ it("keeps the strip, its panels and Quick Edit under the toolbar, and where they
   expect([frameRoot().style.getPropertyValue('--cad-workspace-top'), frameRoot().className.includes('data-cad-tool-groups]]:top-')]).toEqual(['', false]);
 });
 
-it("says the agent is changing the part over the model while the host's turn runs, in the canvas's own box past the design tree, and nothing once it ends", () => {
-  shell(WORKSPACE);
+it("says the agent is changing the part in the frame's status place, under the strip and in neither the canvas nor the toolbar's way, and nothing once it ends", () => {
+  const view = shell(WORKSPACE);
   const note = () => document.querySelector<HTMLElement>('[data-studio-working]');
+  const where = () => [note()?.getAttribute('role'), note()?.textContent, Boolean(note()?.closest('[data-cad-scene-canvas]')),
+    note()?.closest('[data-viewport-status]')?.parentElement?.matches('[data-cad-top-controls]')];
   expect(note()).toBeNull();
   try {
+    // The workspace's toolbar says the view's own update itself; this one is said with it gone.
     act(() => workingHost.set({ working: true }));
-    expect([note()?.getAttribute('role'), note()?.textContent, Boolean(note()?.closest('[data-cad-scene-canvas]'))])
-      .toEqual(['status', 'Studio is changing this part…', true]);
+    expect(where()).toEqual(['status', 'Studio is changing this part…', false, true]);
+    // Simple view, and with the strip's rows measured as one column: the same row.
+    view.show({});
+    expect(where()).toEqual(['status', 'Studio is changing this part…', false, true]);
     act(() => workingHost.set({ working: false }));
     expect(note()).toBeNull();
   } finally {

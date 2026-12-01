@@ -1,7 +1,7 @@
 /**
  * Studio (studio-base): whether the host's agent is changing the project the view shows (`studio/working` in
- * the host context: `{ working: true }` while a turn runs, anything else when none does). The view says so over
- * the model in plain words (`kit/shell/StudioWorkingNote.jsx`) and, on the first rebuild after, lights the
+ * the host context: `{ working: true }` while a turn runs, anything else when none does). The view says so in
+ * plain words, in the frame's status place (`kit/shell/StudioWorkingNote.jsx`) and, on the first rebuild after, lights the
  * bodies that changed once (`renderers/xbf/useChangedBodies.js`). One per page, as a page is one view.
  */
 let working = false;

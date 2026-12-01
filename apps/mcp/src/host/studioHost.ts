@@ -43,7 +43,7 @@ export function useStudioHost(bridge: Bridge, context: HostContext, tabStore: Ta
     return focusHost.subscribeTaken(({ nonce, found }) => bridge.notify('studio/notifications/focus-taken', { nonce, found }));
   }, [bridge]);
   // Whether the host's agent is changing the project (`studio/working`: `{ working: true }` while a turn runs): the view
-  // says so over the model and lights what changed on the next rebuild (`workingHost`).
+  // says so in its status place and lights what changed on the next rebuild (`workingHost`).
   const hostWorking = (context as Record<string, unknown>)['studio/working'];
   useEffect(() => { workingHost.set(hostWorking); }, [hostWorking]);
   // A chat message's picks to select again (`studio/select`: `{ references, nonce }`), and the host that asks to
