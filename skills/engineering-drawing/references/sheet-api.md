@@ -106,13 +106,13 @@ build123d shape works: a drawing takes geometry, not a file.
   refused. A field left empty prints as an empty,
   captioned cell. Nothing is stamped from the clock. The drawing function's
   name prints small under the title, so a print leads back to its script.
-- `units`: `"mm"`, `"in"`, `"m"`, `"km"` or `"ft"`; anything else is refused.
+- `units`: `"mm"`, `"cm"`, `"in"`, `"m"`, `"km"` or `"ft"`; anything else is refused.
   The model is in millimetres whichever it is. On an inch sheet what the sheet
   measures (dimension values, callout sizes and depths, a hole table's X and Y)
   prints in inches as ASME Y14.5 writes them: three places, trailing zeros kept,
   no zero before the point (`.250`, `1.375`); a foot sheet prints feet the same
-  way, to four places (`.2500`). A metre sheet prints metres to four places and
-  a kilometre sheet kilometres to seven, as millimetres print: trailing zeros
+  way, to four places (`.2500`). A centimetre sheet prints centimetres to three
+  places, a metre sheet metres to four and a kilometre sheet kilometres to seven, as millimetres print: trailing zeros
   dropped, the zero before the point kept (`0.025`). What you state is in the
   sheet's unit too, as a drafter writes it on that sheet: `tol`, `limits`, a `Frame`'s tolerance and the sizes a
   callout is checked against (`hole(diameter=, depth=, cbore=, csk=)`, a
@@ -121,7 +121,7 @@ build123d shape works: a drawing takes geometry, not a file.
   `±.005`). Model points stay model millimetres, and `at`, `offset` and
   `text_height` sheet millimetres. Angles, scales and thread designations read
   the same on every sheet. The title block's UNITS cell reads the unit: `MM`,
-  `IN`, `M`, `KM` or `FT`.
+  `CM`, `IN`, `M`, `KM` or `FT`.
 - `projection`: `"THIRD ANGLE"` or `"FIRST ANGLE"`. It sets the arrangement
   `three_views` makes and the projection symbol the title block draws.
 - `general_tolerance="ISO 2768-m"`: a note, "TOLERANCES PER ISO 2768-m UNLESS

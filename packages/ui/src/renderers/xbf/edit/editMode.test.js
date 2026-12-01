@@ -890,8 +890,9 @@ test("a sketch stands on the part it was drawn for: an assembly's component, or 
 });
 
 test("a metre, kilometre or foot part reads, previews and measures in its own units, as an inch part does in inches", () => {
-  assert.deepEqual(["mm", "in", "m", "km", "ft"].map(unitWord), ["Millimeters", "Inches", "Meters", "Kilometers", "Feet"]);
+  assert.deepEqual(["mm", "cm", "in", "m", "km", "ft"].map(unitWord), ["Millimeters", "Centimeters", "Inches", "Meters", "Kilometers", "Feet"]);
   assert.equal(withUnit("0.05", "m"), "0.05 m");
+  assert.equal(extrudePreview("extrude", { end: "blind", depth: "2.5" }, { units: "cm", sketch: { file: "a.py", line: 4 } }).depth, 25);
   const sketch = { file: "a.py", line: 4 };
   assert.deepEqual(pick(extrudePreview("extrude", { end: "blind", depth: "0.05" }, { units: "m", sketch }), ["depth", "label"]),
     { depth: 50, label: "0.05 m" });

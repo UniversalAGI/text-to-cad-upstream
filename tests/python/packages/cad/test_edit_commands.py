@@ -2158,7 +2158,7 @@ class Drawings(Commands):
             self.assertIn(named, str(refused.exception))
             self.assertIn("Ask the agent", str(refused.exception))
         # The units are the table's, each said in words where a change is refused.
-        for units in ("m", "km", "ft"):
+        for units in ("cm", "m", "km", "ft"):
             made, words = drawings.change(script(""), {"units": units})
             self.assertIn(f'units="{units}"', made)
             self.assertEqual((words, drawings.read(made)["units"]), (f"units {units}", units))
@@ -2169,8 +2169,8 @@ class Drawings(Commands):
         made, _ = drawings.change(script("", "front.width(tol=0.1)\n"), {"revision": "B"})
         self.assertIn('revision="B"', made)
         with self.assertRaises(drawings.DrawingError) as refused:
-            drawings.change(script(""), {"units": "cm"})
-        self.assertEqual(str(refused.exception), "A sheet prints mm, in, m, km or ft.")
+            drawings.change(script(""), {"units": "yd"})
+        self.assertEqual(str(refused.exception), "A sheet prints mm, cm, in, m, km or ft.")
 
     def test_make_drawing_writes_a_script_beside_the_part_that_draws_it_and_its_sheet_changes(self):
         import build123d as B

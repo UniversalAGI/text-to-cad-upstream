@@ -28,7 +28,7 @@ test("a standard screw fills its hole: its clearance at a fit, its tap drill, it
 
 test("a metre, kilometre or foot part takes its holes in its own units, to a hundredth of a millimetre or finer", () => {
   // The foot is customary: ANSI Inch screws, written with no zero before the point. Metres and kilometres take ISO's.
-  assert.deepEqual(["mm", "in", "m", "km", "ft"].map(defaultStandard), ["iso", "ansi", "iso", "iso", "ansi"]);
+  assert.deepEqual(["mm", "cm", "in", "m", "km", "ft"].map(defaultStandard), ["iso", "iso", "ansi", "iso", "iso", "ansi"]);
   assert.deepEqual(holeFill({ standard: "ansi", size: "#10-32", fit: "normal", type: "countersink" }, "ft"),
     { diameter: ".01842", csk_diameter: ".03208", csk_angle: "82" });
   assert.deepEqual(holeFill({ standard: "iso", size: "M3", fit: "normal", type: "counterbore" }, "m"),

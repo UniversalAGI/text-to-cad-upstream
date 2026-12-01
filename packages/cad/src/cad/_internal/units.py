@@ -1,5 +1,5 @@
-"""The lengths a project is designed and drawn in: millimetres, inches, metres,
-kilometres and feet.
+"""The lengths a project is designed and drawn in: millimetres, centimetres, inches,
+metres, kilometres and feet.
 
 The model's own unit is always the millimetre, OCCT's. A part in another unit
 multiplies each size by a name for its unit (``INCH = 25.4``, ``M = 1000``), and a
@@ -20,8 +20,8 @@ class Unit:
     """One unit a project, a part or a sheet is in.
 
     ``places`` is how many decimals a length prints to; ``code_places`` how many a part's code
-    writes one to: six, as for the millimetre, in the inch and the foot, and in the metre and the
-    kilometre as many more as hold them to the millionth of a millimetre too. A ``customary`` unit (the
+    writes one to: six, as for the millimetre, in the inch and the foot, and in the centimetre, the
+    metre and the kilometre as many more as hold them to the millionth of a millimetre too. A ``customary`` unit (the
     inch, the foot) writes its numbers as ASME Y14.5 writes the inch, with no zero
     before the point (``.250``), and its sheets come in ASME Y14.1's lettered sizes.
     ``script_names`` are the names a part's code multiplies its sizes by, upper-case:
@@ -38,20 +38,22 @@ class Unit:
 
 
 MM = Unit("mm", "millimeters", 1.0, 2, 6, False, ("MM",))
+CM = Unit("cm", "centimeters", 10.0, 3, 7, False,
+          ("CM", "CENTIMETER", "CENTIMETERS", "CENTIMETRE", "CENTIMETRES", "MM_PER_CM"))
 IN = Unit("in", "inches", 25.4, 3, 6, True, ("INCH", "INCHES", "IN", "MM_PER_IN", "MM_PER_INCH"))
 M = Unit("m", "meters", 1000.0, 4, 9, False, ("M", "METER", "METERS", "METRE", "METRES", "MM_PER_M"))
 KM = Unit("km", "kilometers", 1_000_000.0, 7, 12, False,
           ("KM", "KILOMETER", "KILOMETERS", "KILOMETRE", "KILOMETRES", "MM_PER_KM"))
 FT = Unit("ft", "feet", 304.8, 4, 6, True, ("FT", "FOOT", "FEET", "MM_PER_FT", "MM_PER_FOOT"))
 
-_BY_NAME = {unit.name: unit for unit in (MM, IN, M, KM, FT)}
+_BY_NAME = {unit.name: unit for unit in (MM, CM, IN, M, KM, FT)}
 
 #: The units' names, as a project's brief, a trace and a sheet write them.
 UNITS = tuple(_BY_NAME)
 
 
 def unit(name: str) -> Unit:
-    """The unit ``name`` names (``"mm"``, ``"in"``, ``"m"``, ``"km"``, ``"ft"``).
+    """The unit ``name`` names (``"mm"``, ``"cm"``, ``"in"``, ``"m"``, ``"km"``, ``"ft"``).
 
     Raises:
         ValueError: ``name`` is none of :data:`UNITS`.

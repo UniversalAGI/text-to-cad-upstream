@@ -107,8 +107,8 @@ https://github.com/earthtojake/text-to-cad/tree/main/docs/migrations
    else A3 reduced; give either to fix it. `units="in"` makes an inch drawing of
    the millimetre model, on ASME Y14.1's A to E: what it measures prints as `.250`,
    and what you state on it (`tol`, `limits`, a frame's tolerance, a callout's
-   `diameter=`) is in inches. `"ft"` is the same in feet (`.2500`); `"m"` and
-   `"km"` print metres and kilometres on ISO's A4 to A0 (`0.025`).
+   `diameter=`) is in inches. `"ft"` is the same in feet (`.2500`); `"cm"`, `"m"` and
+   `"km"` print centimetres, metres and kilometres on ISO's A4 to A0 (`0.025`).
    `sheet.three_views(part, iso=True)`
    returns top, front, right and an isometric, in the projection the sheet
    names. A turned or symmetric part shows the same picture from two sides:
@@ -386,8 +386,8 @@ Parts lists, balloons on a custom GA, and what the script prints about them:
   such an axis that touch square to it, a repeated joint once with its number
   of places. Splines, keys, threads modelled as plain bores and faces that
   touch away from a turned joint are not found: ask about them.
-- The model is in millimetres; a sheet prints millimetres, inches, metres,
-  kilometres or feet. One part
+- The model is in millimetres; a sheet prints millimetres, centimetres, inches,
+  metres, kilometres or feet. One part
   per arrangement.
 - Assembly sheets: balloons go on whole views and on sections cut part by
   part, not on details; parts are drawn in their model frame. Say which part

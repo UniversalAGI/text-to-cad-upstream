@@ -618,10 +618,11 @@ test("an inch part's measurement reads in inches, a place finer, drawn where it 
   assert.equal(measurementInUnit(approximate, IN), approximate);
 });
 
-test("a metre, kilometre or foot part's measurement reads in its units, to their places", async () => {
+test("a centimetre, metre, kilometre or foot part's measurement reads in its units, to their places", async () => {
   const { formatMeasurement, measurementFromPicks } = await import("./measurement.js");
   const a = { point: [0, 0, 0] };
   const reading = (unit, to) => measurementFromPicks({ ...a, displayUnit: unit }, { point: to, displayUnit: unit });
+  assert.equal(formatMeasurement(reading("cm", [25, 0, 0])), "2.500 cm");
   const metre = reading("m", [1500, 0, 0]);
   assert.equal(metre.unit, "m");
   assert.equal(formatMeasurement(metre), "1.5000 m");

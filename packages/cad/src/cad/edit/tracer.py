@@ -936,7 +936,7 @@ def evaluate(expr, override=None):
 
 # A size typed with its unit (`1in`, `25.4 mm`, `2"`), as SolidWorks' boxes take one: millimetres per unit.
 _MM_PER = {**{name: unit_table.unit(name).mm_per for name in unit_table.UNITS},
-           "cm": 10.0, "inch": unit_table.IN.mm_per, '"': unit_table.IN.mm_per}
+           "inch": unit_table.IN.mm_per, '"': unit_table.IN.mm_per}
 _WITH_UNIT = re.compile(r'(?<![\w.])(\d+\.?\d*|\.\d+)\s*(mm|cm|km|m|inch|in|ft|")(?![\w"])')
 
 

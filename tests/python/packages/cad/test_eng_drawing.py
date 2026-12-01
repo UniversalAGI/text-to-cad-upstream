@@ -1975,10 +1975,10 @@ class SheetFurnitureTests(unittest.TestCase):
     def test_a_unit_the_sheet_does_not_print_in_is_refused(self) -> None:
         from cad.eng_drawing import Sheet
 
-        for units in ("cm", "IN", "inch", "M", "feet"):
+        for units in ("yd", "IN", "inch", "M", "feet"):
             with self.subTest(units=units), self.assertRaisesRegex(
-                    ValueError, r'millimeters \("mm"\), inches \("in"\), meters \("m"\), kilometers \("km"\) or feet '
-                                r'\("ft"\)'):
+                    ValueError, r'millimeters \("mm"\), centimeters \("cm"\), inches \("in"\), meters \("m"\), '
+                                r'kilometers \("km"\) or feet \("ft"\)'):
                 Sheet("A3", units=units)
 
 
@@ -5958,6 +5958,10 @@ def _unit_plate(width: float, depth: float, thickness: float, bore: float, at: t
 #: thickness, an unequal one on the depth, limits on the width, the hole's diameter and a flatness); and how each
 #: of those prints.
 _UNIT_PLATES = {
+    # 30 x 20 cm and 12.5 mm thick, a 25 mm hole: centimetres to three places, ISO's zero before the point.
+    "cm": ((300, 200, 12.5, 25, (75, 50)), ("30", "20", "1.25", "2.5"),
+           (0.05, (0.02, 0.01), (29.95, 30.05), 2.5, 0.02),
+           ("1.25{\\H0.70x;±0.05}", "20{\\H0.70x;\\S+0.02^ -0.01;}", "\\S30.05^ 29.95;", "0.02")),
     # 1.2 x 0.8 m and 12.5 mm thick, a 25 mm hole: metres to four places, ISO's zero before the point.
     "m": ((1200, 800, 12.5, 25, (300, 200)), ("1.2", "0.8", "0.0125", "0.025"),
           (0.0005, (0.0002, 0.0001), (1.1995, 1.2005), 0.025, 0.0002),
@@ -5974,7 +5978,7 @@ _UNIT_PLATES = {
 
 
 class SheetUnitTests(unittest.TestCase):
-    """Sheet(units="m", "km" or "ft"): the model stays in millimetres, and what the
+    """Sheet(units="cm", "m", "km" or "ft"): the model stays in millimetres, and what the
     sheet measures prints in its unit, to the unit's places; a metre or kilometre
     sheet as ISO 129-1 writes millimetres, a foot sheet as ASME Y14.5 writes the
     inch. What the author states on it is in its unit, and prints as given."""

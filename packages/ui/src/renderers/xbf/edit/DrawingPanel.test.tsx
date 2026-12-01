@@ -42,7 +42,7 @@ it("a drawing written its own way opens, says its sheet is set in its script, an
 it("the sheet prints in any of the project's units, a drawing in feet opening in feet and kept so", async () => {
   const user = userEvent.setup();
   const sheet = (units: string) => ({ saving: false, state: { drawing: { ...DRAWING, units } }, drawing: vi.fn(async () => ({ ok: true })), stopInspecting: vi.fn() });
-  for (const [units, word] of [['mm', 'Millimeters'], ['in', 'Inches'], ['m', 'Meters'], ['km', 'Kilometers']]) {
+  for (const [units, word] of [['mm', 'Millimeters'], ['cm', 'Centimeters'], ['in', 'Inches'], ['m', 'Meters'], ['km', 'Kilometers']]) {
     const { unmount } = render(<DrawingPanel edit={sheet(units) as never} />);
     expect(screen.getByRole('combobox', { name: 'Units' }).textContent).toBe(word);
     unmount();

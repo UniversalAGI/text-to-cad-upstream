@@ -801,12 +801,12 @@ class Sheet:
     should the annotation added afterwards need more paper.
 
     ``units="in"`` makes an inch drawing of the same millimetre model, and
-    ``"m"``, ``"km"`` and ``"ft"`` one in metres, kilometres or feet. What the
+    ``"cm"``, ``"m"``, ``"km"`` and ``"ft"`` one in centimetres, metres, kilometres or feet. What the
     sheet measures off the part -- dimension values, callout sizes and depths, a
     hole table's X and Y -- prints in the sheet's unit: inches as ASME Y14.5
     writes them, to three places, trailing zeros kept, no zero before the point
-    (``.250``, ``1.375``), and feet the same way to four (``.2500``); metres to
-    four places and kilometres to seven, as millimetres print, trailing zeros
+    (``.250``, ``1.375``), and feet the same way to four (``.2500``); centimetres to
+    three places, metres to four and kilometres to seven, as millimetres print, trailing zeros
     dropped (``0.05``). What the author states is in the sheet's unit too, as a
     drafter writes it on that sheet: ``tol``, ``limits``, a frame's tolerance,
     and the sizes a callout is checked against (``hole(diameter=, depth=, cbore=,
