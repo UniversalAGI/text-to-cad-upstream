@@ -166,11 +166,14 @@ test("the grid is one shader quad on the XY plane, drawn behind what is on its p
   assert.equal(hex(material.uniforms.minorColor.value), "#654321");
   assert.equal(hex(material.uniforms.originColor.value), "#fedcba");
   assert.equal(material.uniforms.minorStep.value, config.cellSize);
-  // Anti-aliased with derivatives, coarsened fivefold where its lines crowd, each direction by its own
-  // spacing on screen, faded by depth and by a grazing view.
+  // Anti-aliased with derivatives, coarsened fivefold where its cells shrink on screen, faded by
+  // depth and by a grazing view.
   assert.match(material.fragmentShader, /fwidth/);
   assert.match(material.fragmentShader, /pow\(5\.0, floor\(lod\)\)/);
-  assert.match(material.fragmentShader, /lineFamily\(plane\.x\);\s*vec4 yLines = lineFamily\(plane\.y\);/);
+  // One level for both directions, from the cell's size on screen (the mean of its two sides), so
+  // the cells stay square at any angle: one step divides x and y alike.
+  assert.match(material.fragmentShader, /cellPixels = minorStep \/ sqrt\(unitsPerPixel\.x \* unitsPerPixel\.y\);/);
+  assert.match(material.fragmentShader, /vec2 fine = plane \/ \(minorStep \* pow\(5\.0, floor\(lod\)\)\);/);
   assert.match(material.fragmentShader, /smoothstep\(fadeStart, fadeEnd/);
   const hits = [];
   grid.raycast(new THREE.Raycaster(), hits);

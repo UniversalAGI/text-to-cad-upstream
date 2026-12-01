@@ -21,11 +21,12 @@ import { DEFAULT_AUTO_ZOOM_PADDING } from "./autoZoom.js";
 // quad is fitted to the view that draws it (`followGridToView`), whole in front of what the camera
 // looks at and dissolving with depth behind it, in either projection, so the floor reads in depth
 // and has no edge of its own; seen from below the floor its lines are gone and only the origin's
-// dot shows, as on the platform. Wherever its lines crowd on screen (zoomed out, far off in
-// perspective, or foreshortened at a grazing angle) they coarsen fivefold, the minors fading out as
-// the majors become the minors, each direction of lines by its own spacing, so the grid keeps about
-// the same density at any zoom or tilt, as an adaptive CAD grid does, and there is no moire.
-// Zoomed in it keeps its step: the cells are the part's.
+// dot shows, as on the platform. Wherever its cells shrink on screen (zoomed out, far off in
+// perspective, or foreshortened at a grazing angle) it coarsens fivefold, the minors fading out as
+// the majors become the minors, so it keeps about the same density at any zoom or tilt, as an
+// adaptive CAD grid does, and there is no moire. Both directions always share one step, so its
+// cells stay square, seen as rhombuses at a slant, as on the platform. Zoomed in it keeps its
+// step: the cells are the part's.
 //
 // About ten minor cells across the default framing at density 1, as the platform's ten per model
 // span; density scales the count.
@@ -52,8 +53,9 @@ const MINOR_STRENGTH = 0.6;
 const AXIS_STRENGTH = 1.1;
 // The origin's dot: its radius in drawing-buffer pixels, the same on screen at any zoom or angle.
 const ORIGIN_DOT_RADIUS = 5;
-// The on-screen spacing, in drawing-buffer pixels, below which a direction's finest lines start to
-// fade: they are gone at a fifth of it, where that direction has coarsened a level.
+// A cell's size on screen in drawing-buffer pixels (the geometric mean of its two sides, so its
+// area holds) below which the finest lines start to fade: they are gone at a fifth of it, where the
+// grid has coarsened a level.
 const LOD_MIN_CELL_PIXELS = 12;
 // The XYZ palette; the Axes setting's line is the third axis, Z, through the origin: blue, as on the view cube.
 export const GRID_AXIS_COLORS = AXIS_COLORS;
@@ -147,31 +149,17 @@ uniform float fadeEnd;
 varying vec3 vWorld;
 varying float vViewDepth;
 
-// How much of this pixel the lines at every whole \`coord\` cover, box filtered by the pixel: a line
-// thinner than a pixel is fainter rather than broken.
-float lineCover(float coord, float width) {
-  float dist = abs(fract(coord - 0.5) - 0.5) / max(fwidth(coord), 1e-7);
-  return clamp(0.5 * width + 0.5 - dist, 0.0, min(width, 1.0));
+// How much of this pixel the lines at every whole x and every whole y of \`coord\` cover, box
+// filtered by the pixel: a line thinner than a pixel is fainter rather than broken.
+float lineCover(vec2 coord, float width) {
+  vec2 dist = abs(fract(coord - 0.5) - 0.5) / max(fwidth(coord), vec2(1e-7));
+  vec2 cover = clamp(vec2(0.5 * width + 0.5) - dist, 0.0, min(width, 1.0));
+  return max(cover.x, cover.y);
 }
 
 // \`ink\` at \`alpha\` laid over \`under\`, both premultiplied.
 vec4 over(vec4 under, vec3 ink, float alpha) {
   return vec4(ink * alpha, alpha) + under * (1.0 - alpha);
-}
-
-// One direction of lines, those at every whole step of world coordinate \`units\`, premultiplied, at
-// its own level of detail: how many fivefold steps up from the base step its lines must go to stay
-// LOD_MIN_CELL_PIXELS apart on screen. The level's fraction fades the finest lines out and turns
-// the majors into minors, so a step up is seamless; lines foreshortened at a grazing angle coarsen
-// without thinning out the lines across them.
-vec4 lineFamily(float units) {
-  float base = units / minorStep;
-  float lod = max(0.0, log(max(fwidth(base), 1e-7) * ${LOD_MIN_CELL_PIXELS.toFixed(2)}) / log(${GRID_MAJOR_EVERY.toFixed(1)}));
-  float blend = fract(lod);
-  float fine = base / pow(${GRID_MAJOR_EVERY.toFixed(1)}, floor(lod));
-  vec4 ink = over(vec4(0.0), minorColor, lineCover(fine, ${MINOR_WIDTH.toFixed(2)}) * (1.0 - blend) * ${MINOR_STRENGTH.toFixed(2)} * opacity);
-  ink = over(ink, mix(color, minorColor, blend), lineCover(fine / ${GRID_MAJOR_EVERY.toFixed(1)}, ${MAJOR_WIDTH.toFixed(2)}) * mix(1.0, ${MINOR_STRENGTH.toFixed(2)}, blend) * opacity);
-  return over(ink, color, lineCover(fine / ${(GRID_MAJOR_EVERY * GRID_MAJOR_EVERY).toFixed(1)}, ${MAJOR_WIDTH.toFixed(2)}) * opacity);
 }
 
 // How far the origin is from this fragment in drawing-buffer pixels: the plane's offset taken back
@@ -188,11 +176,17 @@ void main() {
   #include <logdepthbuf_fragment>
   vec2 plane = vWorld.xy;
   vec2 unitsPerPixel = max(fwidth(plane), vec2(1e-7));
-  // The lines at whole steps of x and those at whole steps of y; where they cross, the stronger
-  // shows, as one line drawn over another would.
-  vec4 xLines = lineFamily(plane.x);
-  vec4 yLines = lineFamily(plane.y);
-  vec4 lines = xLines.a >= yLines.a ? xLines : yLines;
+  // The level of detail here, one for both directions so the cells stay square: how many fivefold
+  // steps up from the base step a cell must go to stay LOD_MIN_CELL_PIXELS across on screen. Its
+  // fraction fades the finest lines out and turns the majors into minors, so a step up is seamless.
+  float cellPixels = minorStep / sqrt(unitsPerPixel.x * unitsPerPixel.y);
+  float lod = max(0.0, log(${LOD_MIN_CELL_PIXELS.toFixed(2)} / cellPixels) / log(${GRID_MAJOR_EVERY.toFixed(1)}));
+  float blend = fract(lod);
+  vec2 fine = plane / (minorStep * pow(${GRID_MAJOR_EVERY.toFixed(1)}, floor(lod)));
+  // Minors, then majors, then the next level's majors, each over the last.
+  vec4 lines = over(vec4(0.0), minorColor, lineCover(fine, ${MINOR_WIDTH.toFixed(2)}) * (1.0 - blend) * ${MINOR_STRENGTH.toFixed(2)} * opacity);
+  lines = over(lines, mix(color, minorColor, blend), lineCover(fine / ${GRID_MAJOR_EVERY.toFixed(1)}, ${MAJOR_WIDTH.toFixed(2)}) * mix(1.0, ${MINOR_STRENGTH.toFixed(2)}, blend) * opacity);
+  lines = over(lines, color, lineCover(fine / ${(GRID_MAJOR_EVERY * GRID_MAJOR_EVERY).toFixed(1)}, ${MAJOR_WIDTH.toFixed(2)}) * opacity);
   // The origin's lines: X runs along y = 0, Y along x = 0.
   vec2 axisDistance = abs(plane.yx) / unitsPerPixel.yx;
   float halfAxis = 0.5 * ${AXIS_WIDTH.toFixed(2)} + 0.5;

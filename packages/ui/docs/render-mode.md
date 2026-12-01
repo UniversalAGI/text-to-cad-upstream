@@ -133,9 +133,11 @@ and Y lines three times as heavy, in neutral greys, never a hue (`GRID_LINE_DEFA
 dark backdrop `#a0a0b0` majors and origin lines at 0.9 and `#4a4a5a` minors at 0.6 of that, the
 platform's tokens; on the light one `#454545` and `#bbbbbb`), with a dot at the origin, white on
 dark, a fixed size on screen, anti-aliased in the fragment shader. Where its cells crowd under a
-few pixels (zoomed out, or far off in perspective) it coarsens fivefold, per pixel, the minors
-fading as the majors become the minors, so it keeps about the same density at any zoom, as an
-adaptive CAD grid does, with no moire; zoomed in it keeps the part's step. Like a CAD viewport's
+few pixels (zoomed out, far off in perspective, or foreshortened at a slant) it coarsens fivefold,
+per pixel, by the cell's size on screen (the mean of its two sides), the minors fading as the
+majors become the minors, so it keeps about the same density at any zoom or tilt, as an adaptive
+CAD grid does, with no moire; both directions always share one step, so its cells stay square, seen
+as rhombuses at a slant; zoomed in it keeps the part's step. Like a CAD viewport's
 floor it fills the view at any zoom, pan or tilt: the view that draws it fits it to its camera
 (`followGridToView`; the viewer each frame and a snapshot once, before the depth fit that reads the
 floor it covers, `gridFootprint`). It is whole in front of what the camera looks at and dissolves
