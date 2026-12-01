@@ -50,11 +50,14 @@ test("a pick reads in its card as what it is and measures, the entity alone: a b
   assert.equal(describeDrawingPick(drawing, "hFFFF"), null);
 });
 
-test("a pick's lengths are in the unit its drawing declares, as Measure reads them there: a millimetre drawing reads mm, one that declares none bare units", () => {
+test("a pick's lengths are in the unit its drawing declares, as Measure reads them there: a millimetre drawing reads mm, a metre, kilometre or foot one to its unit's places, one that declares none bare units", () => {
   const drawing = fixture("layered.drawing.json");
   const diameter = units => describeDrawingPick(drawing, "h90", drawingUnits(units).unit).facts.find(row => row.label === "Diameter Ø").value;
   assert.equal(diameter({ insunits: 4, name: "Millimeters" }), "12.00 mm");
-  assert.equal(diameter({ insunits: 6, name: "Meters" }), "12.00 m");
+  assert.equal(diameter({ insunits: 6, name: "Meters" }), "12.0000 m");
+  assert.equal(diameter({ insunits: 7, name: "Kilometers" }), "12.0000000 km");
+  assert.equal(diameter({ insunits: 2, name: "Feet" }), "12.0000 ft");
+  assert.equal(diameter({ insunits: 5, name: "Centimeters" }), "12.00 cm");
   assert.equal(diameter({ insunits: 0, name: "Unitless" }), "12.00 units");
   assert.equal(describeDrawingPick(drawing, "h90", drawingUnits({ insunits: 1 }).unit).tip, "Ø 12.000 in");
   // The hover tip's own words: the name and the headline measure, from the entity alone.
