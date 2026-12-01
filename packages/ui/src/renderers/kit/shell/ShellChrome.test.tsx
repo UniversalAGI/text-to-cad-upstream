@@ -503,7 +503,7 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([right(), displayButton().querySelector('.lucide-chevron-down'), pressed(), displayCard()]).toEqual([['Display', 'Preview'], null, ['false', 'false'], null]);
   let card = await openDisplay(user);
   expect([pressed(), card.getAttribute('aria-label'), within(card).getByRole('heading', { level: 3 }).textContent]).toEqual([['true', 'true'], 'Display', 'Display']);
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'true']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Dark'], ['grid', 'true']]]);
   expect(within(card).getAllByRole('button').filter(node => node.hasAttribute('data-value-dropdown')).map(box => box.getAttribute('aria-label'))).toEqual(['Projection', 'Style', 'Background']);
   // It slides in from the view's right edge, as the sidebar's peek does from the left: the peek's own motion.
   expect(card.closest('[data-settings-card-slide]')!.className).toContain(PANEL_PEEK_IN_RIGHT_CLASS);
@@ -512,11 +512,11 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   await choose(user, card, 'Projection', 'Perspective');
   await user.click(gridSwitch());
   expect(gridSwitch().getAttribute('aria-checked')).toBe('false');
-  await choose(user, card, 'Background', 'Dark');
+  await choose(user, card, 'Background', 'Light');
   expect([displayButton().getAttribute('data-view-projection'), displayCard() !== null, reset().hasAttribute('disabled')]).toEqual(['perspective', true, false]);
   // Reset: the file's own settings as a file with no saved record has them; the Background, the person's, left.
   await user.click(reset());
-  expect(cardSections(displayCard()!)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Dark'], ['grid', 'true']]]);
+  expect(cardSections(displayCard()!)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'true']]]);
   expect(reset().hasAttribute('disabled')).toBe(true);
   // Escape in it closes it and hands the keyboard back to the button; the button and the X close it too.
   act(() => within(displayCard()!).getByRole('button', { name: 'Style' }).focus());
@@ -536,7 +536,7 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect([right(), viewportProps.current.viewCube, document.querySelector('[data-zoom-pill]'), document.querySelector('[data-view-corner]')])
     .toEqual([['Display', 'Preview'], false, null, null]);
   card = await openDisplay(user);
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'true']]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Dark'], ['grid', 'true']]]);
 });
 
 it("a dismissed alert's own icon, at the navbar's right, brings its card back; it goes with the card's return, and when the alert clears", async () => {
@@ -964,28 +964,29 @@ it("what a person uses is counted for the host by name: a tool taken up and how 
   vi.restoreAllMocks();
 });
 
-it("the model area follows the viewport's Background, not the app's theme: Light in a dark app draws the scene, the cube and what stands on the picture light, the chrome dark; Dark from Display's Background, and Light again", async () => {
+it("the model area follows the viewport's Background, not the app's theme: Dark in a light app draws the scene, the cube and what stands on the picture dark, the chrome light; Light from Display's Background, and Dark again", async () => {
   const user = userEvent.setup({ skipHover: true });
-  const { preferences } = frame({ appearance: { colorScheme: 'dark' } });
+  const { preferences } = frame({ appearance: { colorScheme: 'light' } });
   const box = () => document.querySelector<HTMLElement>('[data-cad-canvas-box]')!;
   const corner = () => document.querySelector<HTMLElement>('[data-view-corner]')!;
-  // Light, the default: the scene's look, the cube's axes and the canvas box's tokens light; the strip (chrome) not scoped.
-  // Unset in the tab's settings (a host that hands over less): Light.
+  // Dark, the default: the scene's look, the cube's axes and the canvas box's tokens dark; the strip (chrome) not scoped.
+  // Unset in the tab's settings (a host that hands over less): Dark.
   expect(preferences.getSnapshot().viewportBackground).toBeUndefined();
-  expect([viewportProps.current.appearance, box().classList.contains('light'), corner().classList.contains('light'),
-    document.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual(['light', true, true, 'light']);
-  expect(screen.getByRole('group', { name: 'Interaction tools' }).closest('.light')).toBeNull();
-  // The light viewport's scene stands on its gradient, top to bottom, whatever the app's theme.
-  expect([viewportProps.current.themeSettings.background.type, viewportProps.current.themeSettings.background.solidColor]).toEqual(['linear', '#dfe2e5']);
-  // Display's Background: Dark, then Light again, each the person's, kept in the tab's settings; Light and Dark alone.
+  expect([viewportProps.current.appearance, box().classList.contains('dark'), corner().classList.contains('dark'),
+    document.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual(['dark', true, true, 'dark']);
+  expect(screen.getByRole('group', { name: 'Interaction tools' }).closest('.dark')).toBeNull();
+  // The dark viewport's scene stands on the platform's black, flat, whatever the app's theme.
+  expect(viewportProps.current.themeSettings.background).toEqual(expect.objectContaining({ type: 'solid', solidColor: '#000000' }));
+  // Display's Background: Light, then Dark again, each the person's, kept in the tab's settings; Light and Dark alone.
   const card = await openDisplay(user);
   await user.click(within(card).getByRole('button', { name: 'Background' }));
   expect(screen.getAllByRole('menuitemradio').map(option => option.textContent)).toEqual(['Light', 'Dark']);
-  await user.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
-  await waitFor(() => expect(viewportProps.current.appearance).toBe('dark'));
-  expect([preferences.getSnapshot().viewportBackground, box().classList.contains('dark'), viewportProps.current.themeSettings.background]).toEqual(['dark', true,
-    expect.objectContaining({ type: 'solid', solidColor: '#1e1e1e' })]);
-  await choose(user, card, 'Background', 'Light');
-  await waitFor(() => expect(preferences.getSnapshot().viewportBackground).toBe('light'));
+  await user.click(screen.getByRole('menuitemradio', { name: 'Light' }));
   await waitFor(() => expect(viewportProps.current.appearance).toBe('light'));
+  // The light viewport's scene stands on its gradient, top to bottom.
+  expect([preferences.getSnapshot().viewportBackground, box().classList.contains('light'), viewportProps.current.themeSettings.background.type,
+    viewportProps.current.themeSettings.background.solidColor]).toEqual(['light', true, 'linear', '#dfe2e5']);
+  await choose(user, card, 'Background', 'Dark');
+  await waitFor(() => expect(preferences.getSnapshot().viewportBackground).toBe('dark'));
+  await waitFor(() => expect(viewportProps.current.appearance).toBe('dark'));
 });

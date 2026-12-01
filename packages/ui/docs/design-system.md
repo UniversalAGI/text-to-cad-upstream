@@ -158,10 +158,10 @@ The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as
 
 ### The viewport's scheme
 
-- **Background is the person's, the same in every file of the tab**: Light (the default) or Dark. Light is a grey
-  gradient down a 3D view (#f4f5f6 to #dfe2e5) and the light canvas under a flat view; Dark is the dark canvas, flat.
-  There is no "follow the app" choice; any other stored value reads as Light. Why: the model area is its own surface,
-  as in a CAD program, and never white, so a white part still reads.
+- **Background is the person's, the same in every file of the tab**: Dark (the default) or Light. Dark is black,
+  flat, as UniversalAGI's platform viewer draws its model area; Light is a grey gradient down a 3D view (#f4f5f6 to
+  #dfe2e5) and the light canvas under a flat view. There is no "follow the app" choice; any other stored value reads
+  as Dark. Why: the model area is its own surface, as in a CAD program, and never white, so a white part still reads.
 - **What belongs to the picture takes its scheme**, drawn inside a `.light` or `.dark` token scope (`ViewFrame.jsx`):
   the scene, grid and axes, the cube, labels and the hover tip, the corner's zoom and its halo, the loading covers
   (the page's own too), the update status, the alert card, and a 2D view's paper.

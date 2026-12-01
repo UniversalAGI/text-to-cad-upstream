@@ -11,6 +11,7 @@ import {
   createCadWebGlRenderer
 } from "@cad/core/common/webglRenderer.js";
 import { fitCameraDepthToBounds } from "@cad/core/common/renderOptions.js";
+import { followGridToView } from "@cad/core/lib/viewer/stageGrid.js";
 import { CAMERA_TOUCH, touchCamera } from "../camera/cameraTouch.js";
 import { keepOrthographicEyeOutside } from "../camera/orthographicEye.js";
 import {
@@ -466,6 +467,10 @@ export function useViewerRuntime({
           : model;
         // Picks and the depth range start at the eye: an orthographic one stands outside it all.
         keepOrthographicEyeOutside(activeCamera, runtime?.controls?.target, bounds);
+        // The grid fills this frame's view before the depth fit reads its footprint.
+        if (runtime.gridHelper && runtime.controls?.target) {
+          followGridToView(runtime.gridHelper, activeCamera, runtime.controls.target);
+        }
         if (renderer.capabilities?.logarithmicDepthBuffer) {
           return;
         }

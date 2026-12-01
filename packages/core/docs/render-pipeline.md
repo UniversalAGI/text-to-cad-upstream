@@ -420,10 +420,10 @@ feature 1, tangent 0.65, seam 0.8, and degenerate 0 (hidden). Public
 `display.edges` exposes enabled, visible/all visibility and color; widths stay
 renderer-owned and the default color preserves the restrained class palette. Grid settings keep
 `enabled` plus optional `color`, `opacity` and `density`; omission follows the
-appearance's graph-paper ink (`GRID_LINE_DEFAULTS` in `stageGrid.js`), while an
-explicit color applies to every minor and major line but never the red X and
-green Y axes. Viewer and snapshots draw the same grid (`createGridMesh`): its
-step, majors and long distance fade are in `packages/ui/docs/render-mode.md`.
+appearance's neutral inks (`GRID_LINE_DEFAULTS` in `stageGrid.js`), while an
+explicit color applies to every line, minor, major and the origin's, but never
+the origin's dot. Viewer and snapshots draw the same grid (`createGridMesh`): its
+step, majors, level of detail and its fit to the camera are in `packages/ui/docs/render-mode.md`.
 The Axes line is the blue Z axis.
 Appearance updates preserve model lighting, materials, geometry,
 segment textures and occurrence slots; only the canvas and guides adapt.

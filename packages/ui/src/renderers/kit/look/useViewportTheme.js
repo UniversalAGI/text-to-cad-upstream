@@ -4,8 +4,8 @@ import { normalizeViewportBackground, resolveViewportTheme } from "@cad/core/lib
 /**
  * The viewport's theme, live: what the model area is drawn in, apart from the app's chrome
  * (`@cad/core/lib/viewportTheme.js`). The person's Background (the tab's settings,
- * `viewportBackground`: Light by default, or Dark), whatever the app's light or dark. A stored value
- * of the old Follow theme ("theme") reads as Light.
+ * `viewportBackground`: Dark by default, or Light), whatever the app's light or dark. A stored value
+ * of the old Follow theme ("theme") reads as Dark.
  *
  * `{ background, scheme, canvas, gradient, setBackground }`: a view draws its scene in `scheme`, on
  * `canvas` (a 3D view's background `gradient`, top to bottom, where there is one), and hands

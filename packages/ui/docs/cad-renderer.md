@@ -1823,8 +1823,8 @@ view draws its scene on it (`resolveViewSceneSettings`'s `canvas`), a
 board on it in its palette (`plot2d/theme.js`, drawn again in the browser when the theme switches),
 a schematic's sheet on it and a drawing on it; what cannot read a stylesheet takes core's
 `lib/appTheme.js` copy, which `src/styles/canvas.test.js` holds equal. **Which** canvas, and in which light or dark the
-whole picture is drawn, is the viewport's theme, the person's Background (Light by default: a grey gradient down a 3D
-view, `resolveViewSceneSettings`'s `canvas` a `[top, bottom]` pair; or Dark), never the app's
+whole picture is drawn, is the viewport's theme, the person's Background (Dark by default, black; or Light: a grey
+gradient down a 3D view, `resolveViewSceneSettings`'s `canvas` a `[top, bottom]` pair), never the app's
 (`@cad/core/lib/viewportTheme.js`, `kit/look/useViewportTheme.js`, [the viewport's scheme](design-system.md#the-viewports-scheme)).
 Preview keeps its studio (`previewDefaults`: `#222222` dark, white light, in the viewport's light or dark), and the
 stills their own light backgrounds, whatever the setting.

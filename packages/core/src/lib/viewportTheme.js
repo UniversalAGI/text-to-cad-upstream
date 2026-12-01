@@ -3,9 +3,9 @@
  * Background setting: Light or Dark) and the scene's own colours — selection,
  * hover, the grid, the XYZ axes — that every 3D and 2D view draws with.
  *
- * The viewport is its own surface, not the app's chrome: a light model area in a dark app is
- * the default, as a CAD program's is, so nothing drawn in it may take its colours from the UI
- * theme. A view resolves its viewport theme (`resolveViewportTheme`) and draws in its `scheme`
+ * The viewport is its own surface, not the app's chrome: it opens dark, the black model area of
+ * UniversalAGI's platform viewer, whatever the app's theme, so nothing drawn in it may take its
+ * colours from the UI theme. A view resolves its viewport theme (`resolveViewportTheme`) and draws in its `scheme`
  * on its `canvas` (a 3D view's background its `gradient`, top to bottom); the chrome over it
  * keeps the app's theme. `appTheme.js` keeps the app's own colours.
  *
@@ -17,23 +17,24 @@
  */
 import { APP_THEME_COLORS } from "./appTheme.js";
 
-/** The person's choices, in the Display menu's order; Light is the default. */
+/** The person's choices, in the Display menu's order; Dark is the default. */
 export const VIEWPORT_BACKGROUNDS = Object.freeze(["light", "dark"]);
-export const DEFAULT_VIEWPORT_BACKGROUND = "light";
+export const DEFAULT_VIEWPORT_BACKGROUND = "dark";
 
 /**
  * The two looks a viewport is drawn in. Light: a soft grey gradient, never white, so a white part
  * reads against it, top to bottom; `canvas` the flat colour a 2D view draws on and the box behind a
- * scene takes, the light canvas (between the gradient's ends). Dark: the dark canvas, flat.
+ * scene takes, the light canvas (between the gradient's ends). Dark: black, flat, as the platform's
+ * viewer draws its model area (its `--color-bg`).
  */
 export const VIEWPORT_LOOKS = Object.freeze({
   light: Object.freeze({ scheme: "light", canvas: APP_THEME_COLORS.light.canvas, gradient: Object.freeze(["#f4f5f6", "#dfe2e5"]) }),
-  dark: Object.freeze({ scheme: "dark", canvas: APP_THEME_COLORS.dark.canvas, gradient: null })
+  dark: Object.freeze({ scheme: "dark", canvas: "#000000", gradient: null })
 });
 
 /**
- * A stored value as one of the choices: anything else is the default, Light. That includes a value of
- * the choice there no longer is, "theme" (the app's own canvas, once Follow theme), read as Light.
+ * A stored value as one of the choices: anything else is the default, Dark. That includes a value of
+ * the choice there no longer is, "theme" (the app's own canvas, once Follow theme), read as Dark.
  */
 export function normalizeViewportBackground(value) {
   return VIEWPORT_BACKGROUNDS.includes(value) ? value : DEFAULT_VIEWPORT_BACKGROUND;
@@ -42,7 +43,7 @@ export function normalizeViewportBackground(value) {
 /**
  * The viewport's theme: `{ background, scheme, canvas, gradient }`, whatever the app's theme.
  *
- * @param {string} [background] `"light"` (default) or `"dark"`.
+ * @param {string} [background] `"dark"` (default) or `"light"`.
  */
 export function resolveViewportTheme(background) {
   const choice = normalizeViewportBackground(background);
@@ -63,10 +64,16 @@ export const SCENE_COLORS = Object.freeze({
   box: Object.freeze({ border: "#2979ff", fill: "rgba(41, 121, 255, 0.12)" })
 });
 
-/** The floor grid's line, per viewport scheme. */
+/**
+ * The floor grid's inks, per viewport scheme, as UniversalAGI's platform viewer draws its grid: neutral
+ * greys, never a hue. `color` the major lines and the origin's two lines, `minorColor` the minor lines,
+ * `originColor` the origin's dot, `opacity` the majors' strength. Dark takes the platform's tokens
+ * (`--color-text-muted` majors, `--color-border-strong` minors, a white dot); light takes its light
+ * theme's, the minors' `rgba(20, 20, 20, 0.28)` flattened onto its `#fcfcfc`, and a dark dot.
+ */
 export const GRID_COLORS = Object.freeze({
-  light: Object.freeze({ color: "#4ea8cc", opacity: 0.45 }),
-  dark: Object.freeze({ color: "#5d9ac0", opacity: 0.35 })
+  light: Object.freeze({ color: "#454545", minorColor: "#bbbbbb", originColor: "#141414", opacity: 0.9 }),
+  dark: Object.freeze({ color: "#a0a0b0", minorColor: "#4a4a5a", originColor: "#ffffff", opacity: 0.9 })
 });
 
 /**

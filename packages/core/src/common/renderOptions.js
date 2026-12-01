@@ -276,11 +276,11 @@ export function applyLighting(scene, themeSettings, {
   return { directional, fill, rim, spot, point, radius, positionScale };
 }
 
-// `sizeBounds` sizes the grid and stage; `bounds` places the floor's height. They are the same box
+// `sizeBounds` sizes the grid's step and the stage; `bounds` places the floor's height. They are the same box
 // unless a caller knows the model's REST placement: then the ground is sized from rest, as the
 // viewer sizes it, so a pose never rescales it, while the floor still drops under a pose that
-// reaches below the rest box. Returns `{ gridBounds }`: the drawn grid's plane and span (null
-// without a grid), which a caller fits its camera's depth range to, as the viewer does.
+// reaches below the rest box. Returns `{ grid }`: the grid drawn (null without one), which a caller
+// fits to its camera before its depth fit (`followGridToView`, `gridFootprint`), as the viewer does.
 export function addFloor(scene, bounds, themeSettings, sceneScale, settingsByScale, guideSettings = null, sizeBounds = null) {
   const floor = themeSettings.floor || {};
   const mode = floor.mode || THEME_FLOOR_MODES.STAGE;
@@ -296,7 +296,7 @@ export function addFloor(scene, bounds, themeSettings, sceneScale, settingsBySca
     : {};
   const axisEnabled = axisSettings.enabled === true;
   if (!floorEnabled && !gridEnabled && !axisEnabled) {
-    return { gridBounds: null };
+    return { grid: null };
   }
   const settings = renderSceneScaleSettings(sceneScale, settingsByScale);
   const { radius } = centerAndRadiusFromBounds(sizeBounds || bounds, sceneScale, settingsByScale);
@@ -312,16 +312,10 @@ export function addFloor(scene, bounds, themeSettings, sceneScale, settingsBySca
   // are independent scene references and always stay at the world origin.
   const followModel = floorEnabled && floor.followModel !== false;
   const minZ = followModel ? Math.min(0, boundsMinZ) : 0;
-  let gridBounds = null;
+  let grid = null;
   if (gridEnabled) {
-    // The viewer's grid, for the same settings (`updateGridHelper`): the same object, step and fade.
-    const gridConfig = { ...buildGridConfig(radius, sceneScale, { grid: gridSettings }), ...gridSettings };
-    gridBounds = {
-      min: [-gridConfig.size / 2, -gridConfig.size / 2, 0],
-      max: [gridConfig.size / 2, gridConfig.size / 2, 0]
-    };
-    const grid = createGridMesh(THREE, gridConfig);
-    grid.position.set(0, 0, 0);
+    // The viewer's grid, for the same settings (`updateGridHelper`): the same object and step.
+    grid = createGridMesh(THREE, { ...buildGridConfig(radius, sceneScale, { grid: gridSettings }), ...gridSettings });
     scene.add(grid);
   }
   if (axisEnabled) {
@@ -345,7 +339,7 @@ export function addFloor(scene, bounds, themeSettings, sceneScale, settingsBySca
     scene.add(axis);
   }
   if (!floorEnabled) {
-    return { gridBounds };
+    return { grid };
   }
   const stageSize = getStageFloorSize(radius, sceneScale);
   const lightingScopeRadius = getProportionalLightingScopeRadius(radius, sceneScale);
@@ -365,7 +359,7 @@ export function addFloor(scene, bounds, themeSettings, sceneScale, settingsBySca
   if (shadow) {
     scene.add(shadow);
   }
-  return { gridBounds };
+  return { grid };
 }
 
 export function boundsCorners(bounds) {

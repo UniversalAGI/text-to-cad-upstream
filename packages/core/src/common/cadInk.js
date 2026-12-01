@@ -2,7 +2,7 @@ import {
   CAD_EDGE_CLASS_IDS,
   normalizeDisplayEdgeSettings
 } from "./displaySettings.js";
-import { GRID_AXIS_COLORS, GRID_LINE_DEFAULTS } from "../lib/viewer/stageGrid.js";
+import { GRID_LINE_DEFAULTS } from "../lib/viewer/stageGrid.js";
 import { SCENE_COLORS } from "../lib/viewportTheme.js";
 
 // Full widths in drawing-buffer (device) pixels. Both the instanced CAD pass
@@ -37,17 +37,17 @@ export function resolveCadEdgeSettings(value = null) {
   };
 }
 
-// The grid's lines in its colour (graph-paper blue by default); its X and Y axes in the view cube's red and green.
+// The grid in its scheme's neutral inks. An explicit colour other than the scheme's own is every
+// line's, the minors' too; the origin's dot keeps the scheme's ink.
 export function resolveCadGridSettings(value = null, { colorMode = "light" } = {}) {
-  const dark = colorMode === "dark";
-  const axes = GRID_AXIS_COLORS[dark ? "dark" : "light"];
-  const lines = GRID_LINE_DEFAULTS[dark ? "dark" : "light"];
+  const inks = GRID_LINE_DEFAULTS[colorMode === "dark" ? "dark" : "light"];
+  const customColor = value?.color && value.color !== inks.color ? value.color : null;
   return {
     enabled: value?.enabled === true,
-    color: value?.color ?? lines.color,
-    opacity: value?.opacity ?? lines.opacity,
-    density: value?.density ?? 1,
-    xAxisColor: axes.x,
-    yAxisColor: axes.y
+    color: customColor ?? inks.color,
+    minorColor: customColor ?? inks.minorColor,
+    originColor: inks.originColor,
+    opacity: value?.opacity ?? inks.opacity,
+    density: value?.density ?? 1
   };
 }

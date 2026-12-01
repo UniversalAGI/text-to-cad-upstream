@@ -204,7 +204,9 @@ const DARK_PARTS = Object.freeze({ canvas: WORKBENCH_DARK_CANVAS_COLOR, color: l
  * with the model's edges. @param {"light" | "dark"} appearance
  */
 export function viewGridDefaults(appearance = "light") {
-  return { ...GRID_COLORS[appearance === "dark" ? "dark" : "light"], density: 1 };
+  // What a view's grid can say; the minor lines and the origin's dot take the scheme's inks (`resolveCadGridSettings`).
+  const { color, opacity } = GRID_COLORS[appearance === "dark" ? "dark" : "light"];
+  return { color, opacity, density: 1 };
 }
 
 /**

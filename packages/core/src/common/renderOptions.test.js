@@ -10,7 +10,7 @@ import { resolveCadGridSettings } from "./cadInk.js";
 import { THEME_FLOOR_MODES } from "../lib/themeSettings.js";
 import { sceneRadiusForBounds } from "../lib/viewer/modelRuntime.js";
 import { VIEWER_SCENE_SCALE } from "../lib/viewer/sceneScale.js";
-import { updateGridHelper } from "../lib/viewer/stageGrid.js";
+import { followGridToView, gridFootprint, updateGridHelper } from "../lib/viewer/stageGrid.js";
 import { BASE_VIEWER_THEME } from "../lib/viewer/stageTheme.js";
 import {
   addFloor,
@@ -70,8 +70,14 @@ function groundHitAtNdc(camera, x, y, groundZ, includeBehind = false) {
   return depth > 0 || includeBehind ? { hit, depth } : null;
 }
 
-test("a snapshot draws the viewer's grid for the same settings, its density included", () => {
+test("a snapshot draws the viewer's grid for the same settings and camera, its density included", () => {
   const bounds = { min: [0, 0, 0], max: [10, 10, 10] };
+  const camera = new THREE.PerspectiveCamera(48, 1.5, 0.1, 1000);
+  camera.position.set(30, -30, 25);
+  camera.up.set(0, 0, 1);
+  const target = new THREE.Vector3(5, 5, 5);
+  camera.lookAt(target);
+  camera.updateMatrixWorld(true);
   for (const grid of [{ enabled: true, density: 2, color: "#94a3b8", opacity: 0.38 }, { enabled: true }]) {
     for (const colorMode of ["light", "dark"]) {
       const scene = new THREE.Scene();
@@ -82,13 +88,14 @@ test("a snapshot draws the viewer's grid for the same settings, its density incl
       const viewer = { THREE, scene: new THREE.Scene() };
       updateGridHelper(viewer, BASE_VIEWER_THEME, sceneRadiusForBounds(THREE, bounds, VIEWER_SCENE_SCALE.CAD), 0,
         VIEWER_SCENE_SCALE.CAD, THEME_FLOOR_MODES.NONE, { floorSettings: { grid: resolveCadGridSettings(grid, { colorMode }) } });
+      // Each fitted to the same view, as the snapshot and the viewer each fit theirs.
+      assert.equal(floor?.grid, drawn);
+      for (const mesh of [drawn, viewer.gridHelper]) followGridToView(mesh, camera, target);
       const uniforms = material => Object.fromEntries(Object.entries(material.uniforms)
         .map(([name, { value }]) => [name, value?.isColor ? value.getHexString() : value]));
       assert.deepEqual(uniforms(drawn.material), uniforms(viewer.gridHelper.material), `${colorMode}, density ${grid.density ?? 1}`);
-      assert.deepEqual(drawn.scale.toArray(), viewer.gridHelper.scale.toArray());
-      // And its span, which the snapshot fits its camera's depth range to, as the viewer does.
-      const half = viewer.gridConfig.size / 2;
-      assert.deepEqual(floor?.gridBounds, { min: [-half, -half, 0], max: [half, half, 0] });
+      // And the floor it covers, which each fits its camera's depth range to.
+      assert.deepEqual(gridFootprint(drawn), gridFootprint(viewer.gridHelper));
     }
   }
 });
@@ -490,33 +497,30 @@ test("inspection grid uses explicit appearance and shared Viewer spacing", () =>
   assert.equal(light.material.uniforms.color.value.getHexString(), "123456");
   assert.equal(light.material.transparent, true);
   assert.equal(light.material.depthWrite, false);
-  // Red X and green Y, a shade apart per appearance.
+  // The minors take the explicit colour too; the origin's dot keeps each appearance's own ink.
+  assert.equal(light.material.uniforms.minorColor.value.getHexString(), "123456");
   const dark = grid("dark");
-  for (const name of ["xAxisColor", "yAxisColor"]) {
-    assert.notEqual(light.material.uniforms[name].value.getHexString(), dark.material.uniforms[name].value.getHexString());
-  }
-  const { r, g } = light.material.uniforms.xAxisColor.value;
-  assert.ok(r > g, "the X axis is red");
+  assert.notEqual(light.material.uniforms.originColor.value.getHexString(), dark.material.uniforms.originColor.value.getHexString());
 });
 
 test("a posed model's ground is sized from its REST placement, while the floor still drops under it", () => {
-  // The viewer sizes the grid and stage from the rest pose so posing never rescales the ground;
-  // a snapshot must too, or a posed model's snapshot shows a different ground than the
+  // The viewer sizes the grid's step and the stage from the rest pose so posing never rescales the
+  // ground; a snapshot must too, or a posed model's snapshot shows a different ground than the
   // viewer does. Only the SIZE follows rest: a pose that reaches below the rest box still pushes
   // the floor down, or the moved part would sink through it.
   const rest = { min: [0, 0, 0], max: [10, 10, 10] };
   const posed = { min: [-400, -400, -30], max: [400, 400, 10] };
-  const gridSpan = sizeBounds => {
+  const groundFor = sizeBounds => {
     const scene = new THREE.Scene();
     addFloor(scene, posed, normalizeThemeSettings({ floor: { mode: "none", enabled: false } }),
       RENDER_SCENE_SCALE.CAD, SCALE_SETTINGS, { grid: { enabled: true } }, sizeBounds);
     const grid = scene.children.find(child => child.userData.cadGrid);
-    return { span: grid.scale.x, z: grid.position.z };
+    return { step: grid.material.uniforms.minorStep.value, z: grid.position.z };
   };
-  const fromRest = gridSpan(rest);
-  const fromPose = gridSpan(null);
-  assert.ok(fromRest.span < fromPose.span / 4,
-    `the ground is sized from rest, not from the pose (${fromRest.span} vs ${fromPose.span})`);
+  const fromRest = groundFor(rest);
+  const fromPose = groundFor(null);
+  assert.ok(fromRest.step < fromPose.step / 4,
+    `the grid's step is sized from rest, not from the pose (${fromRest.step} vs ${fromPose.step})`);
   assert.equal(fromRest.z, fromPose.z, "and the floor's height is the pose's either way");
 });
 

@@ -362,22 +362,23 @@ it("Select's filter is KiCad's boxes in one row's submenu, each its name alone; 
   view.dispose();
 });
 
-it('the sheet is drawn in the viewport\'s theme: light in the dark app by default, and by a stored Follow theme, read as Light; dark where the Background is Dark; the view a snapshot replays names no theme', async () => {
-  const light = await open({ colorScheme: 'dark' });
-  await onSheet(light.pane, '/');
-  expect([drawn.includes('dark'), light.pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual([false, 'light']);
-  light.dispose();
+it('the sheet is drawn in the viewport\'s theme: dark in the light app by default, and by a stored Follow theme, read as Dark; light where the Background is Light; the view a snapshot replays names no theme', async () => {
+  // No stored choice: the default.
+  const dark = await open({ colorScheme: 'light', background: null as any });
+  await onSheet(dark.pane, '/');
+  expect([drawn.includes('light'), dark.pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual([false, 'dark']);
+  dark.dispose();
   cleanup();
   drawn.length = 0;
-  const old = await open({ colorScheme: 'dark', background: 'theme' });
+  const old = await open({ colorScheme: 'light', background: 'theme' });
   await onSheet(old.pane, '/');
-  expect([drawn.includes('dark'), old.pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual([false, 'light']);
+  expect([drawn.includes('light'), old.pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')]).toEqual([false, 'dark']);
   old.dispose();
   cleanup();
   drawn.length = 0;
-  const view = await open({ colorScheme: 'light', background: 'dark' });
+  const view = await open({ colorScheme: 'dark', background: 'light' });
   await onSheet(view.pane, '/');
-  await waitFor(() => expect(drawn.includes('dark')).toBe(true));
+  await waitFor(() => expect(drawn.includes('light')).toBe(true));
   expect((await controllerOf(view)).readState().schematicDisplay).toEqual({ sheet: '/', border: true });
   view.dispose();
 });

@@ -21,18 +21,19 @@ test("edge color is configurable while widths stay fixed and grid adapts to appe
     assert.equal(resolveCadGridSettings({ enabled: true }, { colorMode }).density, 1, "and is 1 unless a view sets it");
     assert.equal(grid.opacity, GRID_LINE_DEFAULTS[colorMode].opacity);
   }
-  // The lines adapt to the backdrop, and so do the red X and green Y axes.
+  // Every ink adapts to the backdrop.
   const [light, dark] = ["light", "dark"].map(colorMode => resolveCadGridSettings({ enabled: true }, { colorMode }));
-  for (const name of ["color", "xAxisColor", "yAxisColor"]) assert.notEqual(light[name], dark[name], name);
+  for (const name of ["color", "minorColor", "originColor"]) assert.notEqual(light[name], dark[name], name);
 });
 
 
-test("an explicit grid colour is every line's but the axes', which stay red and green", () => {
+test("an explicit grid colour is every line's, the minors' too; the origin's dot keeps the scheme's ink", () => {
   for (const colorMode of ["light", "dark"]) {
+    const inks = GRID_LINE_DEFAULTS[colorMode];
     const grid = resolveCadGridSettings({ enabled: true, color: "#123456", opacity: 0 }, { colorMode });
-    assert.deepEqual({ ...grid, xAxisColor: undefined, yAxisColor: undefined },
-      { enabled: true, color: "#123456", opacity: 0, density: 1, xAxisColor: undefined, yAxisColor: undefined });
-    assert.notEqual(grid.xAxisColor, "#123456");
-    assert.notEqual(grid.yAxisColor, "#123456");
+    assert.deepEqual(grid,
+      { enabled: true, color: "#123456", minorColor: "#123456", originColor: inks.originColor, opacity: 0, density: 1 });
+    // The scheme's own major ink, which a view's grid always says, keeps the scheme's minors.
+    assert.equal(resolveCadGridSettings({ enabled: true, color: inks.color }, { colorMode }).minorColor, inks.minorColor);
   }
 });

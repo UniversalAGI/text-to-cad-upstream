@@ -126,16 +126,25 @@ and floor/grid planes on every frame; a perspective near plane stays at or beyon
 1/256 of the orbit pivot's depth, so a closeup never trades depth resolution for
 a near plane at the eye. The grid's bounds also fit the far plane;
 it is independent of the studio floor used by Render. The grid
-(`lib/viewer/stageGrid.js`, one shader quad the viewer and the snapshot both draw) is graph
-paper on the floor, after Tinkercad's workplane: thin minor lines at a round step (1, 2 or
-5 x 10^n) near twenty across the default framing at density 1, a heavier major line every 5 or
-10 of them, in one cool cyan-blue ink (`GRID_LINE_DEFAULTS`: `#4ea8cc` at 0.45 on a light
-backdrop, `#5d9ac0` at 0.35 on a dark one; minors are the same ink at 0.6 of its strength), with
-a red X and a green Y axis through the origin, anti-aliased in the fragment shader. Each family
-of lines fades only once its cells crowd under about 3.5 pixels, so there is no moire zoomed
-out or at a grazing angle; the sheet is at full strength to 1.5 framings from the origin, past
-the default view's corners, and dissolves gently by 6, and fades a little as the plane turns
-edge-on, so it reaches the edges of the view yet has no edge of its own. Display has no separate Axes setting. The grid, the stage and the Render studio's floor are
+(`lib/viewer/stageGrid.js`, one shader quad the viewer and the snapshot both draw) is
+UniversalAGI's platform viewer's floor: minor lines at a round step (1, 2 or 5 x 10^n) near ten
+across the default framing at density 1, a brighter major line every fifth, and the origin's X
+and Y lines three times as heavy, in neutral greys, never a hue (`GRID_LINE_DEFAULTS`: on the
+dark backdrop `#a0a0b0` majors and origin lines at 0.9 and `#4a4a5a` minors at 0.6 of that, the
+platform's tokens; on the light one `#454545` and `#bbbbbb`), with a dot at the origin, white on
+dark, a fixed size on screen, anti-aliased in the fragment shader. Where its cells crowd under a
+few pixels (zoomed out, or far off in perspective) it coarsens fivefold, per pixel, the minors
+fading as the majors become the minors, so it keeps about the same density at any zoom, as an
+adaptive CAD grid does, with no moire; zoomed in it keeps the part's step. Like a CAD viewport's
+floor it fills the view at any zoom, pan or tilt: the view that draws it fits it to its camera
+(`followGridToView`; the viewer each frame and a snapshot once, before the depth fit that reads the
+floor it covers, `gridFootprint`). It is whole in front of what the camera looks at and dissolves
+with depth behind it, from a quarter of the camera's distance to two and a half, in either
+projection (an orthographic camera's distance is the one at which the lens frames it), so a tilted
+view's back is gone, as on the platform; its quad covers what of the floor the frame shows before
+that fade ends, so no edge of it is on screen. It fades as the plane turns edge-on, and seen from
+below the floor its lines are gone and only the origin's dot shows, as on the platform.
+Display has no separate Axes setting. The grid's step, the stage and the Render studio's floor are
 SIZED from the model's rest placement for every renderer: a pose, a
 playing routine, or a pose set in Preview never rescales or
 slides the ground; its height, the lighting and the shadow reach follow the model. Enabling photographic effects updates that live scene;

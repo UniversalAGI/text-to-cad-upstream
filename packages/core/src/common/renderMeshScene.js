@@ -6,6 +6,7 @@ import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { CAMERA_PROJECTION } from "./displaySettings.js";
 import { createSceneClip } from "../lib/viewer/sceneClip.js";
+import { followGridToView, gridFootprint } from "../lib/viewer/stageGrid.js";
 import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../lib/viewer/sceneRig.js";
 import {
   addFloor as addSharedFloor,
@@ -520,8 +521,8 @@ export function renderModel(_THREE, model, viewportOptions = {}) {
     studioConfiguration,
     // The scene's own rig, up on this stage (`applySceneRig`), or null.
     sceneRig,
-    // The grid as drawn, for the depth fit: the viewer fits its near and far planes to it too.
-    gridBounds: floor?.gridBounds ?? null,
+    // The grid, fitted to each output's camera before its depth fit, as the viewer fits its own.
+    grid: floor?.grid ?? null,
     context,
     sceneBuildStarted,
     ready,
@@ -651,12 +652,17 @@ export async function captureModel(viewport, captureOptions = {}) {
       viewport.scene.updateMatrixWorld(true);
       applyTightOrthographicFrame(renderCamera, viewport.model.displayRecords, width, height, padding, cameraView?.zoom);
     }
+    // The grid fits this output's view, as the viewer's fits its own each frame.
+    if (viewport.grid && resolvedCamera?.target) {
+      const [x, y, z] = resolvedCamera.target;
+      followGridToView(viewport.grid, renderCamera, { x, y, z });
+    }
     // Every preset draws with ordinary depth, fitted to what this output frames, as the viewer
     // fits its own every frame (`fitCameraDepthToBounds` in useViewerRuntime.js).
     const fitDepth = () => fitCameraDepthToBounds(renderCamera, outputBounds, {
       placedObjects: viewport.model.placedObjects(),
       groundZ: viewport.studioRuntime?.photographicStudio?.ground?.position.z ?? null,
-      gridBounds: viewport.gridBounds ?? null,
+      gridBounds: viewport.grid ? gridFootprint(viewport.grid) : null,
       pivot: resolvedCamera?.target ?? null
     });
     if (!viewport.studioRuntime) fitDepth();

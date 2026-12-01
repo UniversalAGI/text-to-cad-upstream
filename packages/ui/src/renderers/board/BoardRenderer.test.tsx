@@ -301,12 +301,12 @@ it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view
   expect([cornerStack(pane)!.closest('[data-viewer-navbar]') !== null, pane.querySelector('[data-view-corner-stack]')]).toEqual([true, null]);
   // Each dropdown shows its choice with its icon (Mode its words alone); its options each theirs, the one on screen chosen. In 2D there is no
   // Projection; Reset is off while the board is as it opened for the first time.
-  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '2D']], [['display', 'Board'], ['background', 'Light']]]);
+  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '2D']], [['display', 'Board'], ['background', 'Dark']]]);
   expect(within(displayCard()!).getByRole('button', { name: 'Reset' }).hasAttribute('disabled')).toBe(true);
   expect([viewRows(pane, 'data-board-side-option'), viewRows(pane, 'data-board-dimension-option')])
     .toEqual([[['Top', 'true', true], ['Bottom', 'false', true]], [['2D', 'true', false], ['3D', 'false', false]]]);
   expect(await presets(pane)).toEqual([['Board', 'true', true], ['Copper', 'false', true], ['Assembly', 'false', true], ['Placement', 'false', true]]);
-  expect(await displayChoices(userEvent.setup({ skipHover: true, pointerEventsCheck: 0 }), pane)).toEqual([['Light', 'true', true], ['Dark', 'false', true]]);
+  expect(await displayChoices(userEvent.setup({ skipHover: true, pointerEventsCheck: 0 }), pane)).toEqual([['Light', 'false', true], ['Dark', 'true', true]]);
   expect(tools.querySelector('[data-strip-rule], [data-view-controls]')).toBeNull();
   // The zoom: one control, "100%" and its chevron, not the strip's chrome; no − or +.
   const surface = FLOATING_CHROME_SURFACE_CLASS.split(' ');
@@ -902,7 +902,7 @@ it("a layer's eye hides it: the Display contract's layers, which reads as Custom
   dispose();
 });
 
-it("the board is drawn in the viewport's theme, Light by default whatever the app's: Dark draws it again in the dark canvas and palette, from the payload it holds", async () => {
+it("the board is drawn in the viewport's theme, Dark by default whatever the app's: Light draws it again in the light canvas and palette, from the payload it holds", async () => {
   let reads = 0;
   readPlot = () => { reads += 1; return json(BOARD); };
   const view = await open();
@@ -912,23 +912,24 @@ it("the board is drawn in the viewport's theme, Light by default whatever the ap
   const swatch = (id: string) => pane.querySelector<HTMLElement>(`[data-layer-row="${id}"] [data-layer-glyph] span`)!.style.backgroundColor;
   showTab(pane, 'Layers');
   await waitFor(() => expect(pane.querySelector('[data-layer-row="F.SilkS"]')).not.toBeNull());
-  // Light: the app's light canvas, KiCad's silkscreen yellow darkened to read on it.
-  expect(themes.at(-1)).toBe('light');
-  expect(canvases.at(-1)).toBe(APP_THEME_COLORS.light.canvas);
-  expect(swatch('F.SilkS')).toBe('rgb(156, 150, 77)');
-  themes.length = 0;
-  // The app dark, the viewport's Background Light (the default): the board stays as it is drawn, light.
-  await view.scheme('dark');
-  await waitFor(() => expect(pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')).toBe('light'));
-  expect([themes.includes('dark'), canvases.at(-1), swatch('F.SilkS')]).toEqual([false, APP_THEME_COLORS.light.canvas, 'rgb(156, 150, 77)']);
-  await view.scheme('light');
-  // Dark, in the light app: drawn again here, KiCad's own colours on the neutral dark canvas, nothing asked of the server.
-  await view.background('dark');
-  await waitFor(() => expect(themes).toContain('dark'));
-  await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.dark.canvas));
+  // Dark: KiCad's own colours on the neutral dark canvas.
+  expect(themes.at(-1)).toBe('dark');
+  expect(canvases.at(-1)).toBe(APP_THEME_COLORS.dark.canvas);
   expect(swatch('F.SilkS')).toBe('rgb(242, 237, 161)');
+  themes.length = 0;
+  // The app dark, the viewport's Background Dark (the default): the board stays as it is drawn, dark.
+  await view.scheme('dark');
+  await waitFor(() => expect(pane.querySelector('[data-viewport-scheme]')!.getAttribute('data-viewport-scheme')).toBe('dark'));
+  expect([themes.includes('light'), canvases.at(-1), swatch('F.SilkS')]).toEqual([false, APP_THEME_COLORS.dark.canvas, 'rgb(242, 237, 161)']);
+  await view.scheme('light');
+  // Light, in the light app: drawn again here, the app's light canvas, KiCad's silkscreen yellow darkened to read on
+  // it, nothing asked of the server.
+  await view.background('light');
+  await waitFor(() => expect(themes).toContain('light'));
+  await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.light.canvas));
+  expect(swatch('F.SilkS')).toBe('rgb(156, 150, 77)');
   expect(reads).toBe(plots);
-  expect(pane.querySelector('[data-cad-canvas-box]')!.classList.contains('dark')).toBe(true);
+  expect(pane.querySelector('[data-cad-canvas-box]')!.classList.contains('light')).toBe(true);
   dispose();
 });
 
@@ -1192,7 +1193,7 @@ it("2D/3D is one view: the strip, its view controls, the panel and the corner st
   const flat = controls();
   expect(flat.pill).not.toBeNull();
   // In 2D Display has no Projection: a flat board has none.
-  expect(await displayChoices(user, pane)).toEqual([['Light', 'true', true], ['Dark', 'false', true]]);
+  expect(await displayChoices(user, pane)).toEqual([['Light', 'false', true], ['Dark', 'true', true]]);
   const dimension = displayButton(pane);
   expect(viewValue(pane, 'dimension')).toBe('2d');
   switchDimension(pane);
@@ -1217,8 +1218,8 @@ it("2D/3D is one view: the strip, its view controls, the panel and the corner st
   expect(viewport3d.calls.at(-1)).toBe('setPerspective [0,0,100]');
   // Display's card in 3D: the camera's Projection after Side and Mode, the one on screen chosen; the presets as in 2D.
   expect(viewButtons(pane)).toEqual(['Display', 'Preview']);
-  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '3D'], ['projection', 'Orthographic']], [['display', 'Board'], ['background', 'Light']]]);
-  expect((await displayChoices(user, pane)).map(([name, checked]) => [name, checked])).toEqual([['Orthographic', 'true'], ['Perspective', 'false'], ['Light', 'true'], ['Dark', 'false']]);
+  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '3D'], ['projection', 'Orthographic']], [['display', 'Board'], ['background', 'Dark']]]);
+  expect((await displayChoices(user, pane)).map(([name, checked]) => [name, checked])).toEqual([['Orthographic', 'true'], ['Perspective', 'false'], ['Light', 'false'], ['Dark', 'true']]);
   pickView(pane, 'data-display-projection', 'perspective');
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.projection).toBe('perspective'));
   await pickPreset(user, pane, 'Copper');
@@ -1229,7 +1230,7 @@ it("2D/3D is one view: the strip, its view controls, the panel and the corner st
   // shown, the pick kept; the Background, the person's, left.
   fireEvent.click(within(displayCard()!).getByRole('button', { name: 'Reset' }));
   await waitFor(() => expect(pane.querySelector('[data-board-3d]')).toBeNull());
-  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '2D']], [['display', 'Board'], ['background', 'Light']]]);
+  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '2D']], [['display', 'Board'], ['background', 'Dark']]]);
   expect(within(displayCard()!).getByRole('button', { name: 'Reset' }).hasAttribute('disabled')).toBe(true);
   expect(pane.querySelector('[data-zoom-pill]')).toBe(flat.pill);
   expect(pane.querySelector('[data-board-surface] canvas[role=img]')!.classList.contains('invisible')).toBe(false);
