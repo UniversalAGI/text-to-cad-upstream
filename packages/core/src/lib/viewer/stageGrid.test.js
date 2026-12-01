@@ -80,13 +80,6 @@ test("graph paper: the platform's neutral grey ink the viewer and the snapshot s
   assert.ok(Number(minorStrength) < 0.5, "the minors are the fainter lines");
 });
 
-test("seen from below the floor the paper is gone, as on the platform: only the eye above it sees it", () => {
-  const { fragmentShader } = createGridMesh(THREE, { ...buildGridConfig(12, VIEWER_SCENE_SCALE.CAD), ...style }).material;
-  // Signed: the eye's side of the floor, not the angle alone (an absolute value would draw it from below).
-  assert.match(fragmentShader, /alpha \*= smoothstep\(0\.01, 0\.12, toEye\.z\);/);
-  assert.doesNotMatch(fragmentShader, /abs\(toEye\.z\)/);
-});
-
 test("the grid is one shader quad on the XY plane, drawn behind what is on its plane and never picked", () => {
   const config = { ...buildGridConfig(12, VIEWER_SCENE_SCALE.CAD), ...style };
   const grid = createGridMesh(THREE, config);

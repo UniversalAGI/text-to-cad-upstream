@@ -133,8 +133,7 @@ paper on the floor, drawn as UniversalAGI's platform viewer draws its own: thin 
 round step (1, 2 or 5 x 10^n) near ten across the default framing at density 1, a major line
 every 5 of them, in neutral greys (`GRID_LINE_DEFAULTS`: `#454545` on a light backdrop, `#a0a0b0`
 on a dark one, both at 0.9; minors are the same ink at 0.3 of its strength), with a red X and a
-green Y axis through the origin, anti-aliased in the fragment shader. Seen from below the floor
-the sheet is gone, so it never covers the part. Each family
+green Y axis through the origin, anti-aliased in the fragment shader. Each family
 of lines fades only once its cells crowd under about 3.5 pixels, so there is no moire zoomed
 out or at a grazing angle; the sheet is at full strength to 1.5 framings from the origin, past
 the default view's corners, and dissolves gently by 6, and fades a little as the plane turns

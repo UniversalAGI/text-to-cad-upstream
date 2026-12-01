@@ -20,7 +20,7 @@ import { DEFAULT_AUTO_ZOOM_PADDING } from "./autoZoom.js";
 // all anti-aliased in one fragment shader on one quad. Each family of lines fades only once its
 // cells crowd to a few pixels, so there is no moire at a grazing angle or zoomed out, and the whole
 // sheet dissolves gently far from the origin, so it reaches the edges of the default view yet has
-// no edge of its own. Seen from below the floor it is gone, as on the platform.
+// no edge of its own.
 //
 // About ten minor cells across the default framing at density 1, as the platform's; density scales the count.
 export const GRID_TARGET_VISIBLE_CELLS = 10;
@@ -170,11 +170,10 @@ void main() {
   float alpha = axisAlpha + gridAlpha * (1.0 - axisAlpha);
   vec3 rgb = (axisColor * axisAlpha + color * gridAlpha * (1.0 - axisAlpha)) / max(alpha, 1e-5);
 
-  // Dissolve far from the origin, and, gently, where the plane turns edge-on to the view; from below
-  // the floor (the eye on its far side) the paper is gone, as on the platform, and the part shows.
+  // Dissolve far from the origin, and, gently, where the plane turns edge-on to the view.
   vec3 toEye = isOrthographic ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(cameraPosition - vWorld);
   alpha *= 1.0 - smoothstep(fadeStart, fadeEnd, length(plane));
-  alpha *= smoothstep(0.01, 0.12, toEye.z);
+  alpha *= smoothstep(0.01, 0.12, abs(toEye.z));
   if (alpha < 0.002) discard;
   gl_FragColor = vec4(rgb, alpha);
   #include <colorspace_fragment>
