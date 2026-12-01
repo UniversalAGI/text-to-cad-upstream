@@ -17,6 +17,7 @@ import {
 } from "@cad/core/lib/viewer/stageTheme.js";
 import { buildRuntimeInitializationAlert } from "@cad/core/lib/viewer/webglSupport.js";
 import { THEME_FLOOR_MODES } from "@cad/core/lib/themeSettings.js";
+import OriginTriad from "../camera/OriginTriad.jsx";
 import ViewPlaneControl from "../camera/ViewPlaneControl.js";
 import { CAD_DEFAULT_VERTICAL_FOV_DEGREES, explicitViewerFocalLength, perspectiveDistanceScale } from "../camera/cameraLens.js";
 import { PREVIEW_AUTO_ROTATE_SPEED } from "../camera/orbitControls.js";
@@ -252,7 +253,9 @@ const ShellViewport = forwardRef(function ShellViewport({
   const guideFloorSettings = useMemo(() => ({
     ...floorSettings,
     grid: resolveCadGridSettings(normalizedDisplaySettings.guides.grid, { colorMode: appearance }),
-    axis: normalizedDisplaySettings.guides.axis
+    // The viewer's grid brings its third axis: the Z line through the origin comes and goes with it,
+    // as the origin's triad does. A snapshot's grid is the floor's X and Y alone (`resolveViewSettings`).
+    axis: { ...normalizedDisplaySettings.guides.axis, enabled: normalizedDisplaySettings.guides.grid.enabled }
   }), [floorSettings, normalizedDisplaySettings.guides, appearance]);
   const resolvedFloorMode = floorSettings.enabled === true ? THEME_FLOOR_MODES.STAGE : THEME_FLOOR_MODES.NONE;
   const floorFollowsModel = floorSettings.enabled === true && floorSettings.followModel !== false;
@@ -1287,6 +1290,8 @@ const ShellViewport = forwardRef(function ShellViewport({
       aria-busy={preparingFrame}
     >
       <div className="h-full w-full" ref={mountRef} />
+      {guideFloorSettings.grid.enabled && hasViewportContent && !isLoading && !suspended
+        ? <OriginTriad runtimeRef={runtimeRef} hostRef={interactionHostRef} scheme={appearance} /> : null}
       {coveringModeTransition ? (
         <div className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center ${transitionScheme}`} style={transitionBackdrop} role="status"
           data-viewer-transition={renderMode ? "render" : "inspect"} data-scheme={transitionScheme}>

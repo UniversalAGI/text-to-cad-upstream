@@ -330,6 +330,9 @@ export function updateOriginAxis(
     toneMapped: false
   });
   runtime.originAxis = new THREE.Line(geometry, material);
+  // Drawn over the grid's paper, as the grid's own X and Y are, whichever of the two was made last:
+  // both are transparent at the origin, where three.js would otherwise order them by when each was made.
+  runtime.originAxis.renderOrder = 0.5;
   runtime.originAxis.position.set(0, 0, floorZ);
   runtime.scene.add(runtime.originAxis);
   runtime.originAxisConfig = nextConfig;

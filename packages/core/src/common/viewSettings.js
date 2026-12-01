@@ -353,7 +353,7 @@ export function resolveViewSettings(input = {}, {
     background: { enabled: lit, ...studio.background },
     floor: { ...studio.floor, enabled: lit && studio.floor.enabled },
     grid: { enabled: !lit && saved.grid === true, ...viewGridDefaults(resolvedAppearance) },
-    // The scene still has an axis guide; no view turns it on.
+    // The Z axis guide: a snapshot never draws it; the viewer's grid brings it (`@cad/ui`'s viewport).
     axes: { enabled: false, color: AXIS_COLORS[dark ? "dark" : "light"].z, opacity: 0.85 },
     clip: normalizeStepClipSettings(offers("clip") ? saved.clip ?? DEFAULT_STEP_CLIP_SETTINGS : DEFAULT_STEP_CLIP_SETTINGS),
     exploded: normalizeExplodedViewSettings(offers("exploded") ? saved.exploded : null)

@@ -202,6 +202,11 @@ chrome that floats over the picture. The home is the navbar over the library.
 - A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
   eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
   ([Icons](design-system.md#icons)). Show grid is on by default; Background is Light or Dark.
+- **Show grid** on a 3D file draws the measuring grid with its red X and green Y through the origin, the blue Z line
+  rising through it, and a small X, Y, Z triad at the origin, a fixed size on screen and named in the cube's colours.
+  The triad takes no pointer and is in no picture taken of the view (the Z line, like the grid, is in the view's
+  own capture). Why: one switch for the guides, so the origin and the axes are there whenever the grid is, and gone
+  with it.
 - **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
   Orthographic, Solid, grid on; a board: Top, 2D, Board, Orthographic). It never touches the Background, the person's
   own and the same in every file of the tab. It is off while nothing differs.
