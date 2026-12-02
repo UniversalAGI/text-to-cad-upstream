@@ -36,8 +36,9 @@ const NONE_HIDDEN = Object.freeze(new Set());
  * A simulation result (`results`: `useCfdResults.js`'s, null for any other file) has **Model** after Scene, the
  * results beside it (`CfdResultsSection`), there even while no picture is (one that failed to load). A press on one of
  * its rows shows that result in this view, which takes it in place, going on as it was: the camera, the field, the
- * colours, the surface view and the bar's range as drawn, pinned so the next result is drawn over the same range (Reset
- * gives it its own); a field the next result lacks falls back as a fresh open does.
+ * colours and the surface view, and a range the person set on the bar (dragged or typed: `choice.ranges`), until Reset;
+ * a range never set, or Reset's (the result's own data range), is the result's, and the next one opens on its own. A
+ * field the next result lacks falls back as a fresh open does.
  */
 export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
   const read = useMemo(() => {
@@ -135,11 +136,14 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
     shellRef.current?.requestRender();
   }, [result, scene, showLayers, shellRef]);
 
-  // A row of Model pressed: the next result in this view, over the range the bar shows now.
+  // A row of Model pressed: the next result in this view, with the ranges the person set; one at this result's own data
+  // range (Reset's) is let go, so the next result opens on its own.
   const openResult = useCallback((path) => {
-    if (field) choose({ ranges: fv.withRange(choiceRef.current.ranges, field, [low, high]) });
+    const ranges = choiceRef.current?.ranges;
+    const own = ([attribute, range]) => result?.fields.some((entry) => entry.attribute === attribute && range?.[0] === entry.min && range?.[1] === entry.max);
+    if (ranges && Object.entries(ranges).some(own)) choose({ ranges: Object.fromEntries(Object.entries(ranges).filter((entry) => !own(entry))) });
     results.open(path);
-  }, [results, field, fv, low, high, choose]);
+  }, [results, result, choose]);
   const others = results ? <fv.CfdResultsSection groups={results.groups} current={results.current} onOpen={openResult} /> : null;
 
   if (!result) return { error: read.error, rendererState: null, probe: null, panel: others ? () => others : null, overlay: null, floatingBar: null, showLayers: null };

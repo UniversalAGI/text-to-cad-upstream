@@ -434,6 +434,43 @@ for (const feed of ['polled', 'told']) {
   });
 }
 
+test('the bar\'s range across a switch: one nobody set is each result\'s own; one typed goes with every result until Reset, after which the next opens on its own', async (t) => {
+  const [a, b, c] = ORDER.slice(0, 3).map((run) => `${run.name}.cfd.glb`);
+  // Each result's own range, as it opens alone.
+  const own = {};
+  for (const name of [b, c]) {
+    const alone = await open(t, name, { feed: 'told' });
+    const bar = alone.pane.getByRole('group', { name: 'Pressure colour bar' });
+    await bar.waitFor();
+    own[name] = await barText(bar);
+    await alone.page.close();
+  }
+  assert.notDeepEqual(own[b], own[c]);
+  const { page, pane, errors } = await open(t, a, { feed: 'told' });
+  const bar = () => pane.getByRole('group', { name: 'Pressure colour bar' });
+  await bar().waitFor();
+  await pane.locator('[data-flat-panel-tab="tree"]').click();
+  await rowsAre(page, 30);
+  // Nobody set it: the next result opens on its own range.
+  await row(pane, b).click();
+  await showing(page, b);
+  assert.deepEqual(await barText(bar()), own[b]);
+  // Typed: the next result is drawn over it.
+  await typeEnd(page, bar().getByRole('textbox', { name: 'Pressure low end' }), '-50');
+  await typeEnd(page, bar().getByRole('textbox', { name: 'Pressure high end' }), '60');
+  await row(pane, c).click();
+  await showing(page, c);
+  assert.deepEqual(await barText(bar()), ['Pressure [Pa]', '\u221250', '60']);
+  // Reset: the shown result's own data range, and the carry ends: the next opens on its own range.
+  await bar().getByRole('button', { name: 'Reset the Pressure range' }).click();
+  const [low, high] = await handleValues(bar());
+  assert.ok(Math.abs(low - PRESSURE[0] * ORDER[2].scale) < 1e-3 && Math.abs(high - PRESSURE[1] * ORDER[2].scale) < 1e-3, `Reset to ${low}, ${high}`);
+  await row(pane, b).click();
+  await showing(page, b);
+  assert.deepEqual(await barText(bar()), own[b]);
+  assert.deepEqual(errors, []);
+});
+
 test('a picture slow to come: the old one stays drawn under the same camera, the row marked at once, the small update status after 150 ms, and the next picture in its place once it is in', async (t) => {
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
   await pane.locator('[data-flat-panel-tab="tree"]').click();

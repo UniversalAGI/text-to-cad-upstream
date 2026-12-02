@@ -227,10 +227,11 @@ UniversalAGI's platform shows a result:
   row at once and shows that result in the same view (`navigation.openFile(path, { replace: true })`), which takes it in
   place (the GLB renderer's `continues`: the file viewer keeps the view mounted, its panel and list as they are): the
   picture on screen stays, under the same camera, until the next one has loaded, then is swapped for it (the kit's small
-  update status if that takes a moment); the field, colours, surface view and bar range stay; Reset gives the shown
-  result's own range. What was picked, measured, probed or drawn on the one before goes with it. A result that fails to
-  load says so in the view's alert, its Model tab still there. A view that cannot open a file in place (a file handler
-  with no host to point it) has no Model tab.
+  update status if that takes a moment); the field, colours and surface view stay, and so does a bar range the person
+  set (dragged or typed) until Reset; a range never set, or Reset's (the shown result's own data range), is that
+  result's, and the next one opens on its own. What was picked, measured, probed or drawn on the one before goes with
+  it. A result that fails to load says so in the view's alert, its Model tab still there. A view that cannot open a file
+  in place (a file handler with no host to point it) has no Model tab.
 - **Colours.** Every vertex carries its value as its texture coordinate and the part is drawn through the colour
   scheme's ramp texture (`rampTexture`, `drawField`), read at each pixel from the value there; the bar's ends are the
   texture's transform alone. A field's colours are data (`userData.cadDataColors`, `userData.cadDataRamp`, core's
