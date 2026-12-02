@@ -10,8 +10,10 @@ import { PNG } from 'pngjs';
 // A field result end to end in a real browser (`fieldResult.js`, `useFieldResult.jsx`): a simulation result
 // converter's real quick look of a body's surface fields (`surface-fields.result.glb`, `fieldResult.test.ts` says
 // what it holds) opens with the colour bar a stress result has, naming the field shown, its range and units, and
-// Result, whose field select lists every field the file holds; picking one recolours the part and its bar. A real
-// stress result (`cantilever.result.glb`) is drawn by the FEA viewer as it was, its bar just above Quick Edit's.
+// Result, whose field select lists every field the file holds; picking one recolours the part and its bar; the bar's
+// ends are typed, recolouring the part over the range typed, and Reset puts back the field's own. A real stress
+// result (`cantilever.result.glb`) is drawn by the FEA viewer as it was, its bar just above Quick Edit's and its
+// ends typed as a field result's.
 const FIXTURES = new URL('./__tests__/', import.meta.url);
 const FILES = {
   'fields.glb': readFileSync(new URL('surface-fields.result.glb', FIXTURES)),
@@ -66,8 +68,13 @@ async function open(t, file) {
   return { page, errors, pane };
 }
 
-// The bar's words: the field, its low end, its high end with its units.
-const barText = bar => bar.locator('span').allInnerTexts();
+// The bar's words: the field, its low end, its high end with its units (each end a typed number, its units after it).
+async function barText(bar) {
+  const unit = bar.locator('[data-fea-max] [data-slider-field-unit]');
+  const units = await unit.count() ? ` ${await unit.innerText()}` : '';
+  return [await bar.locator('[data-fea-field]').innerText(), await bar.locator('[data-fea-min] input').inputValue(),
+    `${await bar.locator('[data-fea-max] input').inputValue()}${units}`];
+}
 // The viewport's own pixels, without any chrome over them.
 async function capture(page) {
   const encoded = await page.evaluate(async () => {
@@ -150,5 +157,62 @@ test('a stress result is the FEA viewer\'s: Study, Stress on its colour bar just
   const drawn = await changedFrom(page, stress);
   const share = differing(stress, drawn) / (drawn.width * drawn.height);
   assert.ok(share > 0.02, `the part recoloured: ${(share * 100).toFixed(1)}% of the view changed`);
+  assert.deepEqual(errors, []);
+});
+
+// An end of the bar typed as a person does: a click selects its number, the keys replace it, Enter applies it.
+async function typeEnd(page, end, text) {
+  await end.click();
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+}
+const share = (a, b) => differing(a, b) / (b.width * b.height);
+
+test('the colour bar\'s ends are typed: the part recolours over the range at once, Reset puts back the field\'s own, and an end that is no range is refused', async (t) => {
+  const { page, errors, pane } = await open(t, 'fields.glb');
+  const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
+  await bar.waitFor();
+  const reset = bar.getByRole('button', { name: 'Reset range' });
+  assert.equal(await reset.isDisabled(), true);
+  const own = await capture(page);
+  await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), '-100');
+  await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure high end' }), '100');
+  assert.deepEqual(await barText(bar), ['Pressure', '-100', '100 Pa']);
+  const narrowed = await changedFrom(page, own);
+  assert.ok(share(own, narrowed) > 0.02, `the part recoloured over the range typed: ${(share(own, narrowed) * 100).toFixed(1)}% of the view changed`);
+  // Not a number: said under the end as it is typed, and not applied; the bar and the part as they were.
+  const low = bar.getByRole('textbox', { name: 'Pressure low end' });
+  await low.click();
+  await page.keyboard.type('abc');
+  assert.equal(await page.locator('[data-slider-field-hint]').innerText(), 'Enter a number');
+  await page.keyboard.press('Enter');
+  // An end that would put the low end above the high one: refused, a line under the bar saying so.
+  await typeEnd(page, low, '500');
+  assert.equal(await bar.locator('[data-fea-range-refused]').innerText(), 'The low end must be below the high end');
+  assert.deepEqual(await barText(bar), ['Pressure', '-100', '100 Pa']);
+  await page.waitForTimeout(300);
+  assert.ok(share(narrowed, await capture(page)) < 0.002, 'the part unchanged by what was refused');
+  // Reset: the field's own range, its colours as they opened.
+  await reset.click();
+  assert.deepEqual(await barText(bar), ['Pressure', '-306', '240 Pa']);
+  assert.equal(await bar.locator('[data-fea-range-refused]').count(), 0);
+  const back = await changedFrom(page, narrowed);
+  assert.ok(share(own, back) < 0.002, `Reset draws the field's own colours: ${(share(own, back) * 100).toFixed(2)}% of the view differs`);
+  assert.equal(await reset.isDisabled(), true);
+  assert.deepEqual(errors, []);
+});
+
+test('a stress result\'s colour bar takes a typed range too, through the same bar', async (t) => {
+  const { page, errors, pane } = await open(t, 'stress.glb');
+  const bar = pane.getByRole('group', { name: 'von Mises stress colour bar' });
+  await bar.waitFor();
+  const own = await capture(page);
+  await typeEnd(page, bar.getByRole('textbox', { name: 'von Mises stress high end' }), '5');
+  assert.deepEqual(await barText(bar), ['Stress', '0', '5.00 MPa']);
+  const narrowed = await changedFrom(page, own);
+  assert.ok(share(own, narrowed) > 0.02, `the part recoloured: ${(share(own, narrowed) * 100).toFixed(1)}% of the view changed`);
+  await bar.getByRole('button', { name: 'Reset range' }).click();
+  const back = await changedFrom(page, narrowed);
+  assert.ok(share(own, back) < 0.002, 'Reset draws its own colours');
   assert.deepEqual(errors, []);
 });

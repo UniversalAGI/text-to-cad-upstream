@@ -16,7 +16,7 @@ export {
   applyDeformation, faceIndices, facePartDetail, faceTitle, facePromptSummary, faceRole, feaControls, feaShowsParts,
   feaVerdict, findingSelector, pickFace, readFeaResult, resultSourcePath, partRows, studySections, weakestPartIndex
 } from "./feaResult.js";
-export { readFieldResult, recolorByField } from "./fieldResult.js";
+export { readFieldResult, recolorByField, shownRange, withRange } from "./fieldResult.js";
 export { fieldControl } from "./fea/controls.js";
 export { createFeaMarkers, markerGateText } from "./feaMarkers.js";
 export { feaDrawnBounds } from "./feaBounds.js";

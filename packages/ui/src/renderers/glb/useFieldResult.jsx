@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@cad/ui/i18n";
 import { readFileView } from "../kit/shell/fileView.js";
+
+// The file's view of a field result: the field chosen (null: the one it was painted with) and, by attribute, the range
+// typed on the colour bar for each field that has one (`shownRange`).
+const NO_CHOICE = Object.freeze({ field: null, ranges: null });
 
 /**
  * What GlbRenderer needs to show a field result (`fieldResult.js`: a GLB whose meshes carry fields and their ramp, as a
@@ -10,10 +14,10 @@ import { readFileView } from "../kit/shell/fileView.js";
  * (`feaView.jsx`) for a scene that carries a field result, null for any other GLB, which gets nulls throughout.
  *
  * Returns, before the shell: `error` (a field result that does not read: the load's alert, never a plain GLB) and
- * `rendererState` (the field chosen, the renderer's one slice of the file's view, written against the file's fields,
- * so a new result opens on its own); and what is drawn: `panel`, `overlay(viewport)` and `previewOverlay(raised)`
- * (the bar one playbar up while a routine plays in Preview). `shellRef` is the renderer's, filled once the shell
- * exists: its frames and its view saves.
+ * `rendererState` (the field chosen and the range typed on the bar for each field, the renderer's one slice of the
+ * file's view, written against the file's fields, so a new result opens on its own); and what is drawn: `panel`,
+ * `overlay(viewport)` and `previewOverlay(raised)` (the bar one playbar up while a routine plays in Preview).
+ * `shellRef` is the renderer's, filled once the shell exists: its frames and its view saves.
  */
 export function useFieldResult({ fv, scene, view, shellRef }) {
   const { t } = useI18n();
@@ -24,42 +28,46 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   const { result } = read;
   const signature = result ? result.fields.map((field) => field.attribute).join(",") : "";
   const [stored] = useState(() => view.state);
-  const restored = useMemo(() => (result ? readFileView(stored, { field: signature }).renderer.field?.field : undefined),
+  const restored = useMemo(() => ({ ...NO_CHOICE, ...(result ? readFileView(stored, { field: signature }).renderer.field : null) }),
     [result, stored, signature]);
-  const [edited, setEdited] = useState({ signature: "", field: undefined });
+  const [edited, setEdited] = useState({ signature: "", ...NO_CHOICE });
+  const choice = edited.signature === signature ? edited : restored;
   const control = useMemo(() => (result ? fv.fieldControl(result.fields, t) : null), [fv, result, t]);
-  const value = control ? fv.controlValue(control, edited.signature === signature ? edited.field : restored) : "";
+  const value = control ? fv.controlValue(control, choice.field) : "";
   const field = result ? result.fields.find((entry) => entry.attribute === value) : null;
-  const valueRef = useRef(value);
-  valueRef.current = value;
-  const rendererState = useMemo(() => (result ? { signatures: { field: signature }, read: () => ({ field: { field: valueRef.current } }) } : null),
+  const shown = field ? fv.shownRange(field, choice.ranges) : null;
+  const choiceRef = useRef(choice);
+  choiceRef.current = { field: value, ranges: choice.ranges };
+  const rendererState = useMemo(() => (result ? { signatures: { field: signature }, read: () => ({ field: choiceRef.current }) } : null),
     [result, signature]);
 
-  // Every mesh of the file (the surface, each slice) in the field chosen, in place on the loaded geometry, which
-  // Preview's scene shares.
+  // Every mesh of the file (the surface, each slice) in the field chosen over its range, in place on the loaded
+  // geometry, which Preview's scene shares.
+  const [low, high] = shown?.range || [];
   useEffect(() => {
     if (!field) return;
     let changed = false;
-    for (const mesh of result.meshes) changed = fv.recolorByField(mesh, field, result.ramp) || changed;
+    for (const mesh of result.meshes) changed = fv.recolorByField(mesh, field, result.ramp, null, null, null, { range: [low, high] }) || changed;
     if (!changed) return;
     shellRef.current?.requestRender();
     shellRef.current?.frame.previewViewRef.current?.requestRender?.();
-  }, [fv, result, field, shellRef]);
-  const previewOverlay = useMemo(() => (field ? (raised) => <fv.FeaColourBar result={result} field={field} raised={raised} /> : null),
-    [fv, result, field]);
+  }, [fv, result, field, low, high, shellRef]);
+  const choose = useCallback((patch) => {
+    setEdited({ ...choiceRef.current, ...patch, signature });
+    shellRef.current?.scheduleStateSave();
+  }, [signature, shellRef]);
+  const typed = Boolean(shown?.typed);
+  const bar = useMemo(() => (field ? (raised) => <fv.FeaColourBar result={result} field={field} range={[low, high]} typed={typed} raised={raised}
+    onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) })} /> : null), [fv, result, field, low, high, typed, choose]);
 
   if (!field) return { error: read.error, rendererState: null, panel: null, overlay: null, previewOverlay: null };
-  const choose = (next) => {
-    setEdited({ signature, field: next });
-    shellRef.current?.scheduleStateSave();
-  };
   return {
     error: null, rendererState,
-    panel: <fv.FieldPanel control={control} value={value} onChange={choose} />,
+    panel: <fv.FieldPanel control={control} value={value} onChange={(next) => choose({ field: next })} />,
     overlay: (viewport) => <>
       <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />
-      <fv.FeaColourBar result={result} field={field} />
+      {bar(false)}
     </>,
-    previewOverlay,
+    previewOverlay: bar,
   };
 }
