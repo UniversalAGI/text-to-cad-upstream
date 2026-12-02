@@ -11,15 +11,16 @@ import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
 // A simulation result's Model tab end to end in a real browser (`cfdResults.js`, `useCfdResults.js`,
-// `CfdResultsSection.jsx`, `resultCarry.js`): a folder of thirty results as CADx writes them, each its picture
-// `<name>.cfd.glb` (a field result: the quick look of `surface-fields.result.glb`, its fields scaled for each run so
-// each draws its own colours) and its numbers `<name>.cfd.json` beside it, run on two parts at several conditions.
+// `CfdResultsSection.jsx`, the GLB renderer's `continues`): a folder of thirty results as CADx writes them, each its
+// picture `<name>.cfd.glb` (a field result: the quick look of `surface-fields.result.glb`, its fields scaled for each run
+// so each draws its own colours) and its numbers `<name>.cfd.json` beside it, run on two parts at several conditions.
 // The tab lists them grouped by part and ordered by their conditions; a row pressed shows its result in the same view,
-// the camera, the field, the colours, the surface view and the bar's range as they were; the rows walk by the tree's
-// keys; a result written or removed comes and goes on its own; no other picture is fetched before its row is pressed.
-// Both ways a view is told of its folder are driven: polled, as the web viewer's client reads it, and told, as the CAD
-// app's views are by their sync (`client.applyFolder`), each with a host that shows the file a row opens in place
-// (`?follow=1`: the web viewer's page moving to it, the CAD app's tab told to show it).
+// in place: the view, its panel and its canvas stay mounted, the old picture drawn until the next one is in, the row
+// marked at once, the camera, the field, the colours, the surface view and the bar's range as they were; the rows walk
+// by the tree's keys; a result written or removed comes and goes on its own; no other picture is fetched before its row
+// is pressed. Both ways a view is told of its folder are driven: polled, as the web viewer's client reads it, and told,
+// as the CAD app's views are by their sync (`client.applyFolder`), each with a host that shows the file a row opens in
+// place (`?follow=1`: the web viewer's page moving to it, the CAD app's tab told to show it).
 const FIXTURES = new URL('./__tests__/', import.meta.url);
 const QUICK_LOOK = readFileSync(new URL('surface-fields.result.glb', FIXTURES));
 // A plain part: core's two-node GLB.
@@ -75,9 +76,20 @@ const ORDER = [...RUNS].sort((a, b) => a.part.localeCompare(b.part) || a.velocit
 
 // The folder the fixture server serves: each file by name, with when it was written.
 const FILES = new Map();
+// Pictures the server holds back until the spec lets them go (`hold`), and what became of each picture asked for:
+// `sent` in full, or `dropped`, the page letting go of it before it came.
+const HOLDS = new Map();
+const pictures = { sent: [], dropped: [] };
+function hold(name) {
+  let release;
+  HOLDS.set(name, new Promise((resolve) => { release = resolve; }));
+  return () => { HOLDS.delete(name); release(); };
+}
 const put = (name, bytes) => FILES.set(name, { bytes, mtime: Date.now() + FILES.size });
 function reset() {
   FILES.clear();
+  HOLDS.clear();
+  pictures.sent.length = 0; pictures.dropped.length = 0;
   for (const run of RUNS) { put(`${run.name}.cfd.glb`, scaled(QUICK_LOOK, run.scale)); put(`${run.name}.cfd.json`, numbers(run.part, run.velocity, run.angle)); }
   // A picture whose numbers are missing; a field result that is no simulation result's; a stress result; a plain part.
   put('lone.cfd.glb', scaled(QUICK_LOOK, 1));
@@ -117,8 +129,14 @@ before(async () => {
       response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' }));
     } else if (url.pathname.endsWith('/api/v1/local/folder')) {
       response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(listing()));
+    } else if (FILES.has(name) && name.endsWith('.glb')) {
+      response.on('close', () => (response.writableFinished ? pictures.sent : pictures.dropped).push(name));
+      Promise.resolve(HOLDS.get(name)).then(() => {
+        if (response.destroyed || !FILES.has(name)) return;
+        response.setHeader('Content-Type', 'model/gltf-binary'); response.end(FILES.get(name).bytes);
+      });
     } else if (FILES.has(name)) {
-      response.setHeader('Content-Type', name.endsWith('.json') ? 'application/json' : 'model/gltf-binary'); response.end(FILES.get(name).bytes);
+      response.setHeader('Content-Type', 'application/json'); response.end(FILES.get(name).bytes);
     } else if (/\.(json|glb)$/.test(name)) {
       response.statusCode = 404; response.end();
     } else {
@@ -140,8 +158,10 @@ after(async () => {
 const FEEDS = { polled: '&poll=150', told: '' };
 // `follow`: whether the host shows the file a row opens at once (the web viewer), or leaves it to the spec, which
 // points the view at it a moment later as the CAD app does (`cadHarness.show`, its show on the view's sync).
-async function open(t, file, { feed = 'polled', width = 1200, scheme = 'dark', told = true, follow = true } = {}) {
+// `opening`: what the spec does while the file opens, before its picture is drawn (`prepare`: what it does first).
+async function open(t, file, { feed = 'polled', width = 1200, scheme = 'dark', told = true, follow = true, prepare = null, opening = null } = {}) {
   reset();
+  prepare?.();
   requests.length = 0;
   const page = await browser.newPage({ viewport: { width, height: 640 }, deviceScaleFactor: 1 });
   t.after(() => page.close());
@@ -151,6 +171,7 @@ async function open(t, file, { feed = 'polled', width = 1200, scheme = 'dark', t
   await page.addInitScript(() => { window.Worker = undefined; });
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&follow=${follow ? 1 : 0}&scheme=${scheme}&background=${scheme}&width=${width}${FEEDS[feed]}`);
   const pane = page.getByTestId('one');
+  await opening?.(pane);
   await pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
   const tell = () => page.evaluate((listed) => window.cadHarness.a.client.applyFolder('/models', listed), listing());
   if (feed === 'told' && told) await tell();
@@ -218,6 +239,74 @@ function sameCamera(a, b, path = 'camera') {
 }
 const median = values => [...values].sort((x, y) => x - y)[Math.floor(values.length / 2)];
 
+// Every frame from here on, what the person sees while rows are pressed (`window.__switches`): the opening indicator,
+// placeholder rows, an alert or a cover over the viewport, each a fault, as is the panel's tab strip, its tabs, the list
+// or the canvas being any other node than the ones there now (one unmounted and mounted again), the canvas hidden or
+// blank (its picture, drawn small, with under a third of the model's pixels it has now: the model gone from it), or,
+// from the frame after a press (a click, Enter or Space on a row), any row but the pressed one marked. The update status
+// is noted: when it came after the latest press (from none), and on how many frames.
+async function watchSwitches(page) {
+  await page.evaluate(() => {
+    const pane = document.querySelector('[data-testid="one"]');
+    const tabs = [...pane.querySelectorAll('[data-flat-panel-tab]')];
+    const strip = tabs[0]?.parentElement ?? null;
+    const list = pane.querySelector('[data-cfd-results]');
+    const canvas = pane.querySelector('[aria-busy] > div > canvas');
+    // The canvas drawn small, and its pixels that are not the backdrop's (its corner's): the model's.
+    const probe = document.createElement('canvas');
+    probe.width = 64; probe.height = 40;
+    const ink = probe.getContext('2d', { willReadFrequently: true });
+    const drawn = () => {
+      ink.drawImage(canvas, 0, 0, probe.width, probe.height);
+      const { data } = ink.getImageData(0, 0, probe.width, probe.height);
+      let count = 0;
+      for (let at = 0; at < data.length; at += 4) if (Math.abs(data[at] - data[0]) + Math.abs(data[at + 1] - data[1]) + Math.abs(data[at + 2] - data[2]) > 30) count += 1;
+      return count;
+    };
+    const log = { frames: 0, faults: [], press: null, status: false, statusFrames: 0, drawn: drawn(), least: Infinity };
+    const fault = (what) => { if (log.faults.length < 40) log.faults.push(`frame ${log.frames}: ${what}`); };
+    const pressed = (event) => {
+      const row = event.target.closest?.('[data-cfd-result]');
+      if (row && (event.type === 'click' || event.key === 'Enter' || event.key === ' ')) {
+        log.press = { name: row.getAttribute('data-cfd-result'), frame: log.frames, at: performance.now(), status: null };
+      }
+    };
+    list.addEventListener('click', pressed, true);
+    list.addEventListener('keydown', pressed, true);
+    const sample = () => {
+      log.frames += 1;
+      if (pane.querySelector('[data-viewer-loading]')) fault('the opening indicator');
+      if (pane.querySelector('[data-tree-rows-loading], [data-tree-row-placeholder]')) fault('placeholder rows');
+      if (pane.querySelector('[role="alert"]')) fault('an alert');
+      if (pane.querySelector('[data-viewer-transition]')) fault('a cover over the viewport');
+      const now = [...pane.querySelectorAll('[data-flat-panel-tab]')];
+      if (!strip?.isConnected || now.length !== tabs.length || now.some((tab, at) => tab !== tabs[at])) fault('the tabs were mounted again');
+      if (!list.isConnected || pane.querySelector('[data-cfd-results]') !== list) fault('the list was mounted again');
+      if (!canvas.isConnected || pane.querySelector('[aria-busy] > div > canvas') !== canvas) fault('the canvas was mounted again');
+      else {
+        const count = drawn();
+        log.least = Math.min(log.least, count);
+        if (count < log.drawn / 3) fault(`the canvas blank (${count} of the model's ${log.drawn} pixels)`);
+        const box = canvas.getBoundingClientRect();
+        const style = getComputedStyle(canvas);
+        if (box.width < 100 || box.height < 100 || style.visibility !== 'visible' || Number(style.opacity) < 1) fault('the canvas hidden');
+      }
+      if (log.press && log.frames > log.press.frame) {
+        const marked = pane.querySelector('[data-cfd-result-current]')?.getAttribute('data-cfd-result');
+        if (marked !== log.press.name) fault(`${marked} marked, ${log.press.name} pressed`);
+      }
+      const status = Boolean(pane.querySelector('[data-view-update-status]'));
+      if (status) log.statusFrames += 1;
+      if (status && !log.status && log.press && log.press.status === null) log.press.status = performance.now() - log.press.at;
+      log.status = status;
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    window.__switches = log;
+  });
+}
+const switches = page => page.evaluate(() => structuredClone(window.__switches));
+
 test('thirty results across two parts: Model, after Scene, lists every one, grouped by part and ordered by their conditions, two lines each; only the open picture is fetched', async (t) => {
   const first = ORDER[0];
   const { page, pane, errors } = await open(t, `${first.name}.cfd.glb`);
@@ -268,7 +357,7 @@ test('the time to list thirty: from the sync\'s word of the folder to every row 
 });
 
 for (const feed of ['polled', 'told']) {
-  test(`click through all thirty (${feed}): each row shows its result in the same view, the picture changing and the camera, the bar's range, the colours and the surface view kept; Reset then gives the result shown its own range`, async (t) => {
+  test(`thirty presses and five arrow moves (${feed}): each shows its result in place, never an opening screen, the panel and the canvas the same nodes throughout, the row marked at once, the picture changing and the camera, the bar's range, the colours and the surface view kept; Reset then gives the result shown its own range`, async (t) => {
     const first = ORDER[0];
     const { page, pane, errors } = await open(t, `${first.name}.cfd.glb`, { feed });
     const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
@@ -289,23 +378,19 @@ for (const feed of ['polled', 'told']) {
     assert.deepEqual(words, ['Pressure [Pa]', '−100', '100']);
     await pane.locator('[data-flat-panel-tab="tree"]').click();
     await rowsAre(page, 30);
+    await watchSwitches(page);
     let before = await capture(page);
-    const switches = [];
-    for (const run of ORDER.slice(1)) {
-      const name = `${run.name}.cfd.glb`;
-      const pressed = Date.now();
-      await row(pane, name).click();
+    const times = [];
+    async function shown(name, pressed) {
       await showing(page, name);
-      switches.push(Date.now() - pressed);
+      times.push(Date.now() - pressed);
       // The shown file is the one pressed: the view's, the navbar's, the row marked current.
       assert.equal(await named(pane), name);
-      await rowsAre(page, 30);
       assert.equal(await current(pane), name);
       // Model still open; the camera, the range, the colours and the surface view as they were.
       assert.equal(await pane.locator('[data-flat-panel-tab="tree"]').getAttribute('aria-selected'), 'true');
       sameCamera((await state(page)).camera, camera);
-      const shownBar = pane.getByRole('group', { name: 'Pressure colour bar' });
-      assert.deepEqual(await barText(shownBar), words);
+      assert.deepEqual(await barText(pane.getByRole('group', { name: 'Pressure colour bar' })), words);
       assert.equal(await colours(pane).getAttribute('aria-label'), 'Colours: Seismic');
       assert.equal(await surface(pane).getAttribute('aria-label'), 'Surface: As computed');
       // The picture is this result's: its own values over the same range.
@@ -314,10 +399,27 @@ for (const feed of ['polled', 'told']) {
       assert.ok(differing(before, now) >= 200, `${name}: the picture changed (${differing(before, now)} pixels of ${now.width}x${now.height})`);
       before = now;
     }
-    assert.equal(switches.length, 29);
-    console.log(`# ${feed}: 29 switches, median ${median(switches)} ms, slowest ${Math.max(...switches)} ms`);
+    // Thirty presses: down the list to its end, then the first again.
+    for (const run of [...ORDER.slice(1), first]) {
+      const name = `${run.name}.cfd.glb`;
+      const pressed = Date.now();
+      await row(pane, name).click();
+      await shown(name, pressed);
+    }
+    // Five arrow moves from there, each a step down and Enter: the keyboard never left its row.
+    for (const run of ORDER.slice(1, 6)) {
+      await page.keyboard.press('ArrowDown');
+      const pressed = Date.now();
+      await page.keyboard.press('Enter');
+      await shown(`${run.name}.cfd.glb`, pressed);
+    }
+    assert.equal(times.length, 35);
+    const log = await switches(page);
+    assert.deepEqual(log.faults, []);
+    assert.ok(log.frames > 35 && log.drawn > 200, `sampled ${log.frames} frames, the model ${log.drawn} pixels of the probe's`);
+    console.log(`# ${feed}: 35 switches, median ${median(times)} ms, slowest ${Math.max(...times)} ms; ${log.frames} frames sampled, none faulted (the model never under ${log.least} of its ${log.drawn} probe pixels); update status on ${log.statusFrames}`);
     // Reset, in Scene: the range of the result shown, its own data's.
-    const last = ORDER.at(-1);
+    const last = ORDER[5];
     await pane.locator('[data-flat-panel-tab="scene"]').click();
     const shownBar = pane.getByRole('group', { name: 'Pressure colour bar' });
     await shownBar.getByRole('button', { name: 'Reset the Pressure range' }).click();
@@ -327,7 +429,107 @@ for (const feed of ['polled', 'told']) {
   });
 }
 
-test('a host that points the view at the result a moment after the press (the CAD app\'s show on the sync) gets the same view: the camera, the range, the colours, the surface view and Model, the keyboard on its row', async (t) => {
+test('a picture slow to come: the old one stays drawn under the same camera, the row marked at once, the small update status after 150 ms, and the next picture in its place once it is in', async (t) => {
+  const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
+  await pane.locator('[data-flat-panel-tab="tree"]').click();
+  await rowsAre(page, 30);
+  await watchSwitches(page);
+  const camera = (await state(page)).camera;
+  // The canvas as the page shows it, from the screen: what the view has drawn there, loading or not.
+  const canvas = pane.locator('[aria-busy] > div > canvas');
+  const seen = async () => PNG.sync.read(await canvas.screenshot());
+  const before = await seen();
+  const next = `${ORDER[1].name}.cfd.glb`;
+  const release = hold(next);
+  await pane.locator('[data-view-update-status]').waitFor({ state: 'detached' });
+  await row(pane, next).click();
+  await pane.locator('[data-view-update-status]').waitFor();
+  const held = await switches(page);
+  assert.ok(held.press.status >= 140 && held.press.status < 1000, `the update status came ${Math.round(held.press.status)} ms after the press`);
+  assert.match(await pane.locator('[data-view-update-status]').innerText(), /Updating model/);
+  // Held a second: the old picture as it was, under the same camera, the pressed row marked.
+  await page.waitForTimeout(1000);
+  // Every pixel as it was, but where the status is drawn over the canvas.
+  const [box, status] = await Promise.all([canvas.boundingBox(), pane.locator('[data-view-update-status]').boundingBox()]);
+  const mid = await seen();
+  for (let y = Math.floor(status.y - box.y); y < Math.ceil(status.y - box.y + status.height); y += 1) {
+    for (let x = Math.floor(status.x - box.x); x < Math.ceil(status.x - box.x + status.width); x += 1) {
+      const at = (y * mid.width + x) * 4;
+      if (at >= 0 && at < mid.data.length) for (let channel = 0; channel < 4; channel += 1) mid.data[at + channel] = before.data[at + channel];
+    }
+  }
+  assert.ok(differing(before, mid) < 50, `the old picture is still drawn (${differing(before, mid)} pixels differ)`);
+  sameCamera((await state(page)).camera, camera);
+  assert.equal(await current(pane), next);
+  // The view is on the next file, still loading it: its live state says so.
+  assert.deepEqual(await page.evaluate(() => { const { resource, loading } = window.cadHarness.a.controller.readState(); return { path: resource.path, loading }; }),
+    { path: `/models/${next}`, loading: true });
+  release();
+  await showing(page, next);
+  await pane.locator('[data-view-update-status]').waitFor({ state: 'detached' });
+  assert.ok(differing(before, await seen()) >= 200, 'the next picture took its place');
+  sameCamera((await state(page)).camera, camera);
+  assert.deepEqual((await switches(page)).faults, []);
+  assert.deepEqual(errors, []);
+});
+
+test('rows pressed faster than their pictures come: the last press wins, each marked as it is pressed, and the pictures it passed over are let go before they come', async (t) => {
+  const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
+  await pane.locator('[data-flat-panel-tab="tree"]').click();
+  await rowsAre(page, 30);
+  await watchSwitches(page);
+  const passed = ORDER.slice(1, 4).map((run) => `${run.name}.cfd.glb`);
+  const releases = passed.map(hold);
+  t.after(() => releases.forEach((release) => release()));
+  const last = `${ORDER[4].name}.cfd.glb`;
+  for (const name of [...passed, last]) {
+    await row(pane, name).click();
+    await page.waitForTimeout(60);
+  }
+  await showing(page, last);
+  assert.equal(await current(pane), last);
+  assert.equal(await named(pane), last);
+  // Every picture passed over and asked for was dropped by the page, never sent in full.
+  await page.waitForTimeout(300);
+  assert.deepEqual(pictures.sent.filter((name) => passed.includes(name)), []);
+  assert.ok(pictures.dropped.every((name) => passed.includes(name)), `dropped: ${pictures.dropped}`);
+  assert.deepEqual((await switches(page)).faults, []);
+  assert.deepEqual(errors, []);
+});
+
+test('the first open of a result still shows the opening indicator until its picture is in', async (t) => {
+  const first = `${ORDER[0].name}.cfd.glb`;
+  let release;
+  const { pane, errors } = await open(t, first, {
+    prepare: () => { release = hold(first); },
+    opening: async (shown) => { await shown.locator('[data-viewer-loading]').waitFor(); release(); },
+  });
+  await pane.locator('[data-viewer-loading]').waitFor({ state: 'detached' });
+  assert.deepEqual(errors, []);
+});
+
+test('a result whose picture does not load: the kit\'s alert, Model still beside it, and a press on another row shows that one', async (t) => {
+  const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
+  await pane.locator('[data-flat-panel-tab="tree"]').click();
+  await rowsAre(page, 30);
+  const broken = `${ORDER[2].name}.cfd.glb`;
+  FILES.get(broken).bytes = Buffer.from('not a GLB at all');
+  await row(pane, broken).click();
+  const alert = pane.getByRole('alert');
+  await alert.waitFor();
+  assert.match(await alert.innerText(), /Couldn’t load the model/);
+  assert.equal(await current(pane), broken);
+  assert.deepEqual(await rows(pane), ORDER.map((run) => `${run.name}.cfd.glb`));
+  const next = `${ORDER[3].name}.cfd.glb`;
+  await row(pane, next).click();
+  await showing(page, next);
+  await alert.waitFor({ state: 'detached' });
+  assert.equal(await named(pane), next);
+  assert.equal(await current(pane), next);
+  assert.deepEqual(errors, []);
+});
+
+test('a host that points the view at the result a moment after the press (the CAD app\'s show on the sync) gets the same in-place switch: the row marked at once, the view as it was until the show, then the camera, the range, the colours, the surface view and Model kept, the keyboard on its row', async (t) => {
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told', follow: false });
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
@@ -342,6 +544,7 @@ test('a host that points the view at the result a moment after the press (the CA
   const words = await barText(bar);
   await pane.locator('[data-flat-panel-tab="tree"]').click();
   await rowsAre(page, 30);
+  await watchSwitches(page);
   const next = `${ORDER[3].name}.cfd.glb`;
   await row(pane, next).focus();
   await page.keyboard.press('Enter');
@@ -349,6 +552,7 @@ test('a host that points the view at the result a moment after the press (the CA
   await page.waitForFunction((path) => window.cadHarness.opened.at(-1) === path, `/models/${next}`);
   await page.waitForTimeout(1000);
   assert.equal((await state(page)).path, `/models/${ORDER[0].name}.cfd.glb`);
+  assert.equal(await current(pane), next);
   await page.evaluate((path) => window.cadHarness.show(path), `/models/${next}`);
   await showing(page, next);
   assert.equal(await named(pane), next);
@@ -358,11 +562,12 @@ test('a host that points the view at the result a moment after the press (the CA
   sameCamera((await state(page)).camera, camera);
   assert.deepEqual(await barText(pane.getByRole('group', { name: 'Pressure colour bar' })), words);
   assert.equal(await colours(pane).getAttribute('aria-label'), 'Colours: Viridis');
-  await page.waitForFunction((name) => document.activeElement?.closest('[data-cfd-result]')?.getAttribute('data-cfd-result') === name, next);
+  assert.equal(await page.evaluate(() => document.activeElement?.closest('[data-cfd-result]')?.getAttribute('data-cfd-result')), next);
+  assert.deepEqual((await switches(page)).faults, []);
   assert.deepEqual(errors, []);
 });
 
-test('the rows walk by the tree\'s keys: Down and Up move along them, Enter shows the one there, and the next view gives the keyboard back to its row', async (t) => {
+test('the rows walk by the tree\'s keys: Down and Up move along them, Enter shows the one there, and the keyboard stays on its row through the switch', async (t) => {
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
   await pane.locator('[data-flat-panel-tab="tree"]').click();
   await rowsAre(page, 30);
@@ -380,11 +585,11 @@ test('the rows walk by the tree\'s keys: Down and Up move along them, Enter show
   assert.equal(await focused(), `${ORDER[0].name}.cfd.glb`);
   await page.keyboard.press('ArrowUp');
   assert.equal(await focused(), `${ORDER[0].name}.cfd.glb`);
-  // Enter on a row shows its result; the keyboard is back on its row in the next view, and walks on from there.
+  // Enter on a row shows its result; the keyboard stays on its row, and walks on from there.
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await showing(page, `${ORDER[1].name}.cfd.glb`);
-  await page.waitForFunction((name) => document.activeElement?.closest('[data-cfd-result]')?.getAttribute('data-cfd-result') === name, `${ORDER[1].name}.cfd.glb`);
+  assert.equal(await focused(), `${ORDER[1].name}.cfd.glb`);
   assert.equal(await current(pane), `${ORDER[1].name}.cfd.glb`);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press(' ');

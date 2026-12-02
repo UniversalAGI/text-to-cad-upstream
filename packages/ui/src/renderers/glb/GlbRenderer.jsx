@@ -27,13 +27,13 @@ const NO_REFERENCES = Object.freeze([]);
 const EXPLODE_OFF = Object.freeze({ exploded: { enabled: false, amount: 0 } });
 const CLIP_OFF = Object.freeze({ clip: { enabled: false, axis: "x", invert: false } });
 
-function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results, carried }) {
+function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results }) {
   const { t } = useI18n();
   const scene = loaded.scene;
   const shellRef = useRef(null);
   // A field result's Scene section (its field, colour bar, scheme and surface view), and a simulation result's Model
   // tab, the results beside it (`results`); one that does not read is the load's alert.
-  const fieldResult = useFieldResult({ fv: fields, scene, view, shellRef, results, carried });
+  const fieldResult = useFieldResult({ fv: fields, scene, view, shellRef, results });
   const loadAlert = useMemo(() => workspaceLoadAlert({
     catalogError: document.catalogError, error: loaded.error || fieldResult.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
   }), [document.catalogError, loaded.error, fieldResult.error, document.modelKey, scene, t]);
@@ -78,6 +78,8 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results,
   const camResultRef = useRef(camResult);
   camResultRef.current = camResult;
   const clearPicked = useCallback(() => { selectionRef.current.clear(); camResultRef.current.clearChoice(); }, []);
+  // What was picked is the file's: another file taken in place (a simulation result's next) starts with none.
+  useEffect(clearPicked, [document.modelKey, clearPicked]);
   const live = useMemo(() => ({
     declined: GLB_DECLINED_LIVE_COMMANDS,
     commands: { clearSelection: clearPicked },
@@ -142,9 +144,10 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results,
   // Export converts the file shown to the other two mesh kinds: its path names it and the bytes on
   // screen (their catalog hash) are its revision; the server refuses a file that has changed since.
   const host = useViewerHost();
-  const exportView = useMemo(() => scene && loaded.revision && document.modelKey && !host.environment.compact ? {
+  // None while another file's scene stands in for this one's (`loaded.busy`): its revision is not this file's.
+  const exportView = useMemo(() => scene && !loaded.busy && loaded.revision && document.modelKey && !host.environment.compact ? {
     doc: document.modelKey, revision: loaded.revision, file: view.file.path, name: view.file.name
-  } : null, [scene, loaded.revision, document.modelKey, host.environment.compact, view.file.path, view.file.name]);
+  } : null, [scene, loaded.busy, loaded.revision, document.modelKey, host.environment.compact, view.file.path, view.file.name]);
   useExportView(exportView);
   const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable: true, clearParts: selection.clear, probe: fieldResult.probe });
   const selectActive = !previewing && Boolean(scene) && shell.toolMode === GLB_TOOL.SELECT;
@@ -196,6 +199,8 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results,
   return <RendererShell shell={shell} tools={strip} contextMenuItems={contextMenuItems} zoomToSelection={zoomToSelection} subToolbar={sceneTools.subToolbar} previewView={previewView}
     // A CAM result's panel is its Job: its nodes (the part, the stock, the toolpaths) mean nothing apart.
     inspect={inspect} sidebar={camChrome?.sidebar ?? sidebar}
+    // A simulation result whose picture did not load keeps Model beside the alert: the other results stand without it.
+    panelOutlivesFailure={Boolean(results)}
     references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={nameNode}
     onClearReferences={() => { clearPicked(); measure.select([]); }}
     onSelectPress={sceneTools.onSelectPress} onSelectHover={sceneTools.onSelectHover}
@@ -211,5 +216,5 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results,
 
 export default function GlbRenderer(props) {
   const { data, ...view } = props;
-  return <GlbResultFile surface={GlbSurface} key={JSON.stringify([view.source.id, view.file.path])} view={view} data={data} />;
+  return <GlbResultFile surface={GlbSurface} view={view} data={data} />;
 }

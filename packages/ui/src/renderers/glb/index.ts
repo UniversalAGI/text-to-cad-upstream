@@ -3,6 +3,7 @@ import { defineFileRenderer } from '../../file-viewer/registry.js';
 import type { FileRendererProps } from '../../file-viewer/types.js';
 import type { LiveViewBinding } from '../kit/shell/liveBinding.js';
 import { createCadPreferences, prepareWorkspaceEntry } from '../workspace/index.js';
+import { cfdSiblings } from './cfdResults.js';
 import type { CadPreferenceSource, PreparedWorkspaceEntry, ViewerCommandSource, WorkspaceClientOption } from '../workspace/index.js';
 
 export type { LiveCameraSnapshot, LiveViewBinding, LiveViewController, LiveViewState } from '../kit/shell/liveBinding.js';
@@ -32,6 +33,8 @@ export function createGlbRenderer({ client, ...options }: GlbRendererOptions) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };
     },
-    load: () => import('./GlbRenderer.jsx') as Promise<{ default: ComponentType<FileRendererProps<PreparedGlbDocument>> }>
+    load: () => import('./GlbRenderer.jsx') as Promise<{ default: ComponentType<FileRendererProps<PreparedGlbDocument>> }>,
+    // A simulation result's view shows the next result of its run in place (its Model tab, `cfdResults.js`).
+    continues: (from, to) => cfdSiblings(from.path, to)
   });
 }

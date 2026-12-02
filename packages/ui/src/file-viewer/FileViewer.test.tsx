@@ -763,3 +763,34 @@ it('takes the keyboard as its file is shown, so a tool key works with no press f
   expect(document.activeElement).toBe(field);
   field.remove();
 });
+
+it('keeps the view on screen, mounted, while a file its renderer takes in place is read, then hands it that file; any other file opens a view of its own', async () => {
+  let mounts = 0;
+  let answer = () => {};
+  const slow = { ...host, files: { id: 'slow', stat: (path: string) => new Promise(resolve => {
+    const read = () => resolve({ path, name: path.split('/').pop()!, kind: 'file', extension: 'glb', size: 1 });
+    if (path === '/runs/a.glb') read(); else answer = read; }) } };
+  const run = defineFileRenderer({ id: 'run', priority: 1, matches: () => true, prepare: async ({ file }) => ({ data: file.name }),
+    continues: (from, to) => from.path.startsWith('/runs/') && to.startsWith('/runs/'),
+    load: async () => ({ default: ({ file, data }: { file: { path: string }; data: string }) => {
+      React.useEffect(() => { mounts += 1; }, []);
+      return <p>{`${file.path} as ${data}`}</p>;
+    } }) });
+  const show = (file: string) => <FileViewer file={file} host={slow as any} renderers={[run]} state={{}} onStateChange={() => {}} />;
+  const view = render(show('/runs/a.glb'));
+  await screen.findByText('/runs/a.glb as a.glb');
+  view.rerender(show('/runs/b.glb'));
+  // While the next file is read: the view on screen as it was, and no file opening over an empty page.
+  expect(screen.getByText('/runs/a.glb as a.glb')).toBeTruthy();
+  expect(screen.queryByText('Opening…')).toBeNull();
+  await act(async () => answer());
+  // Then the same view, handed the next file and its payload.
+  await screen.findByText('/runs/b.glb as b.glb');
+  expect(mounts).toBe(1);
+  // A file it does not take in place opens as every file does: over the opening page, in a view of its own.
+  view.rerender(show('/other/c.glb'));
+  expect(screen.getByText('Opening…')).toBeTruthy();
+  await act(async () => answer());
+  await screen.findByText('/other/c.glb as c.glb');
+  expect(mounts).toBe(2);
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cfdNumbersName, cfdPartName, cfdResultGroups, cfdRowTitle, cfdStem, isCfdResult, readCfdNumbers } from './cfdResults.js';
+import { cfdNumbersName, cfdPartName, cfdResultGroups, cfdRowTitle, cfdSiblings, cfdStem, isCfdResult, readCfdNumbers } from './cfdResults.js';
 
 // A `.cfd.json` as CADx writes one (`blended_wing_drone-30mps-4deg-1km.cfd.json`, trimmed).
 const numbers = (velocity: number | string, angle: number, document = 'assemblies/blended_wing_drone.step', headline = 'Lift 65.06 N') => ({
@@ -16,6 +16,12 @@ describe('a simulation result by its name', () => {
     expect(isCfdResult('/m/wing-30mps.cfd.glb')).toBe(true);
     expect([isCfdResult('/m/wing.glb'), isCfdResult('/m/.cfd.glb'), isCfdResult('/m/wing.cfd.json'), isCfdResult('/m/result.glb')]).toEqual([false, false, false, false]);
     expect([cfdStem('/m/wing-30mps.cfd.glb'), cfdNumbersName('/m/wing-30mps.cfd.glb')]).toEqual(['wing-30mps', 'wing-30mps.cfd.json']);
+  });
+  it('is one of a run with every other result in its folder, and with nothing else', () => {
+    expect(cfdSiblings('/m/wing-30mps.cfd.glb', '/m/wing-40mps.cfd.glb')).toBe(true);
+    expect(cfdSiblings('C:\\m\\wing-30mps.cfd.glb', 'C:/m/tail-5mps.cfd.glb')).toBe(true);
+    expect([cfdSiblings('/m/wing-30mps.cfd.glb', '/n/wing-30mps.cfd.glb'), cfdSiblings('/m/wing-30mps.cfd.glb', '/m/fields.glb'),
+      cfdSiblings('/m/fields.glb', '/m/wing-30mps.cfd.glb')]).toEqual([false, false, false]);
   });
 });
 

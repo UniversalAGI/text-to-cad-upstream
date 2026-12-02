@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Wind } from "lucide-react";
 import { useI18n } from "@cad/ui/i18n";
 import { treeKey } from "@cad/ui/primitives/tree-keys";
@@ -10,8 +10,8 @@ import { useTreeSearch } from "../kit/inspector/modelTreeSearch.js";
 import { revealRow } from "../kit/inspector/VirtualRows.jsx";
 import { cfdRowTitle } from "./cfdResults.js";
 
-/** The Model tab's id in the file sidebar: the kit's (`SceneTreeSection.jsx`'s), the tab a row's press opens the next view on. */
-export const CFD_RESULTS_PANEL_ID = "tree";
+// The Model tab's id in the file sidebar: the kit's (`SceneTreeSection.jsx`'s).
+const CFD_RESULTS_PANEL_ID = "tree";
 // A row two lines high, the panel's row and half a line more: the conditions, then the verdict's headline, muted.
 const TWO_LINES = Object.freeze({ height: "calc(var(--cad-row) + 0.5rem)" });
 // A part's heading, its count beside it as the panel's group headings have theirs (`FlatPanel.jsx`), held at the
@@ -30,7 +30,7 @@ function ResultRow({ node, current, cursor = false, indices = null, onOpen }) {
       data-cfd-result-current={current ? "" : undefined}>
       {glyph}
       <button type="button" aria-pressed={current} aria-current={current ? "true" : undefined} title={result.name}
-        onClick={(event) => { if (!current) onOpen(result.path, { focus: event.detail === 0 }); }} className={TREE_ROW_NAME_CLASS} data-cfd-result-row="">
+        onClick={() => { if (!current) onOpen(result.path); }} className={TREE_ROW_NAME_CLASS} data-cfd-result-row="">
         <span className="flex min-w-0 flex-1 flex-col justify-center tabular-nums">
           <TreeRowLabel>{indices ? <TreeFilterHighlight indices={indices} text={label} /> : label}</TreeRowLabel>
           {headline ? <TreeRowLabel className="text-xs text-muted-foreground">{headline}</TreeRowLabel> : null}
@@ -46,16 +46,15 @@ function ResultRow({ node, current, cursor = false, indices = null, onOpen }) {
  * draws, two lines high: its conditions ("30 m/s · 4 deg"; its name where it has none) over the verdict's headline,
  * muted; under a heading per part they were run on (its count beside it, held in sight as its rows scroll), where
  * there is more than one. The open one is the row marked
- * current. A press on another opens it in this view (`onOpen(path, { focus })`: `focus`, whether the keyboard pressed
- * it, so the next view gives it back to that row); the rows walk by the kit's tree keys (`primitives/tree-keys.js`:
- * Down and Up, Home and End; Enter and Space press). The panel's search finds a result by its conditions, its headline or
- * its name.
+ * current, the pressed one at once: the view takes it in place, the list staying as it is while its picture loads. A
+ * press on another opens it in this view (`onOpen(path)`); the rows walk by the kit's tree keys
+ * (`primitives/tree-keys.js`: Down and Up, Home and End; Enter and Space press). The panel's search finds a result by
+ * its conditions, its headline or its name.
  *
- * @param {{ groups: ReturnType<typeof import("./cfdResults.js").cfdResultGroups>, current: string, focus: boolean,
- *   onOpen(path: string, options: { focus: boolean }): void }} props
- *   `current`: the open result's path; `focus`: whether its row takes the keyboard as it mounts (the press that opened it did).
+ * @param {{ groups: ReturnType<typeof import("./cfdResults.js").cfdResultGroups>, current: string,
+ *   onOpen(path: string): void }} props  `current`: the open result's path.
  */
-export function CfdResultsSection({ groups, current, focus, onOpen }) {
+export function CfdResultsSection({ groups, current, onOpen }) {
   const { t } = useI18n();
   const grouped = groups.length > 1;
   // The rows as a tree, for the panel's search: a group a branch where there are several, its results its rows.
@@ -73,13 +72,15 @@ export function CfdResultsSection({ groups, current, focus, onOpen }) {
   const registerKeys = flatPanel?.registerKeys;
   useEffect(() => registerKeys?.((event) => keys.current(event)), [registerKeys]);
 
-  // The open result's row in view as the tab opens, and the keyboard back on it where a key opened it.
+  // The open result's row in view as the tab opens.
   useEffect(() => {
-    const row = listRef.current?.querySelector("[data-cfd-result-current] button");
-    if (!row) return;
-    revealRow(row.closest("[data-tree-row]"));
-    if (focus) row.focus({ preventScroll: true });
+    const row = listRef.current?.querySelector("[data-cfd-result-current]");
+    if (row) revealRow(row);
   }, []);
+  // The row pressed, marked from the press until the view says which result it shows (`current`).
+  const [pressed, setPressed] = useState(null);
+  const marked = pressed?.from === current ? pressed.path : current;
+  const open = (path) => { setPressed({ path, from: current }); onOpen(path); };
 
   // The rows' keys, every tree's that walks its rows (`treeKey`): the rows are one level, no branch to open.
   const walk = (event) => {
@@ -92,14 +93,14 @@ export function CfdResultsSection({ groups, current, focus, onOpen }) {
   };
 
   // Under a held heading, a row the keys walk to stops below it, not under it.
-  const rowsOf = (nodes) => <ul className={grouped ? "[&_button]:scroll-mt-control" : undefined}>{nodes.map((node) => <ResultRow key={node.id} node={node} current={node.id === current} onOpen={onOpen} />)}</ul>;
+  const rowsOf = (nodes) => <ul className={grouped ? "[&_button]:scroll-mt-control" : undefined}>{nodes.map((node) => <ResultRow key={node.id} node={node} current={node.id === marked} onOpen={open} />)}</ul>;
   return <ToolPanel id={CFD_RESULTS_PANEL_ID} label={t("tree.modelTree")} fit="tree" resizable collapsible={false}>
     <div className="flex flex-col" aria-label={t("tree.model")} data-cfd-results="">
       <div ref={listRef} onKeyDown={searching ? undefined : walk}>
         {searching && found.matches.length ? <TreeSearchStatus shown={found.matches.length} total={found.total} hit /> : null}
         {searching ? found.matches.length
           ? <ul aria-label={t("tree.model")}>{found.matches.filter((match) => match.entry.node.result).map((match) => <ResultRow key={match.entry.node.id}
-            node={match.entry.node} current={match.entry.node.id === current} cursor={match.entry.node.id === cursorId} indices={match.indices} onOpen={onOpen} />)}</ul>
+            node={match.entry.node} current={match.entry.node.id === marked} cursor={match.entry.node.id === cursorId} indices={match.indices} onOpen={open} />)}</ul>
           : null
           : grouped ? roots.map((group) => <section key={group.id} aria-label={group.label} data-cfd-results-part={group.label}>
             <TreeRowHeading className={PART_HEADING_CLASS} style={PART_HEADING}>{group.label}<span className="ml-1 tabular-nums">{group.children.length}</span></TreeRowHeading>

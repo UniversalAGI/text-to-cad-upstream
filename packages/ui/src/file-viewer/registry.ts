@@ -1,5 +1,4 @@
-import { createElement } from "react";
-import type { FileMetadata, FileRendererDefinition, PreparedDocument, RendererRegistration } from "./types.js";
+import type { FileMetadata, FileRendererDefinition, PreparedDocument, PreparedRenderer, RendererRegistration } from "./types.js";
 
 /** Preserve the pairing between one renderer's loader and its prepared payload. */
 export function defineFileRenderer<T>(definition: FileRendererDefinition<T>): RendererRegistration {
@@ -8,6 +7,7 @@ export function defineFileRenderer<T>(definition: FileRendererDefinition<T>): Re
     priority: definition.priority,
     matches: definition.matches,
     fallback: definition.fallback,
+    continues: definition.continues,
     async prepare(context) {
       context.signal.throwIfAborted();
       let prepared: PreparedDocument<T> | undefined;
@@ -28,11 +28,7 @@ export function defineFileRenderer<T>(definition: FileRendererDefinition<T>): Re
           }),
         ]), aborted]);
         context.signal.throwIfAborted();
-        const { default: Component } = module;
-        return {
-          Component: (props) => createElement(Component, { ...props, data: document.data }),
-          dispose,
-        };
+        return { Component: module.default as PreparedRenderer["Component"], data: document.data, dispose };
       } catch (error) {
         discarded = true;
         dispose();

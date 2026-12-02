@@ -12,7 +12,7 @@ export { default as FeaStudyPanel, faceDetail } from "./FeaStudyPanel.jsx";
 export { default as FeaColourBar } from "./FeaColourBar.jsx";
 export { default as FeaLoadLabels } from "./FeaLoadLabels.jsx";
 export { FieldResultSection, NO_FIELD } from "./FieldPicker.jsx";
-export { CFD_RESULTS_PANEL_ID, CfdResultsSection } from "./CfdResultsSection.jsx";
+export { CfdResultsSection } from "./CfdResultsSection.jsx";
 export {
   applyDeformation, faceIndices, facePartDetail, faceTitle, facePromptSummary, faceRole, feaControls, feaShowsParts,
   feaVerdict, findingSelector, pickFace, readFeaResult, restPositions, resultSourcePath, partRows, studySections, weakestPartIndex

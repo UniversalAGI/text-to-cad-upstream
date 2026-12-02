@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from "react";
 import { useViewerHost } from "../../host/context.js";
 import { readBesideJson } from "./besideJson.js";
-import { cfdNumbersName, cfdResultGroups, cfdStem, isCfdResult, readCfdNumbers } from "./cfdResults.js";
-import { handResultCarry } from "./resultCarry.js";
+import { cfdFolder, cfdNumbersName, cfdResultGroups, cfdStem, isCfdResult, readCfdNumbers } from "./cfdResults.js";
 
 // Each result's numbers once read (null: not a result's, or not there), by the workspace that read them, then by the
 // file and when it was written (`beside`): the rows of a folder are read once each, and again only once rewritten,
@@ -41,8 +40,8 @@ const noSnapshot = () => null;
  *
  * Returns `pending` while the open result's own numbers are read (the view waits for them as for its picture, so the
  * tab is there from the first frame), and `results`, null for any other file: `groups` (`cfdResultGroups`), `current`
- * (its path) and `open(path, carry)`, which hands the next view `carry` (`resultCarry.js`) and opens `path` in this
- * view, replacing it.
+ * (its path) and `open(path)`, which opens `path` in this view, replacing it: the view takes it in place (the GLB
+ * renderer's `continues`), its picture swapped for the next one's once it is loaded.
  *
  * @param {{ path: string, client: import("@cad/core/client").CadClient | null, url: string }} options
  *   `url`: the open result's picture's asset URL, beside which every numbers file is read.
@@ -52,7 +51,7 @@ export function useCfdResults({ path, client, url }) {
   const file = String(path || "").replace(/\\/g, "/");
   const resources = client?.resources || null;
   const wanted = isCfdResult(file) && Boolean(openFile && resources && url);
-  const folder = file.replace(/\/[^/]*$/, "");
+  const folder = cfdFolder(file);
   const name = file.slice(folder.length + 1);
   const snapshot = useSyncExternalStore(wanted ? client.subscribe : emptySubscribe, wanted ? client.getSnapshot : noSnapshot, wanted ? client.getSnapshot : noSnapshot);
   const listing = snapshot?.folders?.[folder] || null;
@@ -99,7 +98,7 @@ export function useCfdResults({ path, client, url }) {
     const results = [...shown].filter(([, numbers]) => numbers).map(([entry, numbers]) => ({ path: `${folder}/${entry}`, name: entry, stem: cfdStem(entry), numbers }));
     return { pending: false, results: {
       groups: cfdResultGroups(results), current: file,
-      open: (next, carry) => { handResultCarry(next, carry); openFile(next, { replace: true }); },
+      open: (next) => openFile(next, { replace: true }),
     } };
   }, [wanted, own, shown, folder, file, openFile]);
 }

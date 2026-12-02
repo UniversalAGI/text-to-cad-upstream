@@ -18,6 +18,10 @@ export const isCfdResult = (path) => baseName(path).endsWith(CFD_RESULT_GLB) && 
 export const cfdStem = (path) => baseName(path).slice(0, -CFD_RESULT_GLB.length);
 /** The name of a result's numbers, beside its picture. */
 export const cfdNumbersName = (path) => `${cfdStem(path)}${CFD_RESULT_JSON}`;
+/** The folder a file is in, its separators forward slashes. */
+export const cfdFolder = (path) => String(path || "").replace(/\\/g, "/").replace(/\/[^/]*$/, "");
+/** Whether two files are results of one run, two pictures in one folder: a view of either shows the other in place. */
+export const cfdSiblings = (from, to) => isCfdResult(from) && isCfdResult(to) && cfdFolder(from) === cfdFolder(to);
 
 /**
  * A result's numbers, from its `.cfd.json`, or null where it is not one (another generator, not an object):

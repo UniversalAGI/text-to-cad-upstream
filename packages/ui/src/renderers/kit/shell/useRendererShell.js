@@ -90,7 +90,9 @@ const EMPTY = Object.freeze({});
  *   acknowledgeCommand?: (kind: string, key: string | number) => void }} options.services  `preferences` is the
  *   tab's settings (`@cad/ui/tab-store`), the person's in every file of the tab.
  * @param {import("@cad/core/prompt").ResourceRef} options.resource  The document on screen, for prompt context and live state.
- * @param {string} options.modelKey  Stable per file: scopes the camera and the presentation.
+ * @param {string} options.modelKey  Stable per file: scopes the camera and the presentation. A view handed another file
+ *   (one its file viewer keeps on screen for it: a renderer's `continues`) keeps its camera, scoped to that file, and
+ *   lets go of the ink drawn on the one before.
  * @param {string} [options.revisionKey]  Changes when the file's bytes do.
  * @param {import("@cad/core/common/viewSettings.js").ViewFeatures} options.features
  * @param {object} [options.viewSettings]  The result of `useViewSettings`, when the renderer needs the
@@ -280,6 +282,11 @@ export function useRendererShell({
   // its open-time fit, and fits when there is none (or it is not a camera at all).
   const [restoredCamera] = useState(() => scopeShellCamera(restored.camera, modelKey, sceneScaleMode));
   const activePerspectiveRef = useRef(restoredCamera);
+  const cameraFile = useRef(modelKey);
+  if (cameraFile.current !== modelKey) {
+    cameraFile.current = modelKey;
+    activePerspectiveRef.current = scopeShellCamera(plainShellCamera(activePerspectiveRef.current), modelKey, sceneScaleMode);
+  }
   const [viewerPerspective, setViewerPerspective] = useState(restoredCamera);
   // "" is a renderer with no tools at all. The tool in hand is never saved: a file opens in its
   // default tool.
@@ -438,6 +445,12 @@ export function useRendererShell({
   const historyRef = useRef(history);
   historyRef.current = history;
   const annotation = useAnnotationSession(drawingFamily, CAD_ANNOTATION_DEFAULTS, history);
+  const inkFile = useRef(modelKey);
+  useEffect(() => {
+    if (inkFile.current === modelKey) return;
+    inkFile.current = modelKey;
+    annotation.discard();
+  }, [modelKey, annotation.discard]);
   // The tool in hand and Preview, each on while it is (`usage/controls.js`): Preview puts the tools away.
   // Pencil's and Shapes' modes are one tool, Draw, and one control (`draw`): what is drawn with is counted by
   // its own name as it is chosen (`pencil_pen`, `shapes_rectangle`, …).

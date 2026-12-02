@@ -165,6 +165,7 @@ packages/ui/src/file-viewer/FileViewer.test.tsx
 packages/ui/src/file-viewer/FileViewer.tsx
 packages/ui/src/file-viewer/navbarSlots.js
 packages/ui/src/file-viewer/navigation/ViewerNavbar.jsx
+packages/ui/src/file-viewer/registry.ts
 packages/ui/src/file-viewer/types.ts
 packages/ui/src/host/types.ts
 packages/ui/src/i18n/locales/en.js
@@ -186,6 +187,7 @@ packages/ui/src/renderers/dxf/tools.js
 packages/ui/src/renderers/dxf/useDrawingView.js
 packages/ui/src/renderers/glb/GlbRenderer.browser.test.mjs
 packages/ui/src/renderers/glb/GlbRenderer.jsx
+packages/ui/src/renderers/glb/index.ts
 packages/ui/src/renderers/glb/useGlbAnimation.js
 packages/ui/src/renderers/glb/useGlbAnimation.test.tsx
 packages/ui/src/renderers/harness/index.tsx
