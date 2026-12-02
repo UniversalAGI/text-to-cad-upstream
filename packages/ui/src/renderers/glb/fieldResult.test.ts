@@ -11,8 +11,9 @@ import { feaRamp, fieldValues, rangeWithEnd, readFieldResult, recolorByField, sh
 /*
  * A real field result, not made by hand: `surface-fields.result.glb`, a simulation result converter's quick look
  * (CADx's `simulation_result_show`) of `surface-fields.vtp`, a 2 x 1 x 1 m body in a 20 m/s flow along x with the
- * surface fields a CFD export carries (Pressure in Pa, Cp, the wall shear stress as a vector and as its x, y and z
- * parts, in Pa, and Cf), shown as Pressure. Loaded as the viewer loads it (GLTFLoader through core's GLB document):
+ * surface fields a UniversalAGI platform export carries, listed as its wing results list them (Pressure in Pa, the
+ * wall shear stress as a vector and as its _x, _y and _z parts, in Pa, Cp and Cf), shown as Pressure. The converter
+ * names each field as the platform does and lists them in its order. Loaded as the viewer loads it (GLTFLoader through core's GLB document):
  * one mesh, the surface, each field a lower-cased float attribute, its extras on the mesh, coloured by the ramp's
  * texture at `TEXCOORD_0`.
  */
@@ -46,15 +47,16 @@ describe('a real field result', () => {
     const result = readFieldResult(root)!;
     expect(result.meshes.map((mesh: Mesh) => mesh.userData.name)).toEqual(['surface · Pressure']);
     expect(result.fields.map((field: any) => [field.attribute, field.name, field.units])).toEqual([
-      ['_pressure', 'Pressure', 'Pa'], ['_cp', 'Cp', ''], ['_wallshearstress', 'WallShearStress', 'Pa'],
-      ['_wallshearstress_x', 'WallShearStress_X', 'Pa'], ['_wallshearstress_y', 'WallShearStress_Y', 'Pa'],
-      ['_wallshearstress_z', 'WallShearStress_Z', 'Pa'], ['_cf', 'Cf', '']]);
+      ['_pressure', 'Pressure', 'Pa'], ['_cp', 'Pressure Coefficient', ''], ['_wallshearstress', 'Wall Shear Stress', 'Pa'],
+      ['_wallshearstress_x', 'Wall Shear Stress (x)', 'Pa'], ['_wallshearstress_y', 'Wall Shear Stress (y)', 'Pa'],
+      ['_wallshearstress_z', 'Wall Shear Stress (z)', 'Pa'], ['_cf', 'Skin Friction Coefficient', '']]);
     expect(result.fields[0]).toMatchObject({ min: -306.25, component: null, noValue: null });
     expect(result.fields[0].max).toBeCloseTo(240.307, 3);
     expect(result.ramp).toEqual(RAMP);
     // The picker lists them all, opening on the field the file was painted with.
     const control = fieldControl(result.fields);
-    expect(control.options.map((option: any) => option.label)).toEqual(['Pressure', 'Cp', 'WallShearStress', 'WallShearStress_X', 'WallShearStress_Y', 'WallShearStress_Z', 'Cf']);
+    expect(control.options.map((option: any) => option.label)).toEqual(['Pressure', 'Pressure Coefficient', 'Wall Shear Stress',
+      'Wall Shear Stress (x)', 'Wall Shear Stress (y)', 'Wall Shear Stress (z)', 'Skin Friction Coefficient']);
     expect(control.defaultValue).toBe('_pressure');
   });
 
@@ -126,6 +128,13 @@ describe('a field result as a writer gives it', () => {
     const slice = layer(EXTRAS, ATTRIBUTES, 'slice z=0');
     expect(readFieldResult(rootOf(surface, slice))!.meshes).toEqual([surface, slice]);
     expect(() => readFieldResult(rootOf(surface, layer(EXTRAS, { _p: ATTRIBUTES._p }, 'slice z=1')))).toThrow(/field _U is not on its mesh slice z=1/);
+  });
+
+  it('opens on the field it was painted with wherever the file lists it', () => {
+    const mesh = layer({ ...EXTRAS, shown: { attribute: '_U', component: null, range: [0, 5] } }, ATTRIBUTES);
+    const { fields } = readFieldResult(rootOf(mesh))!;
+    expect(fields.map((field: any) => field.attribute)).toEqual(['_p', '_u']);
+    expect(fieldControl(fields).defaultValue).toBe('_u');
   });
 
   it('opens on its first field over its own range where it says nothing of what it shows', () => {

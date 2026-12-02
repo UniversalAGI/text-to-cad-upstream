@@ -93,8 +93,9 @@ export function readFields(mesh, what) {
 const FIELD_RESULT = "The field result";
 
 /**
- * The field it opens on, as `shown` says the file was painted: that field over the range painted, a component
- * shown named for it ("U[1]", as a writer names one). A file that says nothing of it opens on its first field.
+ * The field it opens on, as `shown` says the file was painted (`shown: true` on it, wherever it is listed): that field
+ * over the range painted, a component shown named for it ("U[1]", as a writer names one). A file that says nothing of
+ * it opens on its first field.
  */
 function readShown(raw, fields, mesh) {
   if (raw === undefined) return fields;
@@ -107,7 +108,8 @@ function readShown(raw, fields, mesh) {
     throw new Error(`${FIELD_RESULT} says it shows a field it does not hold, or no range for it.`);
   }
   const field = fields[at];
-  const shown = { ...field, component, min: range[0], max: range[1], name: component === null ? field.name : `${field.name}[${component}]` };
+  const shown = { ...field, component, min: range[0], max: range[1], name: component === null ? field.name : `${field.name}[${component}]`,
+    shown: true };
   return fields.map((each, index) => (index === at ? shown : each));
 }
 

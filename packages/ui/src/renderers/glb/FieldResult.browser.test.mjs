@@ -19,7 +19,9 @@ const FILES = {
   'fields.glb': readFileSync(new URL('surface-fields.result.glb', FIXTURES)),
   'stress.glb': readFileSync(new URL('cantilever.result.glb', FIXTURES)),
 };
-const FIELDS = ['Pressure', 'Cp', 'WallShearStress', 'WallShearStress_X', 'WallShearStress_Y', 'WallShearStress_Z', 'Cf'];
+// The platform's names for its fields, in its order, as the converter writes them into the file.
+const FIELDS = ['Pressure', 'Pressure Coefficient', 'Wall Shear Stress', 'Wall Shear Stress (x)', 'Wall Shear Stress (y)',
+  'Wall Shear Stress (z)', 'Skin Friction Coefficient'];
 
 // The panel opens by itself from 872px of view (`viewer-ux.md`, The panel): 1000 wide, so a field result opens on Result.
 const HARNESS_SIZE = '<style>#root > div { width: 1000px !important; height: 560px !important; }</style>';
@@ -122,21 +124,21 @@ test('a field result opens on the field it was painted with: its colour bar name
   assert.deepEqual(errors, []);
 });
 
-test('picking a field recolours the part and its colour bar; Cp, Pressure over the dynamic pressure, draws Pressure\'s colours', async (t) => {
+test('picking a field recolours the part and its colour bar; Pressure Coefficient, Pressure over the dynamic pressure, draws Pressure\'s colours', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   const pressure = await capture(page);
-  await pick(page, pane, 'WallShearStress');
-  const shear = pane.getByRole('group', { name: 'WallShearStress colour bar' });
+  await pick(page, pane, 'Wall Shear Stress');
+  const shear = pane.getByRole('group', { name: 'Wall Shear Stress colour bar' });
   await shear.waitFor();
-  assert.deepEqual(await barText(shear), ['WallShearStress', '0.0452', '3.54 Pa']);
+  assert.deepEqual(await barText(shear), ['Wall Shear Stress', '0.0452', '3.54 Pa']);
   const drawn = await changedFrom(page, pressure);
   const share = differing(pressure, drawn) / (drawn.width * drawn.height);
   assert.ok(share > 0.02, `the part recoloured: ${(share * 100).toFixed(1)}% of the view changed`);
-  await pick(page, pane, 'Cp');
-  const cp = pane.getByRole('group', { name: 'Cp colour bar' });
+  await pick(page, pane, 'Pressure Coefficient');
+  const cp = pane.getByRole('group', { name: 'Pressure Coefficient colour bar' });
   await cp.waitFor();
-  assert.deepEqual(await barText(cp), ['Cp', '-1.25', '0.981']);
+  assert.deepEqual(await barText(cp), ['Pressure Coefficient', '-1.25', '0.981']);
   assert.ok(differing(pressure, await changedFrom(page, drawn)) / (drawn.width * drawn.height) < 0.002, 'Cp draws as Pressure does');
   assert.deepEqual(errors, []);
 });
