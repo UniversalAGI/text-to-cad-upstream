@@ -92,7 +92,7 @@ const FIELDS = { _pressure: [-270.5, 0, 388.1], _cp: [-1.2, 0, 1] };
 it('a field result loads the results viewer, then shows its colour bar and Result over its Model, and no Study', async () => {
   mount(FIELD_RESULT, FIELDS);
   const bar = await screen.findByRole('group', { name: 'Pressure colour bar' }, { timeout: 30000 });
-  expect([...bar.querySelectorAll('span')].map((span) => span.textContent)).toEqual(['Pressure', '-271', '388 Pa']);
+  expect([...bar.querySelectorAll('span')].map((span) => span.textContent)).toEqual(['Pressure', '\u2212271', '388 Pa']);
   expect(screen.getByRole('combobox', { name: 'Result field' }).textContent).toBe('Pressure');
   expect(screen.getAllByRole('tab').map((tab) => tab.querySelector('[data-flat-panel-tab-name]')!.textContent)).toEqual(['Result', 'Model']);
   expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();

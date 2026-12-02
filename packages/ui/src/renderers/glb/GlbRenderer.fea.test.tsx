@@ -116,7 +116,7 @@ it('puts the field and deformation in Study, the view panel\'s, and on the view 
   const { container } = mount(RESULT);
   const bar = container.querySelector('[role="group"][aria-label="von Mises stress colour bar"]')!;
   // The field in Show's words and its range; what it means for the part is the verdict's.
-  expect(bar.textContent).toBe('Stress047.3 MPa');
+  expect(bar.textContent).toBe('Stress0.047.3 MPa');
   // The bar is a reading: nothing on it to press or drag.
   expect(bar.querySelectorAll('button, input, [role="slider"], [role="combobox"]').length).toBe(0);
   expect(screen.getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
@@ -498,9 +498,9 @@ it('shows each multiple to its slider\'s step, in boxes of one width that keep i
   setValue('Deformation scale value', '2.5');
   expect(box('Deformation scale').getAttribute('value')).toBe('×2.5');
   expect([width('Load'), width('Deformation scale')]).toEqual(before);
-  // A value typed between the steps keeps its own figures: the box never shows a load that is not drawn.
+  // A value typed between the steps is written as the slider's range writes its values (`formatValue`).
   setValue('Load value', '0.55');
-  expect(box('Load').getAttribute('value')).toBe('×0.550');
+  expect(box('Load').getAttribute('value')).toBe('×0.55');
 });
 
 it('sizes What you see\'s value boxes to hold the whole value, its padding and its borders: a large exaggeration is never cut off', () => {

@@ -225,7 +225,16 @@ describe('legend helpers', () => {
   });
 
   it('formats ticks with the figures that tell them apart', () => {
-    expect(['0', '47', '4.7', '0.470', '0.0288'].map((v) => formatValue(Number(v)))).toEqual(['0', '47.0', '4.70', '0.470', '0.0288']);
+    // The platform's rule (its color-bar.tsx formatTickValue): decimals from the range's span, the real minus here, exponents
+    // past a million or under a ten-thousandth.
+    expect([0, 47.3].map((v) => formatValue(v, 0, 47.3))).toEqual(['0.0', '47.3']);
+    expect([-270.46, 388.12].map((v) => formatValue(v, -270.46, 388.12))).toEqual(['\u2212270', '388']);
+    expect([-2.4, 0.341].map((v) => formatValue(v, -2.4, 0.341))).toEqual(['\u22122.40', '0.34']);
+    expect([10.3, 61.1].map((v) => formatValue(v, 10.3, 61.1))).toEqual(['10.3', '61.1']);
+    expect([0.00205, 0.0199].map((v) => formatValue(v, 0.00205, 0.0199))).toEqual(['0.0021', '0.0199']);
+    expect([101325, 101325.5].map((v) => formatValue(v, 101325, 101325.5))).toEqual(['101325.000', '101325.500']);
+    expect([2e6, 3e6].map((v) => formatValue(v, 2e6, 3e6))).toEqual(['2.000e+6', '3.000e+6']);
+    expect(formatValue(5, 5, 5)).toBe('5');
   });
 });
 

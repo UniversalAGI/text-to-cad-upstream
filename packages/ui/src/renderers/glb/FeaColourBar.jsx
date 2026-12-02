@@ -5,10 +5,11 @@ import { FEA_BOTTOM_LINE } from "./feaChrome.js";
 import { fieldWord } from "./fea/fields.js";
 import { feaRampGradient, formatValue } from "./fieldResult.js";
 
-/** The bar's two ends and its word for a field at `scale` times its values: its own min and max, with its units. */
+/** The bar's two ends and its word for a field at `scale` times its values: its own min and max (`formatValue`), with its units. */
 export function colourBarText(field, scale = 1) {
   const units = String(field.units || "");
-  return { word: fieldWord(field), min: formatValue(field.min * scale), max: `${formatValue(field.max * scale)}${units ? ` ${units}` : ""}` };
+  const [low, high] = [field.min * scale, field.max * scale];
+  return { word: fieldWord(field), min: formatValue(low, low, high), max: `${formatValue(high, low, high)}${units ? ` ${units}` : ""}` };
 }
 
 // A result that is also animated has a playbar on that line in preview: the bar steps up above it.

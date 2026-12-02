@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@cad/ui/i18n";
 import { readFileView } from "../kit/shell/fileView.js";
+import { DEFAULT_COLOUR_MAP, colourMap } from "./colourMaps.js";
 
 /**
  * What GlbRenderer needs to show a field result (`fieldResult.js`: a GLB whose meshes carry fields and their ramp, as a
@@ -35,18 +36,19 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   const rendererState = useMemo(() => (result ? { signatures: { field: signature }, read: () => ({ field: { field: valueRef.current } }) } : null),
     [result, signature]);
 
-  // Every mesh of the file (the surface, each slice) in the field chosen, in place on the loaded geometry, which
-  // Preview's scene shares.
+  // Every mesh of the file (the surface, each slice) in the field chosen, in the platform's colour map (its first paint,
+  // the file's texture, only until then), in place on the loaded geometry, which Preview's scene shares.
+  const { ramp } = colourMap(DEFAULT_COLOUR_MAP);
   useEffect(() => {
     if (!field) return;
     let changed = false;
-    for (const mesh of result.meshes) changed = fv.recolorByField(mesh, field, result.ramp) || changed;
+    for (const mesh of result.meshes) changed = fv.recolorByField(mesh, field, ramp) || changed;
     if (!changed) return;
     shellRef.current?.requestRender();
     shellRef.current?.frame.previewViewRef.current?.requestRender?.();
-  }, [fv, result, field, shellRef]);
-  const previewOverlay = useMemo(() => (field ? (raised) => <fv.FeaColourBar result={result} field={field} raised={raised} /> : null),
-    [fv, result, field]);
+  }, [fv, result, field, ramp, shellRef]);
+  const previewOverlay = useMemo(() => (field ? (raised) => <fv.FeaColourBar result={{ ramp }} field={field} raised={raised} /> : null),
+    [fv, ramp, field]);
 
   if (!field) return { error: read.error, rendererState: null, panel: null, overlay: null, previewOverlay: null };
   const choose = (next) => {
@@ -58,7 +60,7 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
     panel: <fv.FieldPanel control={control} value={value} onChange={choose} />,
     overlay: (viewport) => <>
       <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />
-      <fv.FeaColourBar result={result} field={field} />
+      <fv.FeaColourBar result={{ ramp }} field={field} />
     </>,
     previewOverlay,
   };

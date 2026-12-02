@@ -103,7 +103,7 @@ test('a field result opens on the field it was painted with: its colour bar name
   const { page, errors, pane } = await open(t, 'fields.glb');
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
-  assert.deepEqual(await barText(bar), ['Pressure', '-306', '240 Pa']);
+  assert.deepEqual(await barText(bar), ['Pressure', '\u2212306', '240 Pa']);
   const result = pane.getByRole('tabpanel', { name: 'Result' });
   await result.waitFor();
   assert.equal(await result.getByRole('combobox', { name: 'Result field' }).innerText(), 'Pressure');
@@ -124,14 +124,14 @@ test('picking a field recolours the part and its colour bar; Pressure Coefficien
   await pick(page, pane, 'Wall Shear Stress');
   const shear = pane.getByRole('group', { name: 'Wall Shear Stress colour bar' });
   await shear.waitFor();
-  assert.deepEqual(await barText(shear), ['Wall Shear Stress', '0.0452', '3.54 Pa']);
+  assert.deepEqual(await barText(shear), ['Wall Shear Stress', '0.05', '3.54 Pa']);
   const drawn = await changedFrom(page, pressure);
   const share = differing(pressure, drawn) / (drawn.width * drawn.height);
   assert.ok(share > 0.02, `the part recoloured: ${(share * 100).toFixed(1)}% of the view changed`);
   await pick(page, pane, 'Pressure Coefficient');
   const cp = pane.getByRole('group', { name: 'Pressure Coefficient colour bar' });
   await cp.waitFor();
-  assert.deepEqual(await barText(cp), ['Pressure Coefficient', '-1.25', '0.981']);
+  assert.deepEqual(await barText(cp), ['Pressure Coefficient', '\u22121.25', '0.98']);
   assert.ok(differing(pressure, await changedFrom(page, drawn)) / (drawn.width * drawn.height) < 0.002, 'Cp draws as Pressure does');
   assert.deepEqual(errors, []);
 });
