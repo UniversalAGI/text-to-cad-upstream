@@ -70,19 +70,26 @@ test("colour modes: a single colour and a per-mesh palette override source colou
   assert.equal(a.material.map, texture);
 });
 
-test("a mesh marked to draw its vertex colours gives its texture way to them in every look, authored and Flat included", () => {
+test("a mesh marked to draw its vertex colours draws them as written in every look: unlit, not tone mapped, its texture given way", () => {
   const { root, a, b, texture } = scene();
+  const authoredA = a.material;
   const look = createSurfaceLook(THREE, root);
   a.userData.cadVertexColors = true;
   for (const next of [null, { materialSettings: INSPECT, authored: false, surface: { style: "shaded", opacity: 1 } },
     { materialSettings: INSPECT, authored: false, surface: { style: "flat", opacity: 1 } }]) {
     look.apply(next);
-    assert.deepEqual([a.material.map, a.material.vertexColors], [null, true]);
-    assert.deepEqual([b.material.map, b.material.vertexColors], [texture, false], "an unmarked mesh keeps its texture");
+    assert.deepEqual([a.material.isMeshBasicMaterial, a.material.toneMapped, a.material.map, a.material.vertexColors], [true, false, null, true]);
+    assert.deepEqual([b.material.map, b.material.vertexColors, b.material.toneMapped], [texture, false, true], "an unmarked mesh keeps its texture and its light");
   }
+  assert.equal(b.material.isMeshBasicMaterial, true, "Flat draws every surface unlit");
+  look.apply({ materialSettings: INSPECT, authored: false, surface: { style: "shaded", opacity: 1 } });
+  assert.equal(b.material.isMeshPhysicalMaterial, true, "an unmarked mesh is lit again out of Flat");
   // A fill paints over it as over any source colour.
   look.apply({ materialSettings: { ...INSPECT, overrideSourceColors: true }, authored: false, surface: { style: "shaded", opacity: 1 } });
   assert.deepEqual([a.material.map, a.material.vertexColors], [null, false]);
+  // Disposed, it wears the file's own material again.
+  look.dispose();
+  assert.equal(a.material, authoredA);
 });
 
 test("a mesh that names its place in the palette takes that colour, whatever the traversal order", () => {

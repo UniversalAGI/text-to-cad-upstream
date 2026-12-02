@@ -56,14 +56,14 @@ after(async () => {
 });
 
 // `record`: the tab's stored record the page opens with (`window.__cadTabRecord`), as a host hands a viewer the file's saved view.
-async function open(t, file, record = null) {
+async function open(t, file, record = null, background = 'light') {
   const page = await browser.newPage({ viewport: { width: 1000, height: 560 }, deviceScaleFactor: 1 });
   t.after(() => page.close());
   page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.addInitScript((stored) => { window.Worker = undefined; if (stored) window.__cadTabRecord = stored; }, record);
-  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&scheme=light&background=light`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&scheme=${background}&background=${background}`);
   const pane = page.getByTestId('one');
   await pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
   return { page, errors, pane };
@@ -161,6 +161,72 @@ test('picking a field, Geometry or a colour scheme recolours the part and the ba
   assert.ok(differing(viridis, await changedFrom(page, viridis)) / (viridis.width * viridis.height) > 0.02, 'the part plain');
   assert.deepEqual(errors, []);
 });
+
+// The fixture's surface as the file holds it: each vertex's position (glTF's Y up, metres) and its Pressure.
+function fixtureVertices() {
+  const glb = FILES['fields.glb'];
+  const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString());
+  const binary = glb.subarray(28 + glb.readUInt32LE(12));
+  const read = (index, size) => {
+    const accessor = json.accessors[index];
+    const view = json.bufferViews[accessor.bufferView];
+    const floats = new Float32Array(binary.buffer.slice(binary.byteOffset + (view.byteOffset || 0) + (accessor.byteOffset || 0)), 0, accessor.count * size);
+    return Array.from({ length: accessor.count }, (_, row) => Array.from(floats.subarray(row * size, row * size + size)));
+  };
+  const { attributes } = json.meshes[0].primitives[0];
+  const pressure = read(attributes._PRESSURE, 1).map(([value]) => value);
+  return read(attributes.POSITION, 3).map((position, index) => ({ position, value: pressure[index] }));
+}
+/** World point -> page coordinates, from the camera the viewport publishes (an orthographic view). */
+function projector(camera, box) {
+  const sub = (a, b) => a.map((value, index) => value - b[index]);
+  const norm = vector => { const length = Math.hypot(...vector); return vector.map(value => value / length); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
+  const forward = norm(sub(camera.target, camera.position));
+  const right = norm(cross(forward, camera.up));
+  const up = cross(right, forward);
+  const halfWidth = camera.halfHeight * (box.width / box.height);
+  return point => {
+    const offset = sub(point, camera.target);
+    return [(dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
+  };
+}
+// Jet's colour at t, as the bar draws it (sRGB bytes): the platform's six stops, evenly spaced.
+const JET = [[0, 0, 0.5], [0, 0, 1], [0, 1, 1], [1, 1, 0], [1, 0, 0], [0.5, 0, 0]];
+const jetAt = (t) => {
+  const at = Math.min(Math.max(t, 0), 1) * (JET.length - 1);
+  const [low, high] = [JET[Math.floor(at)], JET[Math.min(Math.floor(at) + 1, JET.length - 1)]];
+  return low.map((value, k) => Math.round((value + (high[k] - value) * (at - Math.floor(at))) * 255));
+};
+
+for (const background of ['light', 'dark']) {
+  test(`the part is drawn in the bar's colours on the ${background} Background: a vertex's colour on screen is the bar's colour at its value, at the low end, the middle and the high end`, async (t) => {
+    const { page, errors, pane } = await open(t, 'fields.glb', null, background);
+    await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
+    // Seen from straight above: the top half of the body faces the eye, its colours unshaded by the angle.
+    await page.evaluate(() => window.cadHarness.a.controller.setCamera({ position: [0, 0, 5000], target: [0, 0, 0], up: [0, 1, 0] }));
+    await page.waitForFunction(() => window.__cadCamera()?.settling === false);
+    const shot = await capture(page);
+    const box = await pane.locator('[data-cad-surface] canvas').first().boundingBox();
+    const at = projector(await page.evaluate(() => window.__cadCamera()), box);
+    // The file's top half (glTF Y up is the view's Z, its metres the view's millimetres): its lowest, middle and highest.
+    const top = fixtureVertices().filter(({ position }) => position[1] > 0.45);
+    const [low, high] = [-306.25, 240.30696];
+    const byValue = [...top].sort((a, b) => a.value - b.value);
+    const middle = byValue.reduce((best, vertex) => (Math.abs(vertex.value - (low + high) / 2) < Math.abs(best.value - (low + high) / 2) ? vertex : best));
+    for (const vertex of [byValue[0], middle, byValue.at(-1)]) {
+      const [x, y, z] = vertex.position;
+      const [px, py] = at([x * 1000, -z * 1000, y * 1000]).map((value, axis) => Math.round(value * (axis ? shot.height / box.height : shot.width / box.width)));
+      const offset = (py * shot.width + px) * 4;
+      const drawn = [shot.data[offset], shot.data[offset + 1], shot.data[offset + 2]];
+      const expected = jetAt((vertex.value - low) / (high - low));
+      assert.ok(drawn.every((value, k) => Math.abs(value - expected[k]) <= 24),
+        `the vertex of ${vertex.value.toFixed(1)} Pa is drawn ${drawn}, the bar's colour there is ${expected}`);
+    }
+    assert.deepEqual(errors, []);
+  });
+}
 
 test('a stress result is the FEA viewer\'s: Study, Stress [MPa] on its colour bar in its own colours just above Quick Edit, no dropdown; its field select recolours it', async (t) => {
   const { page, errors, pane } = await open(t, 'stress.glb');

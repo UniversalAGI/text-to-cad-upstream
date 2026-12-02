@@ -43,7 +43,9 @@ import { resolveMaterialFillBaseColor, shapeSourceColor } from "./surfaceMateria
 // look's finish like any other surface.
 //
 // A mesh marked `userData.cadVertexColors` is drawn in the vertex colours a renderer writes over it from then on (a
-// results viewer recolouring a field its file painted through a ramp texture), its texture given way, in every look.
+// results viewer recolouring a field its file painted through a ramp texture), its texture given way, in every look,
+// and unlit and not tone mapped, as Flat draws: its colours are data read against a colour bar, so the colour on screen
+// is the colour written, never a lit or tone-mapped shade of it.
 //
 // Colour modes are the material settings' own: `overrideSourceColors` paints every
 // part with a fill (one colour, or the palette cycled per mesh: in traversal
@@ -172,7 +174,7 @@ export function createSurfaceLook(THREE, root) {
     const settings = look?.materialSettings || {};
     const authoredLook = !look || look.authored === true;
     const forceFill = Boolean(look) && settings.overrideSourceColors === true;
-    const flat = look?.surface?.style === "flat";
+    const flatLook = look?.surface?.style === "flat";
     const opacityScale = look?.surface ? clamp01(look.surface.opacity, 1) : 1;
     const power = Number(look?.colorPower) > 0 ? Number(look.colorPower) : 1;
     const finishes = look?.finishes !== false;
@@ -180,6 +182,7 @@ export function createSurfaceLook(THREE, root) {
       const { lit, authored } = entry;
       const ownColors = entry.mesh.userData?.cadVertexColors === true;
       const vertexColors = ownColors || authored.vertexColors;
+      const flat = flatLook || ownColors;
       const sourceColored = lit.userData?.cadSourceColor !== false;
       const filled = forceFill || (!authoredLook && !sourceColored);
       const fillIndex = settings.cycleColors === true ? entry.fillIndex : 0;
@@ -197,6 +200,7 @@ export function createSurfaceLook(THREE, root) {
       const next = {
         map: forceFill || ownColors ? null : authored.map,
         vertexColors: forceFill ? false : vertexColors,
+        toneMapped: !ownColors,
         side: authoredLook ? authored.side : THREE.DoubleSide,
         transparent: authored.transparent || opacity < 0.999,
         opacity,
@@ -241,7 +245,7 @@ export function createSurfaceLook(THREE, root) {
         }
       }
       const brdfChanged = !flat && target !== lit && useSurfaceBrdf(THREE, target, look?.brdf ?? null);
-      const programChanged = brdfChanged || ["map", "vertexColors", "side", "transparent"].some((key) => target[key] !== next[key]);
+      const programChanged = brdfChanged || ["map", "vertexColors", "side", "transparent", "toneMapped"].some((key) => target[key] !== next[key]);
       Object.assign(target, next);
       target.color.copy(color);
       // Clip takes the normal base hue, before selection/hover ink is applied.
@@ -263,6 +267,8 @@ export function createSurfaceLook(THREE, root) {
     dispose() {
       apply(null);
       for (const entry of slots) {
+        // A mesh drawn in its own colours wears its unlit stand-in in every look: the file's material back first.
+        assign(entry, entry.lit);
         entry.inspect?.dispose();
         entry.unlit?.dispose();
         entry.inspect = entry.unlit = null;
