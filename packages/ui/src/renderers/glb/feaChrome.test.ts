@@ -76,8 +76,13 @@ describe('a load\'s label on screen', () => {
     // No colour bar: nothing at the foot.
     expect(colourBarCover(host)).toBeNull();
     expect(framingInset(host)).toEqual({ left: 172, bottom: 0 });
+    // A field result's bar, in the file sidebar beside the view, is no cover.
+    const docked = document.createElement('div');
+    docked.innerHTML = '<aside data-flat-panel="docked"><div data-colour-bar=""></div></aside>';
+    document.querySelector('[data-cad-canvas]')!.append(docked);
+    expect(colourBarCover(host)).toBeNull();
     const bar = document.createElement('div');
-    bar.setAttribute('aria-label', 'Temperature colour bar');
+    bar.setAttribute('data-colour-bar', '');
     document.getElementById('host')!.append(bar);
     box('host', 0, 36, 1440, 864);
     bar.getBoundingClientRect = () => ({ left: 560, top: 846, right: 880, bottom: 876, width: 320, height: 30, x: 560, y: 846, toJSON() {} });

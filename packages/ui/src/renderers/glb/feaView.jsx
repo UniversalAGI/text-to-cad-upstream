@@ -11,7 +11,7 @@ export { default as FeaSurface } from "./FeaSurface.jsx";
 export { default as FeaStudyPanel, faceDetail } from "./FeaStudyPanel.jsx";
 export { default as FeaColourBar } from "./FeaColourBar.jsx";
 export { default as FeaLoadLabels } from "./FeaLoadLabels.jsx";
-export { ColourMapPicker, FieldPicker, NO_FIELD, SurfaceViewPicker } from "./FieldPicker.jsx";
+export { FieldResultSection, NO_FIELD } from "./FieldPicker.jsx";
 export {
   applyDeformation, faceIndices, facePartDetail, faceTitle, facePromptSummary, faceRole, feaControls, feaShowsParts,
   feaVerdict, findingSelector, pickFace, readFeaResult, restPositions, resultSourcePath, partRows, studySections, weakestPartIndex
@@ -68,8 +68,8 @@ export function markerChosen(faces, site) {
 }
 
 /**
- * A result's camera frames the model right of the chrome on its left (the file sidebar, Study or Parts
- * open in it) and above the colour bar: the viewport reads what they cover whenever it fits the camera
+ * A result's camera frames the model right of the chrome on its left (the file sidebar, Study, Parts or a field
+ * result's Results open in it) and above a stress result's colour bar: the viewport reads what they cover whenever it fits the camera
  * (`runtime.framingInset`, read at the fit, so a section opened or widened since counts as it is then). Installed before the shell's first fit of the result: a child's layout effect runs first.
  */
 export function FeaFraming({ runtimeRef, hostRef }) {

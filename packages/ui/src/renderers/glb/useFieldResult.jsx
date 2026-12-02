@@ -11,18 +11,18 @@ const NO_CHOICE = Object.freeze({ field: null, map: null, view: null, ranges: nu
  * What GlbRenderer needs to show a field result (`fieldResult.js`: a GLB whose meshes carry fields, as a converter of
  * simulation results writes one) with every GLB's tools, as UniversalAGI's platform shows one: every mesh of the file
  * recoloured in the field chosen and the colour map chosen (the platform's, `colourMaps.js`; the file's own texture is
- * only its first paint), and at the view's foot the colour bar a stress result has (`FeaColourBar.jsx`), the colour
- * map's swatch at its right, and the field's dropdown under it (`FieldPicker.jsx`); in Preview the bar alone; the camera
- * framing the model above them. Geometry, no field, draws the part plain with the dropdown alone. `fv` is the results
- * viewer's chunk (`feaView.jsx`) for a scene that carries a field result, null for any other GLB, which gets nulls
- * throughout.
+ * only its first paint), and **Results**, the first section of the file sidebar (`FieldResultSection`): the field's
+ * dropdown, the colour bar a stress result has (`ColourBar`), the colour scheme and the surface view. Nothing of it is
+ * drawn over the model; the camera frames the model right of the sidebar. Geometry, no field, draws the part plain with
+ * the dropdown alone. `fv` is the results viewer's chunk (`feaView.jsx`) for a scene that carries a field result, null
+ * for any other GLB, which gets nulls throughout.
  *
  * Returns, before the shell: `error` (a field result that does not read: the load's alert, never a plain GLB) and
- * `rendererState` (the field, the map and each field's range set on the bar, the renderer's one slice of the file's view,
- * written against the file's fields, so a new result opens on its own); what Probe reads (`probe`, the field chosen on
- * every mesh at the range the bar shows, for the scene's tools; none for Geometry); and what is drawn:
- * `overlay(viewport)` and `previewOverlay(raised)` (the bar one playbar up while a routine plays in Preview).
- * `shellRef` is the renderer's, filled once the shell exists: its frames and its view saves.
+ * `rendererState` (the field, the map, the surface view and each field's range set on the bar, the renderer's one slice
+ * of the file's view, written against the file's fields, so a new result opens on its own); what Probe reads (`probe`,
+ * the field chosen on every mesh at the range the bar shows, for the scene's tools; none for Geometry); and what is
+ * drawn: `panel`, the sidebar's section, and `overlay(viewport)`, the camera's framing. `shellRef` is the renderer's,
+ * filled once the shell exists: its frames and its view saves.
  */
 export function useFieldResult({ fv, scene, view, shellRef }) {
   const read = useMemo(() => {
@@ -80,27 +80,16 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
     setEdited({ signature, ...choiceRef.current, ...patch });
     shellRef.current?.scheduleStateSave();
   }, [signature, shellRef]);
-  // The bar, in the view and in Preview, its ends dragged or typed: each field's range its own.
-  const bar = useMemo(() => (field ? ({ raised = false, scheme = null, picker = null } = {}) => <fv.FeaColourBar ramp={map.ramp} field={field}
-    range={[low, high]} extent={[from, to]} data={[dataLow, dataHigh]} raised={raised} scheme={scheme} picker={picker}
-    onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) })} /> : null),
-  [fv, map, field, low, high, from, to, dataLow, dataHigh, choose]);
-  const previewOverlay = useMemo(() => (bar ? (raised) => bar({ raised }) : null), [bar]);
   const probe = useMemo(() => (field ? fv.probedField(result.meshes, field, { valueScale: 1, rest: fv.ownPositions, range: [low, high] }) : null),
     [fv, result, field, low, high]);
 
-  if (!result) return { error: read.error, rendererState: null, probe: null, overlay: null, previewOverlay: null };
-  const scheme = <>
-    <fv.SurfaceViewPicker value={surface} onChange={(id) => choose({ view: id })} />
-    <fv.ColourMapPicker value={map.id} onChange={(id) => choose({ map: id })} />
-  </>;
-  const picker = <fv.FieldPicker groups={groups} value={value} onChange={(attribute) => choose({ field: attribute })} />;
+  if (!result) return { error: read.error, rendererState: null, probe: null, panel: null, overlay: null };
+  const bar = field ? { ramp: map.ramp, field, range: [low, high], extent: [from, to], data: [dataLow, dataHigh],
+    onRange: (range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) }) } : null;
   return {
     error: null, rendererState, probe,
-    overlay: (viewport) => <>
-      <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />
-      {bar ? bar({ scheme, picker }) : <fv.FeaColourBar field={null} picker={picker} />}
-    </>,
-    previewOverlay,
+    panel: <fv.FieldResultSection groups={groups} value={value} onField={(attribute) => choose({ field: attribute })} bar={bar}
+      map={map.id} onMap={(id) => choose({ map: id })} view={surface} onView={(id) => choose({ view: id })} />,
+    overlay: (viewport) => <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />,
   };
 }

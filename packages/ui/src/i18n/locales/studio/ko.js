@@ -39,6 +39,7 @@ export default {
   "cam.realTime": "실시간",
   "cam.stepPerSecond": "1초에 작업 1개",
   "fea.study": "해석",
+  "fea.results": "결과",
   "fea.geometry": "형상",
   "fea.colourMap": "색 구성",
   "fea.surfaceView": "표면 표시",

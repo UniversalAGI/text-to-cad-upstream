@@ -46,6 +46,7 @@ export default {
   "cam.realTime": "Real time",
   "cam.stepPerSecond": "One operation a second",
   "fea.study": "Study",
+  "fea.results": "Results",
   "fea.geometry": "Geometry",
   "fea.colourMap": "Colour scheme",
   "fea.surfaceView": "Surface view",

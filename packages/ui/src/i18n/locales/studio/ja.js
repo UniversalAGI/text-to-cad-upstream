@@ -39,6 +39,7 @@ export default {
   "cam.realTime": "実時間",
   "cam.stepPerSecond": "1秒に1工程",
   "fea.study": "解析",
+  "fea.results": "結果",
   "fea.geometry": "形状",
   "fea.colourMap": "配色",
   "fea.surfaceView": "サーフェス表示",
