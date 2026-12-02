@@ -114,7 +114,7 @@ function Bar({ ramp, field, range, extent, data, onRange, scheme }) {
     move(end, to);
   };
   const handle = (end) => (
-    <div key={end} role="slider" tabIndex={0} aria-label={t(end ? "fea.rangeHigh" : "fea.rangeLow", { field: field.name })}
+    <div key={end} role="slider" tabIndex={0} aria-label={t(end ? "fea.rangeHigh" : "fea.rangeLow", { field: fieldWord(field) })}
       aria-valuemin={extent[0]} aria-valuemax={extent[1]} aria-valuenow={range[end]} aria-valuetext={end ? shown.max : shown.min}
       className="pointer-events-auto absolute inset-y-0 flex -translate-x-1/2 cursor-ew-resize touch-none justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/45"
       style={{ left: `${[low, high][end] * 100}%`, width: HANDLE_HIT }} onPointerDown={grab} onPointerMove={drag(end)} onKeyDown={key(end)}
@@ -129,7 +129,7 @@ function Bar({ ramp, field, range, extent, data, onRange, scheme }) {
     onRefuse={refuse(index)} onHint={(hint) => setTyping((was) => (hint || was.end === index ? { end: index, hint } : was))}
     onFocus={() => setRefused(null)} className={cn(END_CLASS, at !== null && "absolute top-0")}
     style={at === null ? undefined : { left: `${at * 100}%`, transform: `translateX(-${at * 100}%)` }}
-    ariaLabel={t(index ? "fea.rangeHigh" : "fea.rangeLow", { field: field.name })} {...{ [index ? "data-fea-max" : "data-fea-min"]: "" }} />;
+    ariaLabel={t(index ? "fea.rangeHigh" : "fea.rangeLow", { field: fieldWord(field) })} {...{ [index ? "data-fea-max" : "data-fea-min"]: "" }} />;
   const middle = (low + high) / 2;
   const atData = range[0] === data[0] && range[1] === data[1];
   return (

@@ -161,7 +161,7 @@ test('picking a field, Geometry or a colour scheme recolours the part and the ba
   const shear = pane.getByRole('group', { name: 'WallShearStress colour bar' });
   await shear.waitFor();
   assert.deepEqual([await shear.locator('[data-fea-field]').innerText(), await shear.locator('[data-fea-max] input').inputValue()],
-    ['Wall Shear Stress [Pa]', await shear.getByRole('slider', { name: 'WallShearStress high end' }).getAttribute('aria-valuetext')]);
+    ['Wall Shear Stress [Pa]', await shear.getByRole('slider', { name: 'Wall Shear Stress high end' }).getAttribute('aria-valuetext')]);
   assert.equal(await picker(pane).innerText(), 'Wall Shear Stress');
   const drawn = await changedFrom(page, pressure);
   assert.ok(differing(pressure, drawn) / (drawn.width * drawn.height) > 0.02, 'the part recoloured');
@@ -366,9 +366,9 @@ test('a colour scheme changed over a typed range recolours the part and the bar 
   await pick(first.page, first.pane, 'Pressure Coefficient');
   const bar = first.pane.getByRole('group', { name: 'Cp colour bar' });
   await bar.waitFor();
-  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Cp low end' }), '-0.5');
-  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Cp high end' }), '0.5');
-  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Cp high end' }), '-0.6');
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient low end' }), '-0.5');
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient high end' }), '0.5');
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient high end' }), '-0.6');
   assert.equal(await bar.locator('[data-fea-range-hint]').innerText(), 'Must be above \u22120.50');
   await first.page.waitForTimeout(300);
   const jet = await capture(first.page);
@@ -457,7 +457,7 @@ test('a stress result\'s colour bar takes a typed range too, through the same ba
   const bar = pane.getByRole('group', { name: 'von Mises stress colour bar' });
   await bar.waitFor();
   const own = await capture(page);
-  await typeEnd(page, bar.getByRole('textbox', { name: 'von Mises stress high end' }), '5');
+  await typeEnd(page, bar.getByRole('textbox', { name: 'Stress high end' }), '5');
   assert.deepEqual(await barText(bar), ['Stress [MPa]', '0.00', '5.00']);
   const narrowed = await changedFrom(page, own);
   assert.ok(share(own, narrowed) > 0.02, `the part recoloured: ${(share(own, narrowed) * 100).toFixed(1)}% of the view changed`);

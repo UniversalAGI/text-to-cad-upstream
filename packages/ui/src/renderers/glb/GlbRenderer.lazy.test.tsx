@@ -121,7 +121,7 @@ it('a field result keeps the range typed for each field with the file, beside it
   // Inside Cp's own -1.2 to 1, the range typed stands between two marks.
   expect(bar.querySelectorAll('[data-fea-mark]').length).toBe(2);
   vi.useFakeTimers();
-  const low = screen.getByRole('textbox', { name: 'Cp low end' });
+  const low = screen.getByRole('textbox', { name: 'Pressure Coefficient low end' });
   act(() => { fireEvent.focus(low); fireEvent.change(low, { target: { value: '-0.25' } }); fireEvent.keyDown(low, { key: 'Enter' }); });
   expect(ends('Cp colour bar')).toEqual(['\u22120.250', '0.500']);
   act(() => { vi.advanceTimersByTime(500); });

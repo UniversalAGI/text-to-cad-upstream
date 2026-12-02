@@ -123,11 +123,11 @@ it('puts the field and deformation in Study, the view panel\'s, and on the view 
   expect(barEnds(bar)).toEqual(['0.0', '47.3']);
   // On it, only its two ends, their two handles and Reset (labelled, off: the range is the field's own); no field select.
   expect(Array.from(bar.querySelectorAll('input, button')).map(element => element.getAttribute('aria-label')))
-    .toEqual(['Reset the von Mises stress range', 'von Mises stress low end', 'von Mises stress high end']);
+    .toEqual(['Reset the von Mises stress range', 'Stress low end', 'Stress high end']);
   expect(screen.getByRole('button', { name: 'Reset the von Mises stress range' }).textContent).toBe('Reset');
   expect(screen.getByRole('button', { name: 'Reset the von Mises stress range' }).hasAttribute('disabled')).toBe(true);
   expect(Array.from(bar.querySelectorAll('[role="slider"]')).map(handle => [handle.getAttribute('aria-label'), handle.getAttribute('aria-valuenow')]))
-    .toEqual([['von Mises stress low end', '0'], ['von Mises stress high end', expect.stringMatching(/^47\.3/)]]);
+    .toEqual([['Stress low end', '0'], ['Stress high end', expect.stringMatching(/^47\.3/)]]);
   expect(bar.querySelectorAll('[role="combobox"]').length).toBe(0);
   expect(screen.getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
   const study = studyPanel()!;
@@ -188,7 +188,7 @@ it('a range typed on the colour bar recolours the part over it, is kept per fiel
   vi.useFakeTimers();
   const { mesh, save } = mount(RESULT);
   const own = colourBytes(mesh);
-  typeEnd('von Mises stress high end', '25');
+  typeEnd('Stress high end', '25');
   const bar = () => document.querySelector('[aria-label$="colour bar"]')!;
   expect(barEnds(bar())).toEqual(['0.0', '25.0']);
   // 25 of 0..25 is red, as 100 (past it) is: vertex 3, at 25, was about halfway up 0..47.3; vertex 1, at 50, red already.
@@ -198,11 +198,11 @@ it('a range typed on the colour bar recolours the part over it, is kept per fiel
   expect(typed.slice(4, 8)).toEqual(own.slice(8, 12));
   // Escape puts an end back. Every entry not applied says why where the end's hints are, the bar and the part as they
   // were: an end not leaving the low one below the high one, no number, an empty end, a decimal comma, another unit.
-  typeEnd('von Mises stress low end', '10', 'Escape');
+  typeEnd('Stress low end', '10', 'Escape');
   const refusal = () => document.querySelector('[data-fea-range-hint]')?.textContent || undefined;
   for (const [text, reason] of [['30', 'Must be below 25.0'], ['abc', 'Enter a number'], ['', 'Enter a number'],
     ['-20,5', 'Use a point for decimals'], ['5 kPa', 'Unknown unit: kPa']]) {
-    typeEnd('von Mises stress low end', text);
+    typeEnd('Stress low end', text);
     expect([text, refusal()]).toEqual([text, reason]);
     expect(barEnds(bar())).toEqual(['0.0', '25.0']);
     expect(colourBytes(mesh)).toEqual(typed);
@@ -213,7 +213,7 @@ it('a range typed on the colour bar recolours the part over it, is kept per fiel
   expect(barEnds(bar())).toEqual(['0.0000', '0.0288']);
   expect(refusal()).toBeUndefined();
   // The number typed is the range, whole, however the end rounds it.
-  typeEnd('displacement high end', '0.0123456');
+  typeEnd('Displacement high end', '0.0123456');
   expect(barEnds(bar())).toEqual(['0.0000', '0.0123']);
   act(() => { fireEvent.click(screen.getByRole('combobox', { name: 'Result field' })); });
   act(() => { fireEvent.click(screen.getByRole('option', { name: 'Stress' })); });
