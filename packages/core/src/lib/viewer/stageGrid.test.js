@@ -16,7 +16,8 @@ import {
   GRID_LINE_DEFAULTS,
   GRID_TARGET_VISIBLE_CELLS,
   niceGridStep,
-  updateGridHelper
+  updateGridHelper,
+  updateOriginAxis
 } from "./stageGrid.js";
 
 function createRuntime() {
@@ -245,4 +246,24 @@ test("each draw gives the grid's shader its map for that camera and viewport", (
   // A renderer that cannot say its viewport leaves the shader on the sheet's own position.
   grid.onBeforeRender({}, null, camera);
   assert.equal(uniforms.screenMapped.value, 0);
+});
+
+test("the Z axis is drawn only where the camera sees it, whatever its length", () => {
+  const runtime = createRuntime();
+  updateOriginAxis(runtime, {}, 3000, 0, { floorSettings: { axis: { enabled: true } } });
+  const axis = runtime.originAxis;
+  const view = new THREE.OrthographicCamera(-0.32, 0.32, 0.2, -0.2, 0.1, 100);
+  view.position.set(0.03, -9, 0.02);
+  view.up.set(0, 0, 1);
+  view.lookAt(0.03, 0, 0.02);
+  view.updateMatrixWorld();
+  axis.onBeforeRender(null, runtime.scene, view);
+  assert.ok(axis.scale.z > 0.4 && axis.scale.z < 0.5, `a short stretch of an axis ${axis.userData.length * 2} long: ${axis.scale.z}`);
+  assert.ok(Math.abs(axis.position.z - (0.02 - 0.22)) < 1e-9);
+  assert.equal(axis.matrixWorld.elements[14], axis.position.z, "its transform is the one it is drawn with");
+  view.position.set(50, -9, 0.02);
+  view.lookAt(50, 0, 0.02);
+  view.updateMatrixWorld();
+  axis.onBeforeRender(null, runtime.scene, view);
+  assert.equal(axis.scale.z, 0, "an axis out of view collapses to nothing");
 });

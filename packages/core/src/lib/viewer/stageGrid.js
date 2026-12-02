@@ -13,6 +13,7 @@ import {
   THEME_FLOOR_MODES
 } from "../themeSettings.js";
 import { DEFAULT_AUTO_ZOOM_PADDING } from "./autoZoom.js";
+import { createAxisSpan } from "./stageAxisSpan.js";
 
 // The grid is graph paper on the floor, drawn as UniversalAGI's platform viewer draws its own: thin
 // minor lines at a round step (1, 2 or 5 x 10^n model units) and a major line every 5 of them, in
@@ -459,14 +460,15 @@ export function updateOriginAxis(
     currentConfig.opacity === nextConfig.opacity &&
     currentConfig.length === nextConfig.length
   ) {
-    runtime.originAxis.position.set(0, 0, floorZ);
+    runtime.originAxis.userData.floorZ = floorZ;
     return;
   }
 
   disposeSceneObject(runtime.originAxis);
+  // One unit of height, stretched over whichever stretch of the axis is in view each time it is drawn.
   const geometry = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(0, 0, -nextConfig.length),
-    new THREE.Vector3(0, 0, nextConfig.length)
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0, 1)
   ]);
   // Depth-tested like the grid: the axis is scene furniture, so any model
   // surface in front of it hides it rather than being drawn over.
@@ -477,11 +479,23 @@ export function updateOriginAxis(
     depthWrite: false,
     toneMapped: false
   });
-  runtime.originAxis = new THREE.Line(geometry, material);
+  const axis = new THREE.Line(geometry, material);
+  runtime.originAxis = axis;
+  axis.userData.floorZ = floorZ;
+  axis.userData.length = nextConfig.length;
+  // Its stretch changes with every draw, so the box it was made with says nothing about what is seen.
+  axis.frustumCulled = false;
+  const visibleAxisSpan = createAxisSpan(THREE);
+  axis.onBeforeRender = (renderer, scene, camera) => {
+    const { floorZ: base, length } = axis.userData;
+    const span = visibleAxisSpan(camera, 0, 0, base - length, base + length);
+    axis.position.z = span ? span.low : base;
+    axis.scale.z = span ? span.high - span.low : 0;
+    axis.updateMatrixWorld();
+  };
   // Drawn over the grid's paper, as the grid's own X and Y are, whichever of the two was made last:
   // both are transparent at the origin, where three.js would otherwise order them by when each was made.
   runtime.originAxis.renderOrder = 0.5;
-  runtime.originAxis.position.set(0, 0, floorZ);
-  runtime.scene.add(runtime.originAxis);
+  runtime.scene.add(axis);
   runtime.originAxisConfig = nextConfig;
 }
