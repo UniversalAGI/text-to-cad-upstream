@@ -37,9 +37,13 @@ const NO_PINS = Object.freeze([]);
  * taken, as a mark (`drawMeasurementMark`), the one in hand labelled; the draft's rubber
  * band to the live hover (`measureHoverRef`); and, while the tool is in hand, the snap marker and
  * what it snapped to, or the hover's own `text` where it says one (Probe's reading). Points a tool pinned
- * (`pins`: `{ point, text }`, Probe's readings) are drawn as a marker and their text. It draws right after
- * each render of the scene, so a dimension moves in the frame the model does, and runs no loop at all
- * while there is nothing to draw. Format-blind: a pick is `{ point, snapKind }` in the scene's coordinates.
+ * (`pins`: `{ point, text }`, Probe's readings) are drawn as a marker and their text, and the hover's caption
+ * stands clear of them. It draws right after each render of the scene, so a dimension moves in the frame the
+ * model does, and runs no loop at all while there is nothing to draw. Format-blind: a pick is
+ * `{ point, snapKind }` in the scene's coordinates.
+ *
+ * @returns {{ current: readonly ({ x: number, y: number, width: number, height: number }[] | null)[] }} Where each
+ *   pin was last drawn, in `pins`' order: the boxes of its marker and its text, null off the view.
  */
 export function useMeasureOverlay({
   measureCanvasRef,
@@ -66,6 +70,7 @@ export function useMeasureOverlay({
   hoveredIdRef.current = hoveredMeasurementId;
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
+  const drawnPinsRef = useRef(NO_PINS);
   const draftMemo = useRef({ anchor: null, end: null, measurement: null });
 
   // Nothing to draw means no loop at all. An unconditional rAF would clear an
@@ -196,12 +201,15 @@ export function useMeasureOverlay({
           }
         }
 
-        // Each pin's marker, then its caption, clear of the captions drawn before it.
+        // Each pin's marker, then its caption, clear of every marker and of the captions drawn before it.
         const pinPoints = pinsRef.current.map(pin => projectWorldPointToClient(pin.point, camera, localRect));
-        for (const pinPoint of pinPoints) if (pinPoint) drawMeasureSnapMarker(context, pinPoint, { snapKind: "vertex", now });
-        const taken = [];
-        pinsRef.current.forEach((pin, index) => {
-          if (pinPoints[index]) taken.push(drawMeasureSnapChip(context, pinPoints[index], pin.text, { bounds, color: MEASURE_DIMENSION_COMMITTED_COLOR, taken }));
+        const markers = pinPoints.map(pinPoint => (pinPoint ? drawMeasureSnapMarker(context, pinPoint, { snapKind: "vertex", now }) : null));
+        const taken = markers.filter(Boolean);
+        drawnPinsRef.current = pinsRef.current.map((pin, index) => {
+          if (!markers[index]) return null;
+          const caption = drawMeasureSnapChip(context, pinPoints[index], pin.text, { bounds, color: MEASURE_DIMENSION_COMMITTED_COLOR, taken });
+          taken.push(caption);
+          return [markers[index], caption];
         });
 
         // The snap indicator is driven from a ref rather than from React state:
@@ -215,7 +223,7 @@ export function useMeasureOverlay({
             const faceArea = hover.snapKind === "face" ? faceAreas?.read(hover.reference) : null;
             const chipText = hover.text ?? entityChipText(hover, faceArea);
             if (chipText) {
-              drawMeasureSnapChip(context, hoverPoint, chipText, { bounds });
+              drawMeasureSnapChip(context, hoverPoint, chipText, { bounds, taken });
             }
           }
         }
@@ -252,4 +260,5 @@ export function useMeasureOverlay({
       if (hooked?.onAfterRender === afterRender) hooked.onAfterRender = previous;
     };
   }, [measureCanvasRef, measureHoverRef, measureModeActive, runtimeRef, mountRef, preview, viewerReadyTick, hasOverlayContent, faceAreas]);
+  return drawnPinsRef;
 }

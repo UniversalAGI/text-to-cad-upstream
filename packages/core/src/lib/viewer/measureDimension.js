@@ -435,11 +435,11 @@ export const MEASURE_SNAP_FREE_COLOR = "#94a3b8";
  * The marker is shaped by snap kind rather than only coloured, so it survives
  * both themes and reads without a legend: a square corner is a vertex, a ring is
  * an edge, a hollow diamond is a face, and a bare cross is an unsnapped point on
- * the mesh.
+ * the mesh. Returns the box its crosshair covers, for a caption to stand clear of.
  */
 export function drawMeasureSnapMarker(context, point, { snapKind = "free", now = null } = {}) {
   if (!context || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
-    return;
+    return null;
   }
   const snapped = snapKind === "vertex" || snapKind === "edge" || snapKind === "face" || snapKind === "center";
   const color = snapped ? MEASURE_SNAP_COLOR : MEASURE_SNAP_FREE_COLOR;
@@ -490,6 +490,7 @@ export function drawMeasureSnapMarker(context, point, { snapKind = "free", now =
     context.stroke();
   }
   context.restore();
+  return { x: x - 7, y: y - 7, width: 14, height: 14 };
 }
 
 /**
@@ -497,8 +498,10 @@ export function drawMeasureSnapMarker(context, point, { snapKind = "free", now =
  * same words, but it is across the viewport from where the user is looking.
  * It stands level with the point, just right of the crosshair, so it reads as the point
  * under it; where that would run past the right edge it stands left of the point instead.
- * `taken`: the boxes of captions already drawn this frame; one that would cover any of them steps
- * down below it, so captions of points close together stand one under another. Returns its own box.
+ * `taken`: the boxes already drawn this frame that it must not cover (markers, captions): where its
+ * side covers one it stands on the other side, if that is clear and inside the view; where both
+ * cover one it steps down below it, so captions of points close together stand one under another.
+ * Returns its own box.
  */
 export function drawMeasureSnapChip(context, point, text, {
   bounds = null,
@@ -514,15 +517,15 @@ export function drawMeasureSnapChip(context, point, text, {
   context.font = MEASURE_DIMENSION_LABEL_FONT;
   const width = context.measureText(text).width + 14;
   const height = 20;
-  let x = point.x + 14;
+  const inside = (side) => !bounds || (side >= 4 && side + width <= bounds.width - 4);
+  const sides = [point.x + 14, point.x - 14 - width];
+  if (!inside(sides[0])) sides.reverse();
   let y = point.y - (height / 2);
-  if (bounds) {
-    if (x + width > bounds.width - 4) x = point.x - 14 - width;
-    x = Math.min(Math.max(x, 4), Math.max(4, bounds.width - width - 4));
-    y = Math.min(Math.max(y, 4), Math.max(4, bounds.height - height - 4));
-  }
-  const covers = (box) => x < box.x + box.width && box.x < x + width && y < box.y + box.height && box.y < y + height;
-  for (let blocker = taken.find(covers); blocker; blocker = taken.find(covers)) y = blocker.y + blocker.height + 2;
+  if (bounds) y = Math.min(Math.max(y, 4), Math.max(4, bounds.height - height - 4));
+  const covers = (left, top) => (box) => left < box.x + box.width && box.x < left + width && top < box.y + box.height && box.y < top + height;
+  const clear = sides.filter(inside).find((side) => !taken.some(covers(side, y)));
+  const x = clear ?? (bounds ? Math.min(Math.max(sides[0], 4), Math.max(4, bounds.width - width - 4)) : sides[0]);
+  for (let blocker = taken.find(covers(x, y)); blocker; blocker = taken.find(covers(x, y))) y = blocker.y + blocker.height + 2;
   context.beginPath();
   if (typeof context.roundRect === "function") {
     context.roundRect(x, y, width, height, 5);

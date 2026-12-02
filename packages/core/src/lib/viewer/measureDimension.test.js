@@ -287,11 +287,21 @@ test("drawMeasureSnapChip keeps the caption inside the viewport", () => {
   const [leftX, , leftWidth] = context.calls.find((call) => call.name === "roundRect").args;
   assert.ok(leftX + leftWidth < 795, `left of a point at the right edge: ${leftX} + ${leftWidth}`);
 
-  // A second caption that would cover the first steps down below it.
+  // A caption that would cover what is taken stands on the other side of its point, level with it; where both sides
+  // are taken, it steps down below.
   const stacked = recordingContext();
-  const first = drawMeasureSnapChip(stacked, { x: 400, y: 300 }, "1", { bounds: { width: 800, height: 600 } });
-  const second = drawMeasureSnapChip(stacked, { x: 404, y: 302 }, "2", { bounds: { width: 800, height: 600 }, taken: [first] });
-  assert.ok(second.y >= first.y + first.height, `under the first: ${JSON.stringify([first, second])}`);
+  const bounds = { width: 800, height: 600 };
+  const first = drawMeasureSnapChip(stacked, { x: 400, y: 300 }, "1", { bounds });
+  const second = drawMeasureSnapChip(stacked, { x: 404, y: 302 }, "2", { bounds, taken: [first] });
+  assert.ok(second.x + second.width <= 404 && second.y === 292, `left of its point, clear of the first: ${JSON.stringify([first, second])}`);
+  const third = drawMeasureSnapChip(stacked, { x: 402, y: 301 }, "3", { bounds, taken: [first, second] });
+  assert.ok(third.y >= first.y + first.height, `under the first: ${JSON.stringify([first, second, third])}`);
+
+  // A marker is taken as a caption is: a caption never covers a pinned point's crosshair.
+  const marker = drawMeasureSnapMarker(recordingContext(), { x: 440, y: 300 }, { snapKind: "vertex" });
+  assert.deepEqual(marker, { x: 433, y: 293, width: 14, height: 14 });
+  const caption = drawMeasureSnapChip(recordingContext(), { x: 400, y: 300 }, "Pressure 13 Pa", { bounds, taken: [marker] });
+  assert.ok(caption.x + caption.width <= 400, `left of the pointer, clear of the marker: ${JSON.stringify(caption)}`);
 
   const empty = recordingContext();
   drawMeasureSnapChip(empty, { x: 10, y: 10 }, "", { bounds: { width: 800, height: 600 } });
