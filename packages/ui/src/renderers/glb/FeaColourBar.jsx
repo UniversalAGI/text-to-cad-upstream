@@ -40,7 +40,7 @@ const PLAYBAR_CLEARANCE = "3rem";
 export default function FeaColourBar({ ramp, field, range, extent = range, reset = null, scheme = null, picker = null, raised = false }) {
   const { t } = useI18n();
   return (
-    <div className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center gap-1.5 px-3" style={{ bottom: raised ? `calc(${FEA_BOTTOM_LINE} + ${PLAYBAR_CLEARANCE})` : FEA_BOTTOM_LINE }}
+    <div className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center gap-1 px-3" style={{ bottom: raised ? `calc(${FEA_BOTTOM_LINE} + ${PLAYBAR_CLEARANCE})` : FEA_BOTTOM_LINE }}
       role="group" aria-label={field ? t("fea.colourBar", { field: field.name }) : t("fea.resultField")}>
       {field ? <Bar ramp={ramp} field={field} range={range} extent={extent} reset={reset} scheme={scheme} /> : null}
       {picker}
@@ -54,7 +54,7 @@ function Bar({ ramp, field, range, extent, reset, scheme }) {
   return (
       <div className={cn("flex w-72 max-w-full flex-col gap-1 rounded-md px-3 pt-1.5 pb-1 text-tiny", FLOATING_CHROME_SURFACE_CLASS)}>
         <div className="flex min-h-5 items-center gap-1">
-          <span className="min-w-0 flex-1 truncate text-muted-foreground" title={shown.title} data-fea-field="">{shown.title}</span>
+          <span className="min-w-0 flex-1 truncate font-medium text-foreground/80" title={shown.title} data-fea-field="">{shown.title}</span>
           {reset}
           {scheme}
         </div>

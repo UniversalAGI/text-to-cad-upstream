@@ -10,6 +10,8 @@ import { feaRampGradient } from "./fieldResult.js";
 import { COLOUR_MAPS } from "./colourMaps.js";
 
 // No field: the part as it is shaped, uncoloured (the platform's Geometry).
+// The row chosen is marked at its left edge, as the platform marks it, besides the menu's own check.
+const CHOSEN = "data-[state=checked]:before:absolute data-[state=checked]:before:inset-y-1.5 data-[state=checked]:before:left-0 data-[state=checked]:before:w-0.5 data-[state=checked]:before:rounded-full data-[state=checked]:before:bg-primary";
 export const NO_FIELD = "";
 
 /**
@@ -37,29 +39,29 @@ export function FieldPicker({ groups, value, onChange }) {
   return <DropdownMenu modal={false} onOpenChange={measure}>
     <DropdownMenuTrigger asChild>
       <button ref={triggerRef} type="button" aria-label={`${t("fea.resultField")}: ${shown ? shown.name : t("fea.geometry")}`}
-        className={cn(VALUE_DROPDOWN_TRIGGER_CLASS, "pointer-events-auto max-w-64 bg-popover/90 text-foreground backdrop-blur-sm")} data-field-picker="">
+        className={cn(VALUE_DROPDOWN_TRIGGER_CLASS, "pointer-events-auto w-72 max-w-full bg-popover/90 text-foreground backdrop-blur-sm")} data-field-picker="">
         <span className="min-w-0 flex-1 truncate text-foreground">{shown ? shown.name : t("fea.geometry")}</span>
         <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden="true" />
       </button>
     </DropdownMenuTrigger>
     <DropdownMenuContent side="top" align="center" sideOffset={lift} collisionPadding={8} aria-label={t("fea.resultField")}
-      className={cn(FLOATING_SURFACE_CLASS, "w-60 data-[state=closed]:animate-none!")}>
+      className={cn(FLOATING_SURFACE_CLASS, "w-72 max-w-[calc(100vw-1.5rem)] data-[state=closed]:animate-none!")}>
       <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-        <DropdownMenuRadioItem value={NO_FIELD} className="text-muted-foreground">{t("fea.geometry")}</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value={NO_FIELD} className={cn(CHOSEN, "text-muted-foreground")}>{t("fea.geometry")}</DropdownMenuRadioItem>
         <DropdownMenuSeparator />
         {groups.map(({ field, members }) => {
           const chosen = field.attribute === value || members.some((member) => member.field.attribute === value);
           const open = members.length > 0 && (opened[field.attribute] ?? chosen);
           return <div key={field.attribute} role="none">
             <div className="flex items-center" role="none">
-              <DropdownMenuRadioItem value={field.attribute} className="min-w-0 flex-1"><span className="truncate">{field.name}</span></DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value={field.attribute} className={cn(CHOSEN, "min-w-0 flex-1")}><span className="truncate">{field.name}</span></DropdownMenuRadioItem>
               {members.length ? <DropdownMenuItem aria-expanded={open} aria-label={t(open ? "tree.collapse" : "tree.expand", { name: field.name })}
-                className="w-7 shrink-0 justify-center px-0" onSelect={(event) => { event.preventDefault(); toggle(field.attribute, open); }}>
+                className="w-7 shrink-0 justify-center px-0 focus:bg-transparent focus:text-foreground" onSelect={(event) => { event.preventDefault(); toggle(field.attribute, open); }}>
                 <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} aria-hidden="true" />
               </DropdownMenuItem> : null}
             </div>
             {open ? <div role="group" aria-label={field.name} className="ml-3 border-l border-border pl-1" data-field-members={field.attribute}>
-              {members.map((member) => <DropdownMenuRadioItem key={member.field.attribute} value={member.field.attribute}>
+              {members.map((member) => <DropdownMenuRadioItem key={member.field.attribute} value={member.field.attribute} className={CHOSEN}>
                 <span className="truncate">{member.label}</span>
               </DropdownMenuRadioItem>)}
             </div> : null}
@@ -86,7 +88,7 @@ export function ColourMapPicker({ value, onChange }) {
         {swatch(shown)}
       </button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent side="top" align="end" sideOffset={6} collisionPadding={8} aria-label={t("fea.colourMap")}
+    <DropdownMenuContent side="top" align="end" alignOffset={-12} sideOffset={8} collisionPadding={8} aria-label={t("fea.colourMap")}
       className={cn(FLOATING_SURFACE_CLASS, "w-40 data-[state=closed]:animate-none!")}>
       <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
         {COLOUR_MAPS.map((map) => <DropdownMenuRadioItem key={map.id} value={map.id}>{swatch(map)}<span>{map.label}</span></DropdownMenuRadioItem>)}
