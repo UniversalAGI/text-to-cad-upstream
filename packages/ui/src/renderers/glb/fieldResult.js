@@ -94,8 +94,9 @@ export function readFields(mesh, what) {
 const FIELD_RESULT = "The field result";
 
 /**
- * The field it opens on, as `shown` says the file was painted: that field over the range painted, a component
- * shown named for it ("U[1]", as a writer names one). A file that says nothing of it opens on its first field.
+ * The field it opens on, as `shown` says the file was painted (`shown: true` on it, wherever it is listed): that field
+ * over the range painted, a component shown named for it ("U[1]", as a writer names one). A file that says nothing of
+ * it opens on its first field.
  */
 function readShown(raw, fields, mesh) {
   if (raw === undefined) return fields;
@@ -108,7 +109,8 @@ function readShown(raw, fields, mesh) {
     throw new Error(`${FIELD_RESULT} says it shows a field it does not hold, or no range for it.`);
   }
   const field = fields[at];
-  const shown = { ...field, component, min: range[0], max: range[1], name: component === null ? field.name : `${field.name}[${component}]` };
+  const shown = { ...field, component, min: range[0], max: range[1], name: component === null ? field.name : `${field.name}[${component}]`,
+    shown: true };
   return fields.map((each, index) => (index === at ? shown : each));
 }
 
@@ -227,17 +229,17 @@ const SOFT_BLEND = 0.3;
 const NO_VALUE_GREY = Object.freeze([55, 55, 55]);
 
 /**
- * Rewrite the mesh's vertex colours from one field over `[field.min, field.max]` (a value past an end takes
- * that end's colour; a vertex without a value is grey), with the vertices of the faces in `highlight`
- * (indices into the result's `faces`, by `_face`) and of the parts in `parts` (indices into its `parts`, by
- * `_part`) tinted, and the parts in `softParts` tinted lightly (a joint's two parts; its interface faces keep
- * the full tint). `scaling`, for a load other than the solved one: the values are drawn at `valueScale`
- * times their own and the ramp spans `rangeScale` times the field's range (both the load scale; while a
- * load ramp plays the values climb toward the range).
- * Returns true when the colours changed; false when that field and tint were already shown.
+ * Rewrite the mesh's vertex colours from one field over `range` (`[low, high]`, the field's own `[min, max]` unless
+ * another is given: a load's, or one a person typed, `shownRange`; a value past an end takes that end's colour; a
+ * vertex without a value is grey), with the vertices of the faces in `highlight` (indices into the result's `faces`,
+ * by `_face`) and of the parts in `parts` (indices into its `parts`, by `_part`) tinted, and the parts in `softParts`
+ * tinted lightly (a joint's two parts; its interface faces keep the full tint). `valueScale`, for a load other than
+ * the solved one: the values are drawn at that many times their own (while a load ramp plays they climb toward the
+ * range).
+ * Returns true when the colours changed; false when that field, range and tint were already shown.
  */
 export function recolorByField(mesh, field, ramp, highlight = null, parts = null, softParts = null,
-  { valueScale = 1, rangeScale = 1 } = {}) {
+  { valueScale = 1, range = [field.min, field.max] } = {}) {
   const color = mesh.geometry.getAttribute("color") ?? ownColours(mesh);
   const values = keptValues(mesh, field);
   const kept = painted(mesh);
@@ -247,13 +249,13 @@ export function recolorByField(mesh, field, ramp, highlight = null, parts = null
   const tintedParts = partOf && parts?.length ? new Set(parts) : null;
   const lightParts = partOf && softParts?.length ? new Set(softParts) : null;
   const sorted = (set) => (set ? [...set].sort((a, b) => a - b).join(",") : "");
-  const key = `${field.attribute}:${field.component}@${field.min}..${field.max}x${valueScale}/${rangeScale}|${sorted(tinted)}|${sorted(tintedParts)}|${sorted(lightParts)}`;
+  const [low, high] = range;
+  const key = `${field.attribute}:${field.component}@${low}..${high}x${valueScale}|${sorted(tinted)}|${sorted(tintedParts)}|${sorted(lightParts)}`;
   if (kept.key === key) {
     return false;
   }
   const table = rampTable(ramp);
-  const low = field.min * rangeScale;
-  const span = (field.max - field.min) * rangeScale;
+  const span = high - low;
   const stride = color.itemSize;
   const bytes = color.array;
   for (let i = 0; i < values.length; i += 1) {
@@ -272,6 +274,34 @@ export function recolorByField(mesh, field, ramp, highlight = null, parts = null
   color.needsUpdate = true;
   kept.key = key;
   return true;
+}
+
+/**
+ * The range a field is drawn over and its colour bar reads: the one a person typed for it (`ranges`, by attribute,
+ * as the file's view keeps them: two finite numbers, the low one below) where there is one, else the field's own at
+ * `scale` times its values (a load's). `{ range: [low, high], typed }`.
+ */
+export function shownRange(field, ranges, scale = 1) {
+  const range = ranges?.[field.attribute];
+  return Array.isArray(range) && range.length === 2 && range.every(Number.isFinite) && range[0] < range[1]
+    ? { range: [range[0], range[1]], typed: true } : { range: [field.min * scale, field.max * scale], typed: false };
+}
+
+/** `ranges` with `range` typed for `field`, or with none for it (null: back to its own). */
+export function withRange(ranges, field, range) {
+  const next = ranges && typeof ranges === "object" && !Array.isArray(ranges) ? { ...ranges } : {};
+  if (range) next[field.attribute] = range;
+  else delete next[field.attribute];
+  return next;
+}
+
+/**
+ * `range` with one end (`end` 0, the low; 1, the high) set to `value`; null where the low end would not be below the
+ * high one.
+ */
+export function rangeWithEnd(range, end, value) {
+  const next = end === 0 ? [value, range[1]] : [range[0], value];
+  return Number.isFinite(value) && next[0] < next[1] ? next : null;
 }
 
 /** A colour bar end's text: enough figures to tell the values apart, no more. */

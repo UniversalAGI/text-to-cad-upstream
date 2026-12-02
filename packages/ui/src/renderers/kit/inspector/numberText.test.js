@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clampNumber, decimalsOf, formatNumber, isLengthUnit, readTyped, splitValueText } from "./numberText.js";
+import { clampNumber, decimalsOf, formatNumber, isLengthUnit, numberValue, readTyped, splitValueText } from "./numberText.js";
 
 test("a value's text is its number, the space before its unit, and its unit", () => {
   assert.deepEqual(splitValueText("7.3 mm"), { number: "7.3", space: " ", unit: "mm" });
@@ -29,4 +29,14 @@ test("numbers are written at a precision, and kept in a range", () => {
   assert.deepEqual([decimalsOf("0.05"), decimalsOf("7"), decimalsOf(1e-7)], [2, 0, 7]);
   assert.deepEqual([formatNumber(9, 1), formatNumber(-0.04, 1), formatNumber(127.00001, 0)], ["9.0", "0.0", "127"]);
   assert.deepEqual([clampNumber(50, 3, 9), clampNumber(-5, 3, undefined), clampNumber(5, undefined, undefined)], [9, 3, 5]);
+});
+
+test("a number shown with a true minus sign reads as one; a decimal comma is said, never read as a unit", () => {
+  assert.deepEqual(splitValueText("\u2212270.5 Pa"), { number: "\u2212270.5", space: " ", unit: "Pa" });
+  assert.deepEqual(readTyped("\u2212270.5", "Pa"), { kind: "number", value: -270.5 });
+  assert.deepEqual(readTyped("1e\u22123", ""), { kind: "number", value: 0.001 });
+  assert.equal(numberValue("\u22122.5"), -2.5);
+  assert.deepEqual(readTyped("-20,5", "Pa"), { kind: "comma" });
+  assert.deepEqual(readTyped(",5", ""), { kind: "comma" });
+  assert.deepEqual(readTyped("+-5", ""), { kind: "invalid" });
 });

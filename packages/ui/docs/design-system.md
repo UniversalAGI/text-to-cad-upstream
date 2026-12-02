@@ -377,8 +377,11 @@ the playback scrubber import the slider primitive. Why: no site brings its own s
   and editing.
 - A click selects the number; a later click places the caret. Enter or leaving commits, Escape puts back, and a value
   left as it shows commits nothing. Up and Down step it (Shift, ten). A length or angle in another unit converts.
-- A problem shows as a hint under the field ("Unknown unit: kg", "Max 9 mm", "Enter a number, 3–9 mm"). Disabled,
-  the value keeps its colour; only the pointer says it is off.
+- A problem shows as a hint under the field ("Unknown unit: kg", "Max 9 mm", "Enter a number, 3–9 mm", "Use a point
+  for decimals" for a decimal comma). An entry Enter or leaving does not apply goes back and tells the field's owner
+  why (`onRefuse`); an owner's own reason for not taking a number (`message`) is said in the same hint while the field
+  is not edited. A number may be shown with a true minus sign (U+2212) and is read with either. Disabled, the value
+  keeps its colour; only the pointer says it is off.
 
 **A number with no range** (Params') is `FileSheetNumberProperty`: a bordered field the control tall, a muted fill at
 30%, 8px in, its number tabular. Focus selects it, Enter or leaving commits, Escape puts back; disabled, it is at 50%.

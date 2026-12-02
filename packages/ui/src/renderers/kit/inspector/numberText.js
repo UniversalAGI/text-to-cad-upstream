@@ -2,7 +2,13 @@
 // what is typed read in the field's unit (another length or angle converted), and a number written back at
 // the precision the field shows. Pure, so it is tested without a page.
 
-const NUMBER = /^\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(\s*)(.*?)\s*$/i;
+// A minus sign is either the hyphen typed or the true one (U+2212) a number is shown with.
+const NUMBER = /^\s*([-+\u2212]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+\u2212]?\d+)?)(\s*)(.*?)\s*$/i;
+// A decimal comma ("-20,5"): no number in this field, whose decimals take a point, nor a unit.
+const DECIMAL_COMMA = /^\s*[-+\u2212]?\d*,\d+/;
+
+/** A number's text as `Number` reads it: its true minus signs as hyphens ("\u22122.5": -2.5). */
+export const numberValue = text => Number(String(text ?? "").replace(/\u2212/g, "-"));
 
 /**
  * A value's text as the field draws it: the number (what is edited), the unit after it (drawn muted, never
@@ -33,13 +39,14 @@ export const isLengthUnit = unit => factorOf(unit)?.family === FAMILIES[0];
 /**
  * What is typed, read in the field's `unit`: `{ kind: "number", value }` (a typed length in another unit
  * converted when the field's is a length, an angle likewise), `{ kind: "unit", unit }` for a unit the
- * field does not take, `{ kind: "invalid" }` for no number at all.
+ * field does not take, `{ kind: "comma" }` for a decimal comma, `{ kind: "invalid" }` for no number at all.
  * @param {string} draft @param {string} unit
  */
 export function readTyped(draft, unit = "") {
+  if (DECIMAL_COMMA.test(String(draft ?? ""))) return { kind: "comma" };
   const match = String(draft ?? "").match(NUMBER);
   if (!match) return { kind: "invalid" };
-  const value = Number(match[1]);
+  const value = numberValue(match[1]);
   if (!Number.isFinite(value)) return { kind: "invalid" };
   const typed = match[3].trim();
   const own = String(unit || "").trim();

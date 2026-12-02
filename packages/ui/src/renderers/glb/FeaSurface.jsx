@@ -20,7 +20,8 @@ import { useI18n } from "@cad/ui/i18n";
 import { GLB_DECLINED_LIVE_COMMANDS, GLB_TOOL, GLB_TOOL_MODES } from "./tools.js";
 import { useGlbAnimation } from "./useGlbAnimation.js";
 
-const NO_CHOICE = Object.freeze({ field: null, scale: null, loadScale: null, markers: null });
+// `ranges`: by attribute, the range typed on the colour bar for each field that has one (`shownRange`).
+const NO_CHOICE = Object.freeze({ field: null, scale: null, loadScale: null, markers: null, ranges: null });
 // Where each control's value is kept in the file's view: the field and the deformation scale as they always were.
 const DRIVE_KEYS = Object.freeze({ field: "field", deformation: "scale", load_scale: "loadScale" });
 const EMPTY = Object.freeze([]);
@@ -84,6 +85,9 @@ export default function FeaSurface({ view, document, loaded, fv }) {
   const activeScale = fea ? finiteOr(values.deformation, fea.deformationScale) : null;
   // The load as a multiple of the solved one (a linear study scales exactly).
   const loadScale = fea ? finiteOr(values.load_scale, 1) : 1;
+  // The range the field is drawn over and the bar reads: one typed for it, else its own at the load shown.
+  const shown = activeField ? fv.shownRange(activeField, choice.ranges, loadScale) : null;
+  const [low, high] = shown?.range || [];
   const markersOn = typeof choice.markers === "boolean" ? choice.markers : true;
   const choiceRef = useRef(choice);
   choiceRef.current = choice;
@@ -162,6 +166,11 @@ export default function FeaSurface({ view, document, loaded, fv }) {
     setEdited({ ...choiceRef.current, ...patch, signature });
     shellRef.current?.scheduleStateSave();
   }, [signature]);
+  // The colour bar, in the view and in Preview: its ends set the range the field is drawn over, Reset puts back its own.
+  const typed = Boolean(shown?.typed);
+  const bar = useMemo(() => (fea ? (raised) => <fv.FeaColourBar result={fea} field={activeField} range={[low, high]} typed={typed} raised={raised}
+    onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, activeField, range) })} /> : null),
+  [fea, activeField, low, high, typed, choose]);
   // The markers built for the result (below), whose kinds Study's gate for them names.
   const [markers, setMarkers] = useState(null);
   const chosenSomething = faces.faces.length > 0 || faces.refs.length > 0;
@@ -217,14 +226,14 @@ export default function FeaSurface({ view, document, loaded, fv }) {
     if (!fea) return;
     const shownLoad = rampRef.current === null ? loadScale : rampRef.current * loadScale;
     let changed = fv.recolorByField(fea.mesh, activeField, fea.ramp, tinted, faces.parts, faces.softParts,
-      { valueScale: shownLoad, rangeScale: loadScale });
+      { valueScale: shownLoad, range: [low, high] });
     if (fv.applyDeformation(fea.mesh, activeScale * shownLoad, fea.deformationScale)) {
       markersRef.current?.update(fea.mesh.geometry.getAttribute("position").array);
       changed = true;
     }
     if (changed) requestRenderRef.current?.();
   };
-  useEffect(() => { paintRef.current?.(); }, [fea, activeField, tinted, faces.parts, faces.softParts, activeScale, loadScale]);
+  useEffect(() => { paintRef.current?.(); }, [fea, activeField, tinted, faces.parts, faces.softParts, activeScale, loadScale, low, high]);
 
   // Where the study loads and holds the part, on the model (`feaMarkers.js`): built once per result,
   // standing on the positions drawn, the chosen load's or fixture's in the chosen colour.
@@ -299,9 +308,8 @@ export default function FeaSurface({ view, document, loaded, fv }) {
   const previewScene = usePreviewScene(scene, previewing);
   const previewAnimation = useGlbAnimation(previewScene?.document || null, () => requestRenderRef.current?.(), ownClips);
   const previewView = useMemo(() => ({
-    scene: previewScene, animation: previewAnimation,
-    overlay: () => (fea ? <fv.FeaColourBar result={fea} field={activeField} loadScale={loadScale} raised={Boolean(previewAnimation)} /> : null),
-  }), [previewScene, previewAnimation, fea, activeField, loadScale]);
+    scene: previewScene, animation: previewAnimation, overlay: () => bar?.(Boolean(previewAnimation)) ?? null,
+  }), [previewScene, previewAnimation, bar]);
 
   // Export converts the result shown to the other mesh kinds, as a plain GLB's does (`GlbRenderer.jsx`).
   const exportView = useMemo(() => scene && loaded.revision && document.modelKey && !host.environment.compact ? {
@@ -324,7 +332,7 @@ export default function FeaSurface({ view, document, loaded, fv }) {
       {fea ? <>
         <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />
         <PointerPick viewport={viewport} scene={pickScene} enabled={selectActive} onPick={handlePick} />
-        <fv.FeaColourBar result={fea} field={activeField} loadScale={loadScale} raised={false} />
+        {bar(false)}
         {markers ? <fv.FeaLoadLabels runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} mesh={fea.mesh} labels={loadLabels}
           colours={{ ink: colours.load, halo: colours.halo }} /> : null}
       </> : null}

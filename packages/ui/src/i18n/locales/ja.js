@@ -702,6 +702,7 @@ export default {
   "field.number": "数値を入力してください",
   "field.numberBetween": "数値を入力してください（{min}–{max}）",
   "field.unknownUnit": "不明な単位: {unit}",
+  "field.decimalPoint": "小数点にはピリオドを使ってください",
   "position.title": "ジョイント",
   "position.controls": "ジョイントのコントロール",
   "position.sliderValue": "{name}のスライダーの値",

@@ -150,6 +150,6 @@ it('a probe where the file holds no value reads no value, never a blend of its s
   const probed = probedField(result.meshes, cp, { valueScale: 1, rest: ownPositions });
   const reading = probeAt(probed, ray, [], UNITS)!;
   expect(reading.value).toBeNull();
-  expect(valueText(probed, reading.value, 'no value')).toBe('Cp no value');
+  expect(valueText(probed, reading.value, 'no value')).toBe('Pressure Coefficient no value');
   scene.dispose();
 });

@@ -212,7 +212,7 @@ test('one Escape closes one thing: a chip\'s open card first, then Probe, its ro
   assert.deepEqual(errors, []);
 });
 
-test('on a simulation result, Probe reads the field shown, pressure in pascals, where the body is in its own metres; picking Cp, it reads Cp', async (t) => {
+test('on a simulation result, Probe reads the field shown, pressure in pascals, where the body is in its own metres; picking Pressure Coefficient, it reads that', async (t) => {
   const { page, pane, errors } = await open(t, 'surface-fields.result.glb', 1000);
   await pane.getByRole('button', { name: 'Probe', exact: true }).click();
   await settle(page);
@@ -229,12 +229,12 @@ test('on a simulation result, Probe reads the field shown, pressure in pascals, 
   await page.mouse.click(...at);
   const row = pane.locator('[data-probe-readings]');
   await row.getByText(/^Pressure -?[\d.]+ Pa$/).waitFor();
-  // Result's field picked: Probe reads Cp, which has no units, and the pin, a place, reads Cp there too.
+  // Result's field picked: Probe reads Pressure Coefficient, which has no units, and the pin, a place, reads it there too.
   await pane.getByRole('combobox', { name: 'Result field' }).click();
-  await page.getByRole('option', { name: 'Cp', exact: true }).click();
+  await page.getByRole('option', { name: 'Pressure Coefficient', exact: true }).click();
   await page.mouse.move(at[0] - 3, at[1]);
   await page.mouse.move(...at);
-  await assert.doesNotReject(said.filter({ hasText: readingOf('Cp', '') }).waitFor({ state: 'attached' }), 'a reading of Cp');
-  await assert.doesNotReject(row.getByText(/^Cp -?[\d.]+$/).waitFor(), `the pin reads the field shown: ${await row.textContent()}`);
+  await assert.doesNotReject(said.filter({ hasText: readingOf('Pressure Coefficient', '') }).waitFor({ state: 'attached' }), 'a reading of Pressure Coefficient');
+  await assert.doesNotReject(row.getByText(/^Pressure Coefficient -?[\d.]+$/).waitFor(), `the pin reads the field shown: ${await row.textContent()}`);
   assert.deepEqual(errors, []);
 });

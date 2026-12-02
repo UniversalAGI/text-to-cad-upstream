@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useImperativeHandle } from 'react';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { BufferAttribute, BufferGeometry, Group, Mesh } from 'three';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -21,6 +21,7 @@ vi.mock('../../../dist/renderers/glb/feaView.js', async (importOriginal) => { lo
 import GlbRenderer from '../../../dist/renderers/glb/GlbRenderer.js';
 import { ViewerHostContext } from '../../../dist/host/context.js';
 import { testHost } from '../../../dist/host/testing/host.js';
+import { writeFileView } from '../../../dist/renderers/kit/shell/fileView.js';
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -28,7 +29,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function mount(extras: Record<string, unknown> | null, attributes: Record<string, number[]> = {}) {
+function mount(extras: Record<string, unknown> | null, attributes: Record<string, number[]> = {}, { state = undefined as unknown, save = () => {} } = {}) {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
   geometry.setIndex([0, 1, 2]);
@@ -49,7 +50,7 @@ function mount(extras: Record<string, unknown> | null, attributes: Record<string
   const preferences = { getSnapshot: () => settings, subscribe: () => () => {}, update() {} };
   const client = { resources: {}, subscribe: () => () => {}, getSnapshot: () => catalog };
   const props = { source: { id: 'one' }, file: { path: '/models/part.glb', name: 'part.glb', kind: 'file' }, document: null, navbarSlot: null,
-    onReady() {}, onOpenFile() {}, appearance: { colorScheme: 'light' }, onStateChange() {}, onNavigationActionsChange() {}, reload() {},
+    onReady() {}, onOpenFile() {}, appearance: { colorScheme: 'light' }, state, onStateChange: save, onNavigationActionsChange() {}, reload() {},
     data: { client, entry: { path: '/models/part.glb', hash: 'h' }, services: { preferences } } };
   return render(<ViewerHostContext.Provider value={testHost()}><GlbRenderer {...(props as any)} /></ViewerHostContext.Provider>);
 }
@@ -92,7 +93,8 @@ const FIELDS = { _pressure: [-270.5, 0, 388.1], _cp: [-1.2, 0, 1] };
 it('a field result loads the results viewer, then shows its colour bar and Result over its Model, and no Study', async () => {
   mount(FIELD_RESULT, FIELDS);
   const bar = await screen.findByRole('group', { name: 'Pressure colour bar' }, { timeout: 30000 });
-  expect([...bar.querySelectorAll('span')].map((span) => span.textContent)).toEqual(['Pressure', '-271', '388 Pa']);
+  expect([bar.querySelector('[data-fea-field]')!.textContent, ...[...bar.querySelectorAll('input')].map((end) => end.value),
+    bar.querySelector('[data-slider-field-unit]')!.textContent]).toEqual(['Pressure', '-271', '388', 'Pa']);
   expect(screen.getByRole('combobox', { name: 'Result field' }).textContent).toBe('Pressure');
   expect(screen.getAllByRole('tab').map((tab) => tab.querySelector('[data-flat-panel-tab-name]')!.textContent)).toEqual(['Result', 'Model']);
   expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();
@@ -102,4 +104,23 @@ it('a field result that does not read is the load\'s alert, never drawn as a pla
   mount({ ...FIELD_RESULT, shown: { attribute: '_P', component: null, range: [0, 1] } }, FIELDS);
   expect((await screen.findByRole('alert', {}, { timeout: 30000 })).textContent).toContain('shows a field it does not hold');
   expect(screen.queryByRole('group', { name: 'Pressure colour bar' })).toBeNull();
+});
+
+it('a field result keeps the range typed for each field with the file, and opens on it', async () => {
+  const stored = writeFileView({ renderer: { field: { field: '_cp', ranges: { _pressure: [-100, 100], _cp: [0, 0.5] } } }, signatures: { field: '_pressure,_cp' } });
+  const save = vi.fn();
+  mount(FIELD_RESULT, FIELDS, { state: stored, save });
+  const ends = (name: string) => [...screen.getByRole('group', { name }).querySelectorAll('input')].map((end) => end.value);
+  await screen.findByRole('group', { name: 'Cp colour bar' }, { timeout: 30000 });
+  expect(ends('Cp colour bar')).toEqual(['0', '0.500']);
+  vi.useFakeTimers();
+  act(() => { fireEvent.click(screen.getByRole('combobox', { name: 'Result field' })); });
+  act(() => { fireEvent.click(screen.getByRole('option', { name: 'Pressure' })); });
+  expect(ends('Pressure colour bar')).toEqual(['-100', '100']);
+  const low = screen.getByRole('textbox', { name: 'Pressure low end' });
+  act(() => { fireEvent.focus(low); fireEvent.change(low, { target: { value: '-50' } }); fireEvent.keyDown(low, { key: 'Enter' }); });
+  expect(ends('Pressure colour bar')).toEqual(['-50.0', '100']);
+  act(() => { vi.advanceTimersByTime(500); });
+  vi.useRealTimers();
+  expect(save.mock.calls.at(-1)![0].renderer.field.value).toEqual({ field: '_pressure', ranges: { _pressure: [-50, 100], _cp: [0, 0.5] } });
 });

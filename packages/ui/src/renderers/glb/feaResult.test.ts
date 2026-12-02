@@ -538,10 +538,10 @@ describe('a load other than the solved one', () => {
     recolorByField(mesh, vm, RAMP);
     const solved = Array.from(mesh.geometry.getAttribute('color').array as Uint8Array);
     // Values and range both doubled: every colour keeps its place on the doubled bar.
-    expect(recolorByField(mesh, vm, RAMP, null, null, null, { valueScale: 2, rangeScale: 2 })).toBe(true);
+    expect(recolorByField(mesh, vm, RAMP, null, null, null, { valueScale: 2, range: [vm.min * 2, vm.max * 2] })).toBe(true);
     expect(Array.from(mesh.geometry.getAttribute('color').array as Uint8Array)).toEqual(solved);
     // Halfway up the ramp to that load: half the values under the same doubled range, so cooler.
-    recolorByField(mesh, vm, RAMP, null, null, null, { valueScale: 1, rangeScale: 2 });
+    recolorByField(mesh, vm, RAMP, null, null, null, { valueScale: 1, range: [vm.min * 2, vm.max * 2] });
     const bytes = Array.from(mesh.geometry.getAttribute('color').array as Uint8Array);
     expect(bytes.slice(4, 8)).toEqual(solvedAt(vm, 50 / 2));
   });
