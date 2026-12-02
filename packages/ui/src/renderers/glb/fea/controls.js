@@ -16,10 +16,10 @@ export function deformationRange(baseScale) {
 /** The load slider's bounds, as a multiple of the solved load. */
 export const LOAD_RANGE = Object.freeze({ min: 0.1, max: 3, step: 0.1 });
 
-/** The field select, with no visible label, over every field of a result, opening on the first. */
+/** The field select, with no visible label, over every field of a result in its order, opening on the one it was painted with (`shown`), else the first. */
 export function fieldControl(fields, t = english) {
   return { id: "field", drives: "field", type: "enum", label: t("fea.field"), ariaLabel: t("fea.resultField"), hideLabel: true,
-    options: fields.map((entry) => ({ value: entry.attribute, label: fieldWord(entry) })), defaultValue: fields[0].attribute };
+    options: fields.map((entry) => ({ value: entry.attribute, label: fieldWord(entry) })), defaultValue: (fields.find((entry) => entry.shown) || fields[0]).attribute };
 }
 
 /**

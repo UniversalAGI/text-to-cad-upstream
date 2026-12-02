@@ -54,13 +54,24 @@ export function sceneNodeName(label, { branch = false } = {}) {
   return Object.freeze({ name: fastener || humanName(stem), suffix, full, kind: branch ? "assembly" : fastener || FASTENER.test(stem) ? "fastener" : "part" });
 }
 
-/** A name too long for its row with its middle given way ("Arm assembly … LED module"); a short one as it is. */
+// A word holding a figure: a number with its sign and decimal point ("-270.5"), which is never cut.
+const NUMBER_WORD = /\S*\d\S*/g;
+
+/**
+ * A name too long for its row with its middle given way ("Arm assembly … LED module"); a short one as it is. A number
+ * the cut would fall in is kept whole ("Surface · press…-270.5 to 388.1"), so a sign or a decimal point is never lost.
+ */
 export function middleTruncate(text, room = NAME_ROOM) {
   const value = String(text || "");
   if (value.length <= room) return value;
   const keep = room - 1;
-  const head = Math.ceil(keep / 2);
-  return `${value.slice(0, head).trimEnd()}…${value.slice(value.length - (keep - head)).trimStart()}`;
+  let head = Math.ceil(keep / 2);
+  let tail = value.length - (keep - head);
+  for (const { index, 0: word } of value.matchAll(NUMBER_WORD)) {
+    if (index < head && head < index + word.length) head = index + word.length;
+    if (index < tail && tail < index + word.length) tail = index;
+  }
+  return `${value.slice(0, head).trimEnd()}…${value.slice(Math.max(tail, head)).trimStart()}`;
 }
 
 /**
