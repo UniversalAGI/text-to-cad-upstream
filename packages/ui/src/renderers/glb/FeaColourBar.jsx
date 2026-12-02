@@ -27,7 +27,7 @@ const css = ([r, g, b]) => `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, 
 const PLAYBAR_CLEARANCE = "3rem";
 // An end is the slider control's typed number (`SliderValueField.jsx`) in the bar's type and line, its number on the
 // bar's edge (its box's padding outside the bar's), and the one thing of its row that takes the pointer.
-const END_CLASS = "pointer-events-auto h-5 text-tiny";
+const END_CLASS = "pointer-events-auto h-5 text-xs";
 const END_EDGE = ["-ml-1.5", "-mr-1.5"];
 // Its hints beside it, out of the bar, never over the field's dropdown under the bar nor Quick Edit under that.
 const END_HINT_SIDE = ["left", "right"];
@@ -84,7 +84,7 @@ function Bar({ ramp, field, range, extent, typed, onRange, scheme }) {
     {...{ [index ? "data-fea-max" : "data-fea-min"]: "" }} />;
   const [low, high] = [along(range[0], extent), along(range[1], extent)];
   return (
-      <div className={cn("flex w-72 max-w-full flex-col gap-1 rounded-md px-3 pt-1.5 pb-1 text-tiny", FLOATING_CHROME_SURFACE_CLASS)}>
+      <div className={cn("flex w-72 max-w-full flex-col gap-1.5 rounded-lg px-3 pt-2 pb-1.5 text-xs", FLOATING_CHROME_SURFACE_CLASS)}>
         <div className="flex min-h-5 items-center gap-1">
           <span className="min-w-0 flex-1 truncate font-medium text-foreground/80" title={shown.title} data-fea-field="">{shown.title}</span>
           <button type="button" disabled={!typed} onClick={() => onRange(null)} aria-label={t("fea.rangeResetName", { field: field.name })}
@@ -94,7 +94,7 @@ function Bar({ ramp, field, range, extent, typed, onRange, scheme }) {
           </button>
           {scheme}
         </div>
-        <div className="relative h-3 overflow-hidden rounded-sm" aria-hidden="true" data-fea-ramp="">
+        <div className="relative h-4 overflow-hidden rounded-sm" aria-hidden="true" data-fea-ramp="">
           <div className="absolute inset-y-0 left-0" style={{ width: `${low * 100}%`, background: css(feaRamp(0, ramp)) }} />
           <div className="absolute inset-y-0" style={{ left: `${low * 100}%`, width: `${(high - low) * 100}%`, background: feaRampGradient(ramp) }} />
           <div className="absolute inset-y-0 right-0" style={{ width: `${(1 - high) * 100}%`, background: css(feaRamp(1, ramp)) }} />

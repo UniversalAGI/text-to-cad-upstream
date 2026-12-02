@@ -86,34 +86,15 @@ export function readFields(mesh, what) {
   return raw.map((field) => {
     if (!(named(field?.attribute) && named(field.name) && typeof field.units === "string" && Number.isFinite(field.min)
       && Number.isFinite(field.max) && Number.isFinite(field.attribute_scale) && field.attribute_scale > 0
-      && (field.no_value === undefined || Number.isFinite(field.no_value)) && (field.parent === undefined || named(field.parent)))) {
+      && (field.no_value === undefined || Number.isFinite(field.no_value)))) {
       throw new Error(`${what}'s field ${field?.attribute} has no name, units, range or scale.`);
     }
     if (!mesh.geometry.getAttribute(field.attribute.toLowerCase())) {
       throw new Error(`${what}'s field ${field.attribute} is not on its geometry.`);
     }
     return { attribute: field.attribute.toLowerCase(), name: field.name, units: field.units, min: field.min, max: field.max,
-      attributeScale: field.attribute_scale, noValue: field.no_value ?? null, component: null, parent: field.parent?.toLowerCase() ?? null };
+      attributeScale: field.attribute_scale, noValue: field.no_value ?? null, component: null };
   });
-}
-
-/**
- * The fields as a list of groups, as UniversalAGI's platform lists them: each field another names as its `parent` (a
- * vector's parts, a coefficient of it) under that field, in the order given, the rest each a group of its own:
- * `[{ field, members: [{ field, label }] }]`. A part named for its group ("Wall Shear Stress (x)") is called by what
- * tells it apart ("x"). A parent the fields do not hold leaves its members groups of their own.
- */
-export function fieldGroups(fields) {
-  const groups = new Map();
-  for (const field of fields) {
-    const parent = field.parent && fields.find((entry) => entry.attribute === field.parent && !entry.parent);
-    if (!parent) { groups.set(field.attribute, groups.get(field.attribute) || { field, members: [] }); continue; }
-    const group = groups.get(parent.attribute) || { field: parent, members: [] };
-    groups.set(parent.attribute, group);
-    const part = field.name.startsWith(`${parent.name} (`) && field.name.endsWith(")") ? field.name.slice(parent.name.length + 2, -1) : "";
-    group.members.push({ field, label: part || field.name });
-  }
-  return [...groups.values()];
 }
 
 const FIELD_RESULT = "The field result";

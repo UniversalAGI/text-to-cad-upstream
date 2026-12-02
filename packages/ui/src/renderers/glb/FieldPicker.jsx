@@ -7,16 +7,17 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioG
 import { VALUE_DROPDOWN_TRIGGER_CLASS } from "@cad/ui/primitives/value-dropdown";
 import { FLOATING_SURFACE_CLASS } from "../../lib/floatingSurface.js";
 import { feaRampGradient } from "./fieldResult.js";
+import { fieldWord } from "./fea/fields.js";
 import { COLOUR_MAPS } from "./colourMaps.js";
 
 // No field: the part as it is shaped, uncoloured (the platform's Geometry).
-// The row chosen is marked at its left edge, as the platform marks it, besides the menu's own check.
-const CHOSEN = "data-[state=checked]:before:absolute data-[state=checked]:before:inset-y-1.5 data-[state=checked]:before:left-0 data-[state=checked]:before:w-0.5 data-[state=checked]:before:rounded-full data-[state=checked]:before:bg-primary";
+// The row chosen is tinted and marked at its left edge, as the platform marks it, besides the menu's own check.
+const CHOSEN = "data-[state=checked]:bg-accent/60 data-[state=checked]:before:absolute data-[state=checked]:before:inset-y-1.5 data-[state=checked]:before:left-0 data-[state=checked]:before:w-0.5 data-[state=checked]:before:rounded-full data-[state=checked]:before:bg-primary";
 export const NO_FIELD = "";
 
 /**
- * A field result's field, picked from under its colour bar as on UniversalAGI's platform: a dropdown reading the field
- * shown, whose list opens upward over the view: Geometry (no field) first, then each group of fields (`fieldGroups`),
+ * A field result's field, picked from under its colour bar as on UniversalAGI's platform: a small dropdown centred under
+ * the bar reading the field shown (each field in plain words, `fieldWord`), whose list opens upward over the view: Geometry (no field) first, then each group of fields (`fieldGroups`),
  * a group's own field and, under it, its parts (x, y, z) and coefficients, open where the field shown is the group's
  * (its own or one of them), or as its chevron last left it. The list stands above the bar, so the bar it explains stays
  * in sight. `value` is the field's attribute, `NO_FIELD` for none; `onChange(attribute)`.
@@ -38,29 +39,29 @@ export function FieldPicker({ groups, value, onChange }) {
   const toggle = (attribute, open) => setOpened((now) => ({ ...now, [attribute]: !open }));
   return <DropdownMenu modal={false} onOpenChange={measure}>
     <DropdownMenuTrigger asChild>
-      <button ref={triggerRef} type="button" aria-label={`${t("fea.resultField")}: ${shown ? shown.name : t("fea.geometry")}`}
-        className={cn(VALUE_DROPDOWN_TRIGGER_CLASS, "pointer-events-auto w-72 max-w-full bg-popover/90 text-foreground backdrop-blur-sm")} data-field-picker="">
-        <span className="min-w-0 flex-1 truncate text-foreground">{shown ? shown.name : t("fea.geometry")}</span>
+      <button ref={triggerRef} type="button" aria-label={`${t("fea.resultField")}: ${shown ? fieldWord(shown) : t("fea.geometry")}`}
+        className={cn(VALUE_DROPDOWN_TRIGGER_CLASS, "pointer-events-auto max-w-64 bg-popover text-foreground shadow-md dark:bg-popover dark:hover:bg-accent")} data-field-picker="">
+        <span className="min-w-0 truncate text-foreground">{shown ? fieldWord(shown) : t("fea.geometry")}</span>
         <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden="true" />
       </button>
     </DropdownMenuTrigger>
     <DropdownMenuContent side="top" align="center" sideOffset={lift} collisionPadding={8} aria-label={t("fea.resultField")}
       className={cn(FLOATING_SURFACE_CLASS, "w-72 max-w-[calc(100vw-1.5rem)] data-[state=closed]:animate-none!")}>
       <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-        <DropdownMenuRadioItem value={NO_FIELD} className={cn(CHOSEN, "text-muted-foreground")}>{t("fea.geometry")}</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value={NO_FIELD} className={CHOSEN}>{t("fea.geometry")}</DropdownMenuRadioItem>
         <DropdownMenuSeparator />
         {groups.map(({ field, members }) => {
           const chosen = field.attribute === value || members.some((member) => member.field.attribute === value);
           const open = members.length > 0 && (opened[field.attribute] ?? chosen);
           return <div key={field.attribute} role="none">
             <div className="flex items-center" role="none">
-              <DropdownMenuRadioItem value={field.attribute} className={cn(CHOSEN, "min-w-0 flex-1")}><span className="truncate">{field.name}</span></DropdownMenuRadioItem>
-              {members.length ? <DropdownMenuItem aria-expanded={open} aria-label={t(open ? "tree.collapse" : "tree.expand", { name: field.name })}
+              <DropdownMenuRadioItem value={field.attribute} className={cn(CHOSEN, "min-w-0 flex-1")}><span className="truncate">{fieldWord(field)}</span></DropdownMenuRadioItem>
+              {members.length ? <DropdownMenuItem aria-expanded={open} aria-label={t(open ? "tree.collapse" : "tree.expand", { name: fieldWord(field) })}
                 className="w-7 shrink-0 justify-center px-0 focus:bg-transparent focus:text-foreground" onSelect={(event) => { event.preventDefault(); toggle(field.attribute, open); }}>
                 <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} aria-hidden="true" />
               </DropdownMenuItem> : null}
             </div>
-            {open ? <div role="group" aria-label={field.name} className="ml-3 border-l border-border pl-1" data-field-members={field.attribute}>
+            {open ? <div role="group" aria-label={fieldWord(field)} className="ml-3 border-l border-border pl-1" data-field-members={field.attribute}>
               {members.map((member) => <DropdownMenuRadioItem key={member.field.attribute} value={member.field.attribute} className={CHOSEN}>
                 <span className="truncate">{member.label}</span>
               </DropdownMenuRadioItem>)}

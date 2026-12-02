@@ -5,7 +5,8 @@ import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMateri
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildGlbDocumentFromBuffer } from '@cad/core/lib/render/glbMeshData.js';
 import { carriesFeaResult, carriesFieldResult } from './fea/generator.js';
-import { feaRamp, fieldGroups, fieldValues, paintPlain, rangeWithEnd, readFieldResult, recolorByField, shownRange, withRange } from './fieldResult.js';
+import { feaRamp, fieldValues, paintPlain, rangeWithEnd, readFieldResult, recolorByField, shownRange, withRange } from './fieldResult.js';
+import { fieldGroups, fieldWord } from './fea/fields.js';
 import { colourMap } from './colourMaps.js';
 
 const { ramp: JET } = colourMap('jet');
@@ -14,8 +15,8 @@ const { ramp: JET } = colourMap('jet');
  * A real field result, not made by hand: `surface-fields.result.glb`, a simulation result converter's quick look
  * (CADx's `simulation_result_show`) of `surface-fields.vtp`, a 2 x 1 x 1 m body in a 20 m/s flow along x with the
  * surface fields a UniversalAGI platform export carries, listed as its wing results list them (Pressure in Pa, the
- * wall shear stress as a vector and as its _x, _y and _z parts, in Pa, Cp and Cf), shown as Pressure. The converter
- * names each field as the platform does and lists them in its order. Loaded as the viewer loads it (GLTFLoader through core's GLB document):
+ * wall shear stress as a vector and as its _x, _y and _z parts, in Pa, Cp and Cf), shown as Pressure, each under the
+ * name the file gives it: the viewer names and groups them (`fea/fields.js`). Loaded as the viewer loads it (GLTFLoader through core's GLB document):
  * one mesh, the surface, each field a lower-cased float attribute, its extras on the mesh, coloured by the ramp's
  * texture at `TEXCOORD_0`.
  */
@@ -49,13 +50,12 @@ describe('a real field result', () => {
     const result = readFieldResult(root)!;
     expect(result.meshes.map((mesh: Mesh) => mesh.userData.name)).toEqual(['surface']);
     expect(result.fields.map((field: any) => [field.attribute, field.name, field.units])).toEqual([
-      ['_pressure', 'Pressure', 'Pa'], ['_cp', 'Pressure Coefficient', ''], ['_wallshearstress', 'Wall Shear Stress', 'Pa'],
-      ['_wallshearstress_x', 'Wall Shear Stress (x)', 'Pa'], ['_wallshearstress_y', 'Wall Shear Stress (y)', 'Pa'],
-      ['_wallshearstress_z', 'Wall Shear Stress (z)', 'Pa'], ['_cf', 'Skin Friction Coefficient', '']]);
+      ['_pressure', 'Pressure', 'Pa'], ['_wallshearstress', 'WallShearStress', 'Pa'], ['_wallshearstress_x', 'WallShearStress_x', 'Pa'],
+      ['_wallshearstress_y', 'WallShearStress_y', 'Pa'], ['_wallshearstress_z', 'WallShearStress_z', 'Pa'], ['_cp', 'Cp', ''], ['_cf', 'Cf', '']]);
     expect(result.fields[0]).toMatchObject({ min: -306.25, component: null, noValue: null });
     expect(result.fields[0].max).toBeCloseTo(240.307, 3);
-    // The picker lists them as the platform does: Pressure with its coefficient, Wall Shear Stress with its parts and its.
-    expect(fieldGroups(result.fields).map(({ field, members }: any) => [field.name, members.map((member: any) => member.label)])).toEqual([
+    // The picker lists them as the platform does, in its words: Pressure with its coefficient, Wall Shear Stress with its parts and its.
+    expect(fieldGroups(result.fields).map(({ field, members }: any) => [fieldWord(field), members.map((member: any) => member.label)])).toEqual([
       ['Pressure', ['Pressure Coefficient']], ['Wall Shear Stress', ['x', 'y', 'z', 'Skin Friction Coefficient']]]);
     expect(result.fields[0].shown).toBe(true);
   });
@@ -68,7 +68,9 @@ describe('a real field result', () => {
     expect(recolorByField(mesh, result.fields[0], JET)).toBe(true);
     // Its texture gives way to the colours written, in every look the viewer dresses it in (core's `surfaceLook.js`).
     expect([mesh.material.map, mesh.material.vertexColors, mesh.userData.cadVertexColors]).toEqual([null, true, true]);
-    for (const field of [result.fields[0], result.fields[1], result.fields[2]]) {
+    const byName = (name: string) => result.fields.find((field: any) => field.name === name)!;
+    const [pressureField, cp, shear] = [byName('Pressure'), byName('Cp'), byName('WallShearStress')];
+    for (const field of [pressureField, cp, shear]) {
       recolorByField(mesh, field, JET);
       const values = Array.from(fieldValues(mesh, field));
       expect(Math.min(...values)).toBeCloseTo(field.min, 3);
@@ -77,11 +79,11 @@ describe('a real field result', () => {
       expect(colourAt(mesh, values.indexOf(Math.max(...values)))).toEqual(bytesOf(feaRamp(1, JET)));
     }
     // Cp is Pressure over the dynamic pressure: the two draw the same colours, the wall shear stress others.
-    recolorByField(mesh, result.fields[0], JET);
+    recolorByField(mesh, pressureField, JET);
     const pressure = Array.from(mesh.geometry.getAttribute('color').array as Uint8Array);
-    recolorByField(mesh, result.fields[1], JET);
+    recolorByField(mesh, cp, JET);
     expect(Array.from(mesh.geometry.getAttribute('color').array as Uint8Array)).toEqual(pressure);
-    recolorByField(mesh, result.fields[2], JET);
+    recolorByField(mesh, shear, JET);
     expect(Array.from(mesh.geometry.getAttribute('color').array as Uint8Array)).not.toEqual(pressure);
   });
 });
@@ -135,11 +137,14 @@ describe('a field result as a writer gives it', () => {
     expect(fields.map((field: any) => [field.attribute, field.shown ?? false])).toEqual([['_p', false], ['_u', true]]);
   });
 
-  it('groups fields under the field they name as their parent, a part named for its group by what tells it apart', () => {
-    const field = (attribute: string, name: string, parent: string | null = null) => ({ attribute, name, parent });
-    expect(fieldGroups([field('_u', 'Velocity'), field('_t', 'T'), field('_u_x', 'Velocity (x)', '_u'), field('_c', 'Courant', '_u'),
-      field('_q', 'Orphan', '_missing')]).map(({ field: head, members }: any) => [head.name, members.map((member: any) => member.label)]))
-      .toEqual([['Velocity', ['x', 'Courant']], ['T', []], ['Orphan', []]]);
+  it('groups and names fields by the platform\'s table from the file\'s own names, whatever order the file lists them in; others after them, as named', () => {
+    const field = (attribute: string, name: string) => ({ attribute, name, component: null });
+    const fields = [field('_t', 'T'), field('_cf', 'Cf'), field('_wallshearstress_x', 'WallShearStress_x'), field('_pressure', 'Pressure'),
+      field('_wallshearstress', 'WallShearStress'), field('_u', 'U')];
+    expect(fieldGroups(fields).map(({ field: head, members }: any) => [fieldWord(head), members.map((member: any) => member.label)]))
+      .toEqual([['Pressure', []], ['Wall Shear Stress', ['x', 'Skin Friction Coefficient']], ['T', []], ['U', []]]);
+    // A part whose group the file does not hold stands alone, in its own words.
+    expect(fieldGroups([field('_cp', 'Cp')]).map(({ field: head }: any) => fieldWord(head))).toEqual(['Pressure Coefficient']);
   });
 
   it('draws a mesh in no field plain: one grey everywhere, once', () => {
