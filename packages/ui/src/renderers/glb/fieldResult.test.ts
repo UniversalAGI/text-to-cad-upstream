@@ -47,7 +47,7 @@ describe('a real field result', () => {
     const root = document.scene;
     expect([carriesFieldResult(root), carriesFeaResult(root)]).toEqual([true, false]);
     const result = readFieldResult(root)!;
-    expect(result.meshes.map((mesh: Mesh) => mesh.userData.name)).toEqual(['surface · Pressure']);
+    expect(result.meshes.map((mesh: Mesh) => mesh.userData.name)).toEqual(['surface']);
     expect(result.fields.map((field: any) => [field.attribute, field.name, field.units])).toEqual([
       ['_pressure', 'Pressure', 'Pa'], ['_cp', 'Pressure Coefficient', ''], ['_wallshearstress', 'Wall Shear Stress', 'Pa'],
       ['_wallshearstress_x', 'Wall Shear Stress (x)', 'Pa'], ['_wallshearstress_y', 'Wall Shear Stress (y)', 'Pa'],
