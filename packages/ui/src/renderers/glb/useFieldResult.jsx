@@ -3,7 +3,7 @@ import { readFileView } from "../kit/shell/fileView.js";
 import { DEFAULT_COLOUR_MAP, colourMap } from "./colourMaps.js";
 
 // The file's view of a field result: the field chosen (null: the one it was painted with; "" none, Geometry), the
-// colour map it is drawn in (null: Jet) and, by attribute, the range typed on the colour bar for each field that has
+// colour map it is drawn in (null: Jet) and, by attribute, the range set on the colour bar for each field that has
 // one (`shownRange`).
 const NO_CHOICE = Object.freeze({ field: null, map: null, ranges: null });
 
@@ -18,7 +18,7 @@ const NO_CHOICE = Object.freeze({ field: null, map: null, ranges: null });
  * throughout.
  *
  * Returns, before the shell: `error` (a field result that does not read: the load's alert, never a plain GLB) and
- * `rendererState` (the field, the map and each field's typed range, the renderer's one slice of the file's view,
+ * `rendererState` (the field, the map and each field's range set on the bar, the renderer's one slice of the file's view,
  * written against the file's fields, so a new result opens on its own); and what is drawn: `overlay(viewport)` and `previewOverlay(raised)` (the
  * bar one playbar up while a routine plays in Preview). `shellRef` is the renderer's, filled once the shell exists: its
  * frames and its view saves.
@@ -40,10 +40,13 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   const value = !result ? "" : choice.field === fv.NO_FIELD || result.fields.some((entry) => entry.attribute === choice.field) ? choice.field : opening;
   const field = result ? result.fields.find((entry) => entry.attribute === value) || null : null;
   const map = colourMap(choice.map);
-  // The range the field is drawn over and its bar reads: one typed for it, else its own.
-  const shown = field ? fv.shownRange(field, choice.ranges) : null;
+  // The range the field is drawn over and its bar reads: one set on the bar for it, else the one it opens over, the
+  // platform's (`openingRange`).
+  const rest = useMemo(() => (field ? fv.openingRange(result.meshes, field) : null), [fv, result, field]);
+  const shown = field ? fv.shownRange(field, choice.ranges, 1, rest) : null;
   const [low, high] = shown?.range || [];
   const [from, to] = shown?.extent || [];
+  const [dataLow, dataHigh] = shown?.data || [];
   const choiceRef = useRef(null);
   choiceRef.current = { field: value, map: map.id, ranges: choice.ranges };
   const rendererState = useMemo(() => (result ? { signatures: { field: signature }, read: () => ({ field: choiceRef.current }) } : null),
@@ -68,12 +71,11 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
     setEdited({ signature, ...choiceRef.current, ...patch });
     shellRef.current?.scheduleStateSave();
   }, [signature, shellRef]);
-  const typed = Boolean(shown?.typed);
-  // The bar, in the view and in Preview, its ends typed: each field's range its own.
+  // The bar, in the view and in Preview, its ends dragged or typed: each field's range its own.
   const bar = useMemo(() => (field ? ({ raised = false, scheme = null, picker = null } = {}) => <fv.FeaColourBar ramp={map.ramp} field={field}
-    range={[low, high]} extent={[from, to]} typed={typed} raised={raised} scheme={scheme} picker={picker}
+    range={[low, high]} extent={[from, to]} data={[dataLow, dataHigh]} raised={raised} scheme={scheme} picker={picker}
     onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) })} /> : null),
-  [fv, map, field, low, high, from, to, typed, choose]);
+  [fv, map, field, low, high, from, to, dataLow, dataHigh, choose]);
   const previewOverlay = useMemo(() => (bar ? (raised) => bar({ raised }) : null), [bar]);
 
   if (!result) return { error: read.error, rendererState: null, overlay: null, previewOverlay: null };

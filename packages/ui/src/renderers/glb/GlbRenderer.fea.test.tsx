@@ -121,12 +121,14 @@ it('puts the field and deformation in Study, the view panel\'s, and on the view 
   // The field in Show's words and its range; what it means for the part is the verdict's.
   expect(bar.querySelector('[data-fea-field]')!.textContent).toBe('Stress [MPa]');
   expect(barEnds(bar)).toEqual(['0.0', '47.3']);
-  // On it, only its two ends and Reset (labelled, off: the range is the field's own); no slider, no field select.
+  // On it, only its two ends, their two handles and Reset (labelled, off: the range is the field's own); no field select.
   expect(Array.from(bar.querySelectorAll('input, button')).map(element => element.getAttribute('aria-label')))
     .toEqual(['Reset the von Mises stress range', 'von Mises stress low end', 'von Mises stress high end']);
   expect(screen.getByRole('button', { name: 'Reset the von Mises stress range' }).textContent).toBe('Reset');
   expect(screen.getByRole('button', { name: 'Reset the von Mises stress range' }).hasAttribute('disabled')).toBe(true);
-  expect(bar.querySelectorAll('[role="slider"], [role="combobox"]').length).toBe(0);
+  expect(Array.from(bar.querySelectorAll('[role="slider"]')).map(handle => [handle.getAttribute('aria-label'), handle.getAttribute('aria-valuenow')]))
+    .toEqual([['von Mises stress low end', '0'], ['von Mises stress high end', expect.stringMatching(/^47\.3/)]]);
+  expect(bar.querySelectorAll('[role="combobox"]').length).toBe(0);
   expect(screen.getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
   const study = studyPanel()!;
   // The field in plain words: the file's own name is the colour bar's.
@@ -219,13 +221,13 @@ it('a range typed on the colour bar recolours the part over it, is kept per fiel
   expect(colourBytes(mesh)).toEqual(typed);
   act(() => { vi.advanceTimersByTime(500); });
   expect(save.mock.calls.at(-1)![0].renderer.fea.value.ranges).toEqual({ _von_mises: [0, 25], _displacement: [0, 0.0123456] });
-  // Reset: the field's own range and colours, the other field's range kept.
+  // Reset: the field's own range set, its own colours, the other field's range kept.
   act(() => { fireEvent.click(screen.getByRole('button', { name: 'Reset the von Mises stress range' })); });
   expect(barEnds(bar())).toEqual(['0.0', '47.3']);
   expect(colourBytes(mesh)).toEqual(own);
   act(() => { vi.advanceTimersByTime(500); });
   vi.useRealTimers();
-  expect(save.mock.calls.at(-1)![0].renderer.fea.value.ranges).toEqual({ _displacement: [0, 0.0123456] });
+  expect(save.mock.calls.at(-1)![0].renderer.fea.value.ranges).toEqual({ _von_mises: [0, expect.closeTo(47.3, 1)], _displacement: [0, 0.0123456] });
 });
 
 it('opens with the range kept for each field, a typed one over any load', () => {
@@ -545,7 +547,8 @@ const choose = (combobox: string, option: string) => {
 
 it('What you see is the field, the deformation and the load', () => {
   mount(RESULT);
-  const sliders = screen.getAllByRole('slider');
+  // What you see's sliders, not the colour bar's two handles.
+  const sliders = screen.getAllByRole('slider').filter(slider => !slider.hasAttribute('data-fea-handle'));
   expect(sliders.map(slider => slider.getAttribute('aria-label'))).toEqual(['Deformation scale', 'Load']);
   expect(sliders.map(slider => [slider.getAttribute('aria-valuemin'), slider.getAttribute('aria-valuemax'), slider.getAttribute('aria-valuenow')]))
     .toEqual([['0', '40', '10'], ['0.1', '3', '1']]);
@@ -593,7 +596,7 @@ it('sizes What you see\'s value boxes to hold the whole value, its padding and i
 it('each slider\'s thumb stands at its control\'s value, where that is on its range, not at the left end', () => {
   mount(RESULT);
   const thumb = (name: string) => screen.getByRole('slider', { name });
-  const now = () => screen.getAllByRole('slider').map(slider => slider.getAttribute('aria-valuenow'));
+  const now = () => screen.getAllByRole('slider').filter(slider => !slider.hasAttribute('data-fea-handle')).map(slider => slider.getAttribute('aria-valuenow'));
   // ×10 on 0 to 40 is 25% along; ×1 on 0.1 to 3 is 31%.
   expect(now()).toEqual(['10', '1']);
   expect((thumb('Deformation scale').parentElement as HTMLElement).style.left).toMatch(/^calc\(25% \+ /);

@@ -20,7 +20,7 @@ import { useI18n } from "@cad/ui/i18n";
 import { GLB_DECLINED_LIVE_COMMANDS, GLB_TOOL, GLB_TOOL_MODES } from "./tools.js";
 import { useGlbAnimation } from "./useGlbAnimation.js";
 
-// `ranges`: by attribute, the range typed on the colour bar for each field that has one (`shownRange`).
+// `ranges`: by attribute, the range set on the colour bar for each field that has one (`shownRange`).
 const NO_CHOICE = Object.freeze({ field: null, scale: null, loadScale: null, markers: null, ranges: null });
 // Where each control's value is kept in the file's view: the field and the deformation scale as they always were.
 const DRIVE_KEYS = Object.freeze({ field: "field", deformation: "scale", load_scale: "loadScale" });
@@ -84,8 +84,8 @@ export default function FeaSurface({ view, document, loaded, fv }) {
   const activeScale = fea ? finiteOr(values.deformation, fea.deformationScale) : null;
   // The load as a multiple of the solved one (a linear study scales exactly).
   const loadScale = fea ? finiteOr(values.load_scale, 1) : 1;
-  // The range the field is drawn over and the bar reads: one typed for it, else its own at the load shown.
-  const shown = activeField ? fv.shownRange(activeField, choice.ranges, loadScale) : null;
+  // The range the field is drawn over and the bar reads: one set on the bar for it, else its own at the load shown.
+  const shown = activeField ? fv.shownRange(activeField, choice.ranges, loadScale, null) : null;
   const [low, high] = shown?.range || [];
   const markersOn = typeof choice.markers === "boolean" ? choice.markers : true;
   const choiceRef = useRef(choice);
@@ -166,11 +166,11 @@ export default function FeaSurface({ view, document, loaded, fv }) {
     shellRef.current?.scheduleStateSave();
   }, [signature]);
   // The colour bar, in the view and in Preview: its ends set the range the field is drawn over, Reset puts back its own.
-  const typed = Boolean(shown?.typed);
   const [from, to] = shown?.extent || [];
+  const [dataLow, dataHigh] = shown?.data || [];
   const bar = useMemo(() => (fea ? (raised) => <fv.FeaColourBar ramp={fea.ramp} field={activeField} range={[low, high]} extent={[from, to]}
-    typed={typed} raised={raised} onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, activeField, range) })} /> : null),
-  [fea, activeField, low, high, from, to, typed, choose]);
+    data={[dataLow, dataHigh]} raised={raised} onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, activeField, range) })} /> : null),
+  [fea, activeField, low, high, from, to, dataLow, dataHigh, choose]);
   // The markers built for the result (below), whose kinds Study's gate for them names.
   const [markers, setMarkers] = useState(null);
   const chosenSomething = faces.faces.length > 0 || faces.refs.length > 0;

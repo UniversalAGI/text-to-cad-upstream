@@ -113,14 +113,18 @@ displacement), per field one of `fields.js`, Study's setup in `setup.js`, What y
   the colour bar's range (unless one is typed), every check's value and the displacement drawn are k times the solved ones,
   every "holds" is divided by k, and the verdict can change its word.
 - **A colour bar** at bottom-centre, just above Quick Edit's bar (`glb/FeaColourBar.jsx`, `glb/feaChrome.js`):
-  the field and the range it is drawn over. **Its ends are typed** (the slider control's number field,
-  `kit/inspector/SliderValueField.jsx`): Enter or leaving one applies it and the part recolours over the
+  the field and the range it is drawn over, between **two handles** on the bar, as UniversalAGI's platform has
+  them: each dragged along it or moved by its keys (a slider: the arrows by a hundredth of the bar, Page Up and Page
+  Down by a tenth, Home and End), the two kept a hundredth apart. **Its ends are typed** too (the slider control's
+  number field, `kit/inspector/SliderValueField.jsx`), each under its handle, the two together between their
+  handles ("low – high") where they would meet: Enter or leaving one applies it and the part recolours over the
   range at once, a value past an end taking that end's colour (`shownRange`, `recolorByField`'s `range`);
   Escape puts it back. The number typed is applied whole, however the end rounds it. An entry not applied
-  says why in the row of ends, toward its end (covering nothing, the stack still), the bar as it was: no number, an
+  says why just over the bar, toward its end (covering nothing, the stack still), the bar as it was: no number, an
   empty end, a decimal comma ("Use a point for decimals"), another unit, or an end that would not leave the
-  low end below the high one. Reset, labelled, beside the title, goes back to the field's own range (at the
-  load shown). The range is kept per field in the file's view.
+  low end below the high one. Dragging, keys and typing set one range. Reset, labelled, beside the title, sets the
+  field's own range (at the load shown), and is off while that is the range. A stress result opens on its own
+  range; the range is kept per field in the file's view.
   **Findings** stay in the file for the agent: the viewer raises no alert for them.
 - **Loads and fixtures on the model** (`glb/feaMarkers.js`, one row of `MARKER_KINDS` per kind): arrows
   on each loaded face (one through the middle for a body load) labelled with the amount at the load shown,
@@ -153,10 +157,12 @@ UniversalAGI's platform shows a result:
   drawn takes the map's first colour, one above it its last.
 - **The colour bar** at the view's foot, just above Quick Edit's bar (`glb/FeaColourBar.jsx`): the field's name with
   its units in brackets, the colour map's swatch at its right (its list opens upward, `ColourMapPicker`), the map from
-  the low end of the data to the high end with a mark where the range drawn ends inside it, and the range's two ends
-  under it, each typed (as a stress result's, above) and standing under its mark, Reset beside the title; a reason an
-  entry was refused stands just over the bar. A stress result's bar is the same, in
-  its own ramp, with no swatch. A range typed inside the field's own stands between two marks on the data's range.
+  the low end of the data to the high end with the range drawn between its two handles, and the range's two ends
+  under them, each dragged, moved by its keys or typed (as a stress result's, above), Reset beside the title. A field
+  opens over the platform's range, not its whole one: from the value 2% of its values lie below to the one 95% lie
+  below (`openingRange`, `percentileRange`, the platform's `LOW_PERCENTILE` and `HIGH_PERCENTILE` and its 1024-bin
+  histogram), so the handles stand inside the bar at rest and the part past them is in the map's end colours, as the
+  bar is; Reset sets the data's own range. A stress result's bar is the same, in its own ramp, with no swatch.
 - **The field's dropdown**, a small button centred directly under the bar (`glb/FieldPicker.jsx`): it reads the field
   shown; its list opens upward over the view and above the bar: Geometry (the part plain and lit, no bar), then each
   field with the fields listed under it, the group of the field shown open, a chevron opening or shutting any, the

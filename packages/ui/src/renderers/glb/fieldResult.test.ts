@@ -5,7 +5,7 @@ import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMateri
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildGlbDocumentFromBuffer } from '@cad/core/lib/render/glbMeshData.js';
 import { carriesFeaResult, carriesFieldResult } from './fea/generator.js';
-import { feaRamp, fieldValues, paintPlain, rangeWithEnd, readFieldResult, recolorByField, shownRange, withRange } from './fieldResult.js';
+import { HIGH_PERCENTILE, LOW_PERCENTILE, feaRamp, fieldValues, openingRange, paintPlain, percentileRange, rangeWithEnd, readFieldResult, recolorByField, shownRange, withRange } from './fieldResult.js';
 import { fieldGroups, fieldWord } from './fea/fields.js';
 import { colourMap } from './colourMaps.js';
 
@@ -176,14 +176,14 @@ describe('a field result as a writer gives it', () => {
   });
 });
 
-describe('a range typed on the colour bar', () => {
+describe('a range set on the colour bar', () => {
   // p's three vertices hold -310, 0 and 420; the file painted it over -100 to 100.
   const colours = (mesh: Mesh) => [0, 1, 2].map((index) => colourAt(mesh, index));
 
   it('recolours over the range typed: a value inside it takes its place on the ramp, one past an end that end\'s colour', () => {
     const mesh = layer(EXTRAS, ATTRIBUTES);
     const [p] = readFieldResult(rootOf(mesh))!.fields;
-    recolorByField(mesh, p, RAMP, null, null, null, { range: shownRange(p, null).range });
+    recolorByField(mesh, p, RAMP, null, null, null, { range: shownRange(p, null, 1, null).range });
     const own = colours(mesh);
     // 0 to 840: -310 is below the low end, 0 at it, 420 halfway.
     expect(recolorByField(mesh, p, RAMP, null, null, null, { range: [0, 840] })).toBe(true);
@@ -218,27 +218,57 @@ describe('a range typed on the colour bar', () => {
     }
   });
 
-  it('is kept per field; Reset (none typed) goes back to the field\'s own range, at the load shown', () => {
+  it('is kept per field; with none set, a field is drawn over the range it opens over, else its own, at the load shown', () => {
     const mesh = layer(EXTRAS, ATTRIBUTES);
     const [p, u] = readFieldResult(rootOf(mesh))!.fields;
-    expect(shownRange(p, null)).toEqual({ range: [-100, 100], typed: false, extent: [-100, 100] });
-    expect(shownRange(u, null, 2)).toEqual({ range: [0, 10], typed: false, extent: [0, 10] });
+    expect(shownRange(p, null, 1, null)).toEqual({ range: [-100, 100], data: [-100, 100], extent: [-100, 100] });
+    expect(shownRange(p, null, 1, [-50, 80])).toEqual({ range: [-50, 80], data: [-100, 100], extent: [-100, 100] });
+    expect(shownRange(u, null, 2, null)).toEqual({ range: [0, 10], data: [0, 10], extent: [0, 10] });
     let ranges = withRange(null, p, [0, 50]);
     ranges = withRange(ranges, u, [1, 2]);
-    expect([shownRange(p, ranges), shownRange(u, ranges)]).toEqual([{ range: [0, 50], typed: true, extent: [-100, 100] },
-      { range: [1, 2], typed: true, extent: [0, 5] }]);
-    // A typed range is the person's, whatever the load.
-    expect(shownRange(p, ranges, 2)).toEqual({ range: [0, 50], typed: true, extent: [-200, 200] });
-    // A range typed past the field's own: the bar spans both.
-    expect(shownRange(p, withRange(null, p, [-500, 50])).extent).toEqual([-500, 100]);
-    ranges = withRange(ranges, p, null);
-    expect([shownRange(p, ranges), shownRange(u, ranges)]).toEqual([{ range: [-100, 100], typed: false, extent: [-100, 100] },
-      { range: [1, 2], typed: true, extent: [0, 5] }]);
+    expect([shownRange(p, ranges, 1, [-50, 80]), shownRange(u, ranges, 1, null)]).toEqual([{ range: [0, 50], data: [-100, 100], extent: [-100, 100] },
+      { range: [1, 2], data: [0, 5], extent: [0, 5] }]);
+    // A range set is the person's, whatever the load.
+    expect(shownRange(p, ranges, 2, null)).toEqual({ range: [0, 50], data: [-200, 200], extent: [-200, 200] });
+    // A range set past the field's own: the bar spans both.
+    expect(shownRange(p, withRange(null, p, [-500, 50]), 1, null).extent).toEqual([-500, 100]);
+    // Reset sets the data's own range.
+    ranges = withRange(ranges, p, shownRange(p, ranges, 1, null).data);
+    expect([shownRange(p, ranges, 1, [-50, 80]), shownRange(u, ranges, 1, null)]).toEqual([{ range: [-100, 100], data: [-100, 100], extent: [-100, 100] },
+      { range: [1, 2], data: [0, 5], extent: [0, 5] }]);
     recolorByField(mesh, p, RAMP, null, null, null, { range: [0, 50] });
     const typed = colours(mesh);
-    recolorByField(mesh, p, RAMP, null, null, null, { range: shownRange(p, ranges).range });
+    recolorByField(mesh, p, RAMP, null, null, null, { range: shownRange(p, ranges, 1, null).range });
     expect(colours(mesh)).not.toEqual(typed);
     expect(colours(mesh)).toEqual([bytesOf(feaRamp(0, RAMP)), bytesOf(feaRamp(128 / 255, RAMP)), bytesOf(feaRamp(1, RAMP))]);
+  });
+
+  it('opens a field over the platform\'s range: from the value 2% of its values lie below to the one 95% lie below, read off its histogram', () => {
+    expect([LOW_PERCENTILE, HIGH_PERCENTILE]).toEqual([0.02, 0.95]);
+    // 0 to 999 once each: the 20th and the 950th, to the platform's two bins (999 / 1024 each).
+    const ramp = Float32Array.from({ length: 1000 }, (_, index) => index);
+    const [low, high] = percentileRange(ramp, LOW_PERCENTILE, HIGH_PERCENTILE)!;
+    expect(Math.abs(low - 20)).toBeLessThanOrEqual(2);
+    expect(Math.abs(high - 950)).toBeLessThanOrEqual(2);
+    // A value not held is not counted; one value throughout is its own range; none held, no range.
+    expect(percentileRange(Float32Array.from([Number.NaN, 3, 3]), LOW_PERCENTILE, HIGH_PERCENTILE)).toEqual([3, 3]);
+    expect(percentileRange(Float32Array.from([Number.NaN]), LOW_PERCENTILE, HIGH_PERCENTILE)).toBeNull();
+    // A few far values do not stretch it: 990 values in 0..1 and ten at 1000.
+    const spiked = Float32Array.from({ length: 1000 }, (_, index) => (index < 990 ? index / 990 : 1000));
+    expect(percentileRange(spiked, LOW_PERCENTILE, HIGH_PERCENTILE)![1]).toBeLessThan(2);
+  });
+
+  it('opens a real result\'s Pressure over the platform\'s range, every mesh\'s values counted', async () => {
+    const document = await buildGlbDocumentFromBuffer(fixture('surface-fields.result.glb').buffer, {});
+    const result = readFieldResult(document.scene)!;
+    const [pressure] = result.fields;
+    const values = result.meshes.flatMap((mesh) => Array.from(fieldValues(mesh, pressure))).sort((a, b) => a - b);
+    const [low, high] = openingRange(result.meshes, pressure)!;
+    const bin = (values.at(-1)! - values[0]) / 1024;
+    expect(Math.abs(low - values[Math.floor(values.length * 0.02)])).toBeLessThanOrEqual(2 * bin);
+    expect(Math.abs(high - values[Math.ceil(values.length * 0.95) - 1])).toBeLessThanOrEqual(2 * bin);
+    // Its lowest 2% all hold its least value, so the range opens at the data's low end, and well below its high one.
+    expect([low, high < values.at(-1)! - 50]).toEqual([values[0], true]);
   });
 
   it('draws over the number typed, whole, not the end as it shows it', () => {
@@ -258,7 +288,7 @@ describe('a range typed on the colour bar', () => {
     expect(rangeWithEnd([-100, 100], 1, -150)).toBeNull();
     expect(rangeWithEnd([-100, 100], 1, Number.NaN)).toBeNull();
     const p = { ...readFieldResult(rootOf(layer(EXTRAS, ATTRIBUTES)))!.fields[0] };
-    for (const saved of [[5, 1], [1, 1], ['a', 2], [1], 'x']) expect(shownRange(p, { _p: saved }).typed).toBe(false);
+    for (const saved of [[5, 1], [1, 1], ['a', 2], [1], 'x']) expect(shownRange(p, { _p: saved }, 1, null).range).toEqual([-100, 100]);
     expect(withRange('x', p, [0, 1])).toEqual({ _p: [0, 1] });
   });
 });

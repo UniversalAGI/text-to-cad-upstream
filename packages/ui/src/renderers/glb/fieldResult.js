@@ -286,24 +286,73 @@ export function recolorByField(mesh, field, ramp, highlight = null, parts = null
   return true;
 }
 
+// The share of a field's values below the low end of the range it opens over, and below its high end: UniversalAGI's
+// platform's defaults (`computeFieldStats` in its `lib/colormap.ts`), so the few highest and lowest values (a stagnation
+// point, a sharp edge) do not wash out the rest.
+export const LOW_PERCENTILE = 0.02;
+export const HIGH_PERCENTILE = 0.95;
+// The platform's histogram: its bins, so the ends are those it finds.
+const PERCENTILE_BINS = 1024;
+
 /**
- * The range a field is drawn over and its colour bar reads: the one a person typed for it (`ranges`, by attribute,
- * as the file's view keeps them: two finite numbers, the low one below) where there is one, else the field's own at
- * `scale` times its values (a load's). `{ range: [low, high], typed, extent }`, `extent` what the bar spans: the
- * field's own range and the range drawn together, so a typed range inside the field's own stands between two marks.
+ * The range a field opens over, by the platform's rule: from the value `low` of `values` lie below (`LOW_PERCENTILE`) to
+ * the one `high` lie below (`HIGH_PERCENTILE`), read off a histogram of 1024 bins over the values' own extent, as the
+ * platform reads it. A value not held (NaN) is not counted. `[min, max]` where every value is one; null where none is
+ * held.
  */
-export function shownRange(field, ranges, scale = 1) {
-  const own = [field.min * scale, field.max * scale];
-  const typed = ranges?.[field.attribute];
-  const range = Array.isArray(typed) && typed.length === 2 && typed.every(Number.isFinite) && typed[0] < typed[1] ? [typed[0], typed[1]] : null;
-  return range ? { range, typed: true, extent: [Math.min(own[0], range[0]), Math.max(own[1], range[1])] } : { range: own, typed: false, extent: own };
+export function percentileRange(values, low, high) {
+  let [min, max, count] = [Infinity, -Infinity, 0];
+  for (const value of values) {
+    if (value !== value) continue;
+    if (value < min) min = value;
+    if (value > max) max = value;
+    count += 1;
+  }
+  if (!count) return null;
+  const span = max - min;
+  if (span === 0) return [min, max];
+  const bins = new Uint32Array(PERCENTILE_BINS);
+  const scale = (PERCENTILE_BINS - 1) / span;
+  for (const value of values) {
+    if (value === value) bins[Math.min(Math.max(Math.floor((value - min) * scale), 0), PERCENTILE_BINS - 1)] += 1;
+  }
+  const [lowTarget, highTarget] = [Math.floor(count * low), Math.ceil(count * high)];
+  let [seen, from, to] = [0, null, max];
+  for (let bin = 0; bin < PERCENTILE_BINS; bin += 1) {
+    seen += bins[bin];
+    if (from === null && seen >= lowTarget) from = min + (bin / PERCENTILE_BINS) * span;
+    if (seen >= highTarget) { to = min + ((bin + 1) / PERCENTILE_BINS) * span; break; }
+  }
+  return [from ?? min, to];
 }
 
-/** `ranges` with `range` typed for `field`, or with none for it (null: back to its own). */
+/** The range a field result's `field` opens over: `percentileRange` of its values on every mesh that holds it. */
+export function openingRange(meshes, field) {
+  const parts = meshes.map((mesh) => fieldValues(mesh, field));
+  const values = new Float32Array(parts.reduce((sum, part) => sum + part.length, 0));
+  parts.reduce((at, part) => (values.set(part, at), at + part.length), 0);
+  return percentileRange(values, LOW_PERCENTILE, HIGH_PERCENTILE);
+}
+
+/**
+ * The range a field is drawn over and its colour bar reads: the one set on the bar for it (`ranges`, by attribute, as
+ * the file's view keeps them: two finite numbers, the low one below; typed, dragged or Reset) where there is one, else
+ * the one it opens over (`rest`: a field result's `percentileRange`; null, the field's own). `scale` times its values (a
+ * load's). `{ range: [low, high], data, extent }`: `data` the field's own range, `extent` what the bar spans, the
+ * field's own range and the range drawn together.
+ */
+export function shownRange(field, ranges, scale, rest) {
+  const data = [field.min * scale, field.max * scale];
+  const set = ranges?.[field.attribute];
+  const range = Array.isArray(set) && set.length === 2 && set.every(Number.isFinite) && set[0] < set[1] ? [set[0], set[1]]
+    : rest && rest[0] < rest[1] ? [rest[0], rest[1]] : data;
+  return { range, data, extent: [Math.min(data[0], range[0]), Math.max(data[1], range[1])] };
+}
+
+/** `ranges` with `range` set for `field`. */
 export function withRange(ranges, field, range) {
   const next = ranges && typeof ranges === "object" && !Array.isArray(ranges) ? { ...ranges } : {};
-  if (range) next[field.attribute] = range;
-  else delete next[field.attribute];
+  next[field.attribute] = range;
   return next;
 }
 
