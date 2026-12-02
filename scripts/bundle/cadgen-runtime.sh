@@ -159,13 +159,12 @@ build_viewer_client() {
   local target="$1" package_manager
   # Node builds the client; it is not a runtime requirement of the wheel.
   require_command node
-  require_command rsync
   [ -f "$VIEWER_APP_DIR/package.json" ] || { echo "Missing viewer app: $VIEWER_APP_DIR" >&2; exit 1; }
   package_manager="$(resolve_viewer_package_manager)"
   require_command "$package_manager"
   # A plain production build: no sourcemaps. They were 17 MB of a 22 MB runtime for a
   # debugging session that happens in this repo, not inside an installed wheel. The
-  # rsync below also excludes *.map, so a dist built WITH maps still bundles clean.
+  # copy below also drops *.map, so a dist built WITH maps still bundles clean.
   case "$package_manager" in
     pnpm) CI=true pnpm --dir "$VIEWER_APP_DIR" run build ;;
     npm)  npm --prefix "$VIEWER_APP_DIR" run build ;;
@@ -181,7 +180,8 @@ build_viewer_client() {
   fi
   rm -rf "$target"
   mkdir -p "$target"
-  rsync -a --delete --exclude "*.map" "$VIEWER_APP_DIR/dist/" "$target/"
+  cp -a "$VIEWER_APP_DIR/dist/." "$target/"
+  find "$target" -name "*.map" -type f -delete
 }
 
 # --- the CAD app an agent host renders ------------------------------------------------

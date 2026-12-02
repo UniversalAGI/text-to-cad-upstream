@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -130,6 +131,73 @@ class ViewerPackageManagerIsDecidedByTheLockfileTest(unittest.TestCase):
 
     def test_with_no_lockfile_at_all_it_still_answers(self) -> None:
         self.assertIn(resolved_viewer_package_manager(), {"npm", "pnpm"})
+
+
+def _bundler_function(bundler: str, name: str) -> str:
+    match = re.search(rf"^{name}\(\) \{{.*?^\}}\n", bundler, re.DOTALL | re.MULTILINE)
+    if match is None:
+        raise AssertionError(f"{name} is gone from the Viewer bundler")
+    return match.group(0)
+
+
+class ViewerClientIsCopiedWithoutRsyncTest(unittest.TestCase):
+    def test_the_built_client_is_staged_without_its_maps_and_without_rsync(self) -> None:
+        # Windows' Git Bash has no rsync, and CADx's runtime build fetched one from the MSYS2
+        # mirror, which failed a release when the mirror did. The bundler's own function, run
+        # with only the tools it names on PATH (no rsync), stages the built client: every file
+        # but the source maps, and nothing left over from an earlier stage.
+        bundler = VIEWER_BUNDLER.read_text(encoding="utf-8")
+        functions = "".join(
+            _bundler_function(bundler, name)
+            for name in ("require_command", "resolve_viewer_package_manager", "build_viewer_client")
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            bin_dir = root / "bin"
+            viewer_dir = root / "apps" / "web"
+            dist = viewer_dir / "dist"
+            target = root / "stage"
+            (dist / "assets").mkdir(parents=True)
+            bin_dir.mkdir()
+            (viewer_dir / "package.json").write_text("{}", encoding="utf-8")
+            (root / "package-lock.json").touch()
+            (dist / "index.html").write_text("<!doctype html>", encoding="utf-8")
+            (dist / "index.js.map").write_text("{}", encoding="utf-8")
+            (dist / "assets" / "app.js").write_text("app", encoding="utf-8")
+            (dist / "assets" / "app.js.map").write_text("{}", encoding="utf-8")
+            (target / "stale").mkdir(parents=True)
+            for command in ("node", "npm", "pnpm"):
+                executable = bin_dir / command
+                executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                executable.chmod(0o755)
+            for command in ("cp", "find", "rm", "mkdir"):
+                found = shutil.which(command)
+                if found is None:
+                    raise AssertionError(f"{command} is not on this machine's PATH")
+                (bin_dir / command).symlink_to(found)
+
+            env = {
+                "PATH": str(bin_dir),
+                "REPO_ROOT": str(root),
+                "VIEWER_APP_DIR": str(viewer_dir),
+                "VIEWER_PACKAGE_MANAGER": "",
+            }
+            subprocess.run(
+                [
+                    shutil.which("bash") or "bash",
+                    "-c",
+                    f"set -euo pipefail\n{functions}\nbuild_viewer_client \"$1\"",
+                    "bundler",
+                    str(target),
+                ],
+                check=True,
+                capture_output=True,
+                env=env,
+                text=True,
+            )
+
+            staged = sorted(path.relative_to(target).as_posix() for path in target.rglob("*"))
+            self.assertEqual(["assets", "assets/app.js", "index.html"], staged)
 
 
 class StaleRuntimeEntriesArePrunedTest(unittest.TestCase):
