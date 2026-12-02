@@ -42,7 +42,7 @@ export default {
   "fea.results": "結果",
   "fea.geometry": "形状",
   "fea.colourMap": "配色",
-  "fea.surfaceView": "サーフェス表示",
+  "fea.surfaceView": "表面",
   "fea.surfaceSmooth": "スムーズ",
   "fea.surfaceComputed": "計算どおり",
   "fea.surfaceSmoothHint": "スムーズ: 三角形が接する点で値を平均（鋭い稜線は越えない）",

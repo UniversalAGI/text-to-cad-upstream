@@ -124,10 +124,12 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
 
   // ---- Preview: its own scene, the editor's sibling over its geometry, and its own routine ---
   // A CAM result's drawing (`camView.jsx`) is the tools view's, beside the scene, never in it: Preview shows the part
-  // as the view had it, with the file's own routines (none).
+  // as the view had it, with the file's own routines (none). A field result's colour bar is Preview's too.
   const previewScene = usePreviewScene(scene, previewing);
   const previewAnimation = useGlbAnimation(previewScene?.document || null, () => shell.frame.previewViewRef.current?.requestRender?.());
-  const previewView = useMemo(() => ({ scene: previewScene, animation: previewAnimation }), [previewScene, previewAnimation]);
+  const fieldBar = fieldResult.previewOverlay;
+  const previewView = useMemo(() => ({ scene: previewScene, animation: previewAnimation,
+    ...(fieldBar ? { overlay: () => fieldBar(Boolean(previewAnimation)) } : {}) }), [previewScene, previewAnimation, fieldBar]);
 
   // Export converts the file shown to the other two mesh kinds: its path names it and the bytes on
   // screen (their catalog hash) are its revision; the server refuses a file that has changed since.
@@ -174,7 +176,7 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
   // of one node has its one row, and one with no node its one row too, the file's, which picks nothing.
   const tree = useMemo(() => (scene ? scene.nodeTree?.length ? scene.nodeTree : [{ id: "file", label: view.file.name, part: null, children: [] }] : null),
     [scene, view.file.name]);
-  // A field result's Results comes first, the tab the file opens on, so its colours are never shown without their bar.
+  // A field result's Results comes first, the tab the file opens on.
   const sidebar = <>
     {fieldResult.panel}
     <SceneTreeSection tree={tree} selection={selection} active={!previewing}

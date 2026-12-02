@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@cad/ui/utils";
 import { useI18n } from "@cad/ui/i18n";
@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioG
 import { FieldLabel } from "@cad/ui/primitives/field-label";
 import { FLOATING_SURFACE_CLASS } from "../../lib/floatingSurface.js";
 import ToolPanel from "../kit/tools/ToolPanel.jsx";
+import { useFlatPanel, useFlatPanelSection } from "../kit/shell/FlatPanel.jsx";
 import { PANEL_DROPDOWN_CLASS, PanelSelectRow } from "../kit/inspector/panelRows.jsx";
 import { ColourBar } from "./FeaColourBar.jsx";
 import { feaRampGradient } from "./fieldResult.js";
@@ -20,9 +21,9 @@ const CHOSEN = "data-[state=checked]:bg-accent/60 data-[state=checked]:before:ab
 export const NO_FIELD = "";
 /** The section's id, under which the panel keeps it as a tab. */
 export const FIELD_RESULT_PANEL_ID = "results";
-// The panel's settings row (`PanelSelectRow`'s), its dropdown at least half the row; its label gives way (truncates) in
-// a narrow panel rather than push the dropdown past the panel's edge.
-const ROW_COLUMNS = "grid-cols-[minmax(0,1fr)_minmax(50%,max-content)]";
+// The panel's settings row (`PanelSelectRow`'s): the label and its dropdown each half the row, the label never cut (its
+// words fit the panel's narrowest), the dropdown's value cut first where it is long.
+const ROW_COLUMNS = "grid-cols-[minmax(max-content,1fr)_minmax(0,1fr)]";
 const SETTINGS_ROW_CLASS = `grid h-control min-w-0 ${ROW_COLUMNS} items-center gap-2`;
 
 /**
@@ -84,23 +85,33 @@ const SWATCHES = Object.freeze(Object.fromEntries(COLOUR_MAPS.map((map) => [map.
 const SURFACE_VIEW_WORDS = Object.freeze({ smooth: ["fea.surfaceSmooth", "fea.surfaceSmoothHint"], computed: ["fea.surfaceComputed", "fea.surfaceComputedHint"] });
 
 /**
- * A field result's section of the file sidebar, **Results**, the one place its colours are read and set, open as the
- * file opens (its first tab): the field (`FieldPicker`), then the colour bar (`ColourBar`: its title, the ramp between
- * its two handles, the typed ends and Reset), then the colour scheme the part and the bar are drawn in (each map's
- * swatch and name, `COLOUR_MAPS`) and the surface view (Smooth: the values averaged where the mesh's triangles meet; As
- * computed: each triangle the value the file stores, `fieldSurface.js`), each the panel's settings row (`PanelSelectRow`).
- * Geometry, no field, has the field's row alone.
+ * A field result's section of the file sidebar, **Results**, where its colours are set, its first tab so the file opens
+ * on it: the field (`FieldPicker`), then the colour bar (`ColourBar`: its title, the ramp between its two handles, the
+ * typed ends and Reset), then the colour scheme the part and the bar are drawn in (each map's swatch and name,
+ * `COLOUR_MAPS`) and the surface view (Smooth: the values averaged where the mesh's triangles meet; As computed: each
+ * triangle the value the file stores, `fieldSurface.js`), each the panel's settings row (`PanelSelectRow`). Geometry, no
+ * field, has the field's row alone.
+ *
+ * It says whether it is on screen (`onShown`: the panel open, not put away for Preview, and Results the tab in front,
+ * `useFlatPanelSection`), so the bar is drawn in one place at a time: here while it is, over the view while it is not
+ * (`useFieldResult.jsx`).
  *
  * @param {{ groups: object[], value: string, onField(attribute: string): void, bar: object | null, map: string,
- *   onMap(id: string): void, view: string, onView(id: string): void }} props  `bar`: `ColourBar`'s props, null for Geometry.
+ *   onMap(id: string): void, view: string, onView(id: string): void, onShown(shown: boolean): void }} props
+ *   `bar`: `ColourBar`'s props, null for Geometry.
  */
-export function FieldResultSection({ groups, value, onField, bar, map, onMap, view, onView }) {
+export function FieldResultSection({ groups, value, onField, bar, map, onMap, view, onView, onShown }) {
   const { t } = useI18n();
+  const inPanel = useFlatPanel() !== null;
+  const shown = useFlatPanelSection(FIELD_RESULT_PANEL_ID) && inPanel;
+  // Before the frame is painted, so the bar never shows in both places, nor in neither.
+  useLayoutEffect(() => { onShown(shown); }, [onShown, shown]);
+  useLayoutEffect(() => () => onShown(false), [onShown]);
   return <ToolPanel id={FIELD_RESULT_PANEL_ID} title={t("fea.results")} label={t("fea.results")} fit="fixed" collapsible={false}>
     <div className="flex min-w-0 flex-col gap-2 pb-2" data-field-result="">
       <FieldPicker groups={groups} value={value} onChange={onField} />
+      {bar && shown ? <ColourBar {...bar} inline /> : null}
       {bar ? <>
-        <ColourBar {...bar} inline />
         <PanelSelectRow label={t("fea.colourMap")} value={map} onChange={onMap} className={ROW_COLUMNS}
           options={COLOUR_MAPS.map((entry) => ({ value: entry.id, label: entry.label, Icon: SWATCHES[entry.id] }))}
           triggerProps={{ "data-colour-map-picker": "" }} />
