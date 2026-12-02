@@ -16,11 +16,13 @@ def folder_models(registry, root: str) -> dict:
 
 
 def folders_models(registry, roots: list[str]) -> dict:
-    """``{roots: {<root as asked>: [{id, name, script, kind, updated}]}}`` for the folders ``roots``, from
+    """``{roots: {<root as asked>: [{id, name, script, kind, parts, updated}]}}`` for the folders ``roots``, from
     one read of the registry. A root may be spelled any way: it is resolved as the registry's paths
     are, so ``/tmp`` and ``/private/tmp`` are one folder. ``script`` is relative to its folder, with
     ``/``; ``kind`` is ``part`` or ``assembly`` as the last build's facts count its parts (None before
-    the engine has them); ``updated`` is when it was last built."""
+    the engine has them); ``parts`` its document's parts as those facts keep them, each part's geometry
+    key with how many times it is placed (``delta``'s ``shapes``; None before the engine has them);
+    ``updated`` is when it was last built."""
     from cad_server.engine import registry as registering
 
     if not roots or any(not root or not os.path.isabs(root) for root in roots):
@@ -45,6 +47,7 @@ def folders_models(registry, roots: list[str]) -> dict:
                 "name": record.get("name") or record.get("entry") or script.stem,
                 "script": script.relative_to(folders[root]).as_posix(),
                 "kind": None if not isinstance(parts, int) else "assembly" if parts > 1 else "part",
+                "parts": facts.get("shapes"),
                 "updated": record.get("built"),
             })
     for models in found.values():

@@ -63,8 +63,8 @@ class FolderModels(unittest.TestCase):
 
     def test_a_folder_lists_its_models_whatever_its_spelling_and_however_many_others_there_are(self):
         expected = [
-            {"id": self.rig["id"], "name": "rig", "script": "assemblies/rig.py", "kind": "assembly", "updated": 1761555700.0},
-            {"id": self.plate["id"], "name": "plate", "script": "parts/plate.py", "kind": "part", "updated": 1761555600.5},
+            {"id": self.rig["id"], "name": "rig", "script": "assemblies/rig.py", "kind": "assembly", "parts": None, "updated": 1761555700.0},
+            {"id": self.plate["id"], "name": "plate", "script": "parts/plate.py", "kind": "part", "parts": None, "updated": 1761555600.5},
         ]
         for spelled in (str(self.project), os.path.realpath(self.project), str(self.project) + "/"):
             self.assertEqual(folder_models(self.registry, spelled), {"models": expected})
