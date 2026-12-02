@@ -66,7 +66,7 @@ it('past the first few, the rest are one "+N more" chip: a narrow list whose row
   fireEvent.click(screen.getByRole('button', { name: '+2 more' }));
   const list = within(screen.getByRole('dialog', { name: 'More references' }));
   const row = list.getByRole('button', { name: 'base · face 6' });
-  fireEvent.pointerEnter(row.closest('li')!, { pointerType: 'mouse' });
+  fireEvent.pointerMove(row.closest('li')!, { pointerType: 'mouse' });
   expect(onHover).toHaveBeenLastCalledWith(true);
   fireEvent.pointerDown(row, { pointerType: 'mouse' });
   fireEvent.click(row);

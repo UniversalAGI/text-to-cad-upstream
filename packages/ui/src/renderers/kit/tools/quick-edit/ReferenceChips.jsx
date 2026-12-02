@@ -32,7 +32,8 @@ import { useI18n } from "@cad/ui/i18n";
  * @property {string} [glyphColor]  The glyph's colour, where it has its own (a measurement's); else muted.
  * @property {string} [text]  The words beside an icon, where they are shorter than its accessible `label`.
  * @property {() => void} [onRemove]  Drops these picks from the selection.
- * @property {(on: boolean) => void} [onHover]  Lights these picks in the view while the pointer is on the chip.
+ * @property {(on: boolean) => void} [onHover]  Lights these picks in the view while the pointer is on the chip or its card
+ *   is open, and no longer once the chip goes.
  * @property {string} [group]  The kind of thing it names, which Quick Edit groups its chips by (`groupReferenceChips`):
  *   one of `CHIP_GROUPS`, the renderer's to say; absent, its glyph's (a solid's `part`, the pen's `drawing`).
  * @property {number} [count]  How many picks it stands for (a run of faces on one part), 1 when absent.
@@ -116,18 +117,33 @@ const CHIP_REMOVE_CLASS = "cad-hit flex size-glyph-sm shrink-0 items-center just
 const POPOVER_CLASS = cn(FLOATING_SURFACE_CLASS, "p-0 text-xs data-[state=closed]:animate-none!");
 const LIST_STYLE = { maxHeight: "calc(var(--radix-popover-content-available-height, 32rem) - 0.5rem)" };
 
-function useHoverOpen(card) {
+function useHoverOpen(card, onHover) {
   const [open, setOpen] = useState(false);
+  const [pointed, setPointed] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   const settle = (next, delay) => { clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(next), delay); };
+  useLit(pointed || (open && card), onHover);
   return {
     open: open && card, setOpen,
-    // A mouse only: a touch opens the card by its press.
-    enter: event => { if (event.pointerType === "mouse" && card) settle(true, OPEN_DELAY_MS); },
+    // A mouse only (a touch opens the card by its press), moving on the chip: a chip that slid under a resting pointer,
+    // as the chips after a removed one do, is not pointed at, so nothing opens or lights by itself.
+    move: event => { if (event.pointerType !== "mouse" || pointed) return; setPointed(true); if (card) settle(true, OPEN_DELAY_MS); },
     stay: event => { if (event.pointerType === "mouse") clearTimeout(timer.current); },
-    leave: event => { if (event.pointerType === "mouse") settle(false, CLOSE_DELAY_MS); },
+    leave: event => { if (event.pointerType === "mouse") { setPointed(false); settle(false, CLOSE_DELAY_MS); } },
   };
+}
+
+// A chip's picks lit (`onHover`) while `lit`, and no longer once the chip goes: a chip that leaves the page under the
+// pointer, or with its card open, leaves nothing lit behind.
+function useLit(lit, onHover) {
+  const latest = useRef(onHover);
+  latest.current = onHover;
+  useEffect(() => {
+    if (!lit) return undefined;
+    latest.current?.(true);
+    return () => latest.current?.(false);
+  }, [lit]);
 }
 
 /**
@@ -171,7 +187,7 @@ const copyChip = (flash, chip) => flash.copy(typeof chip.copy === "function" ? c
 function useChip(chip) {
   const { t } = useI18n();
   const card = Boolean(chip.detail);
-  const hover = useHoverOpen(card);
+  const hover = useHoverOpen(card, chip.onHover);
   const flash = useCopyFlash();
   const label = useRef(null);
   const anchor = useRef(null);
@@ -188,8 +204,8 @@ function useChip(chip) {
     surface: {
       ref: anchor,
       "data-quick-edit-ref": chip.key,
-      onPointerEnter: event => { if (event.pointerType === "mouse") chip.onHover?.(true); hover.enter(event); },
-      onPointerLeave: event => { if (event.pointerType === "mouse") chip.onHover?.(false); hover.leave(event); },
+      onPointerMove: hover.move,
+      onPointerLeave: hover.leave,
     },
     // A chip with a card says so, and whether it is open: an open card owns Escape (`lib/popups.js`), so one Escape
     // closes it and nothing else.
@@ -208,10 +224,19 @@ function useChip(chip) {
   };
 }
 
+// Where the keyboard goes from a chip's X once the chip is gone: the chip after it, else the one before it. Focus opens
+// nothing (a card opens on a press), so the person carries on along the row.
+function neighbourOf(remove) {
+  const surface = remove.closest("[data-quick-edit-ref]");
+  const neighbour = surface?.nextElementSibling ?? surface?.previousElementSibling;
+  return neighbour?.matches("button") ? neighbour : neighbour?.querySelector("button");
+}
+
 function RemoveButton({ chip }) {
   const { t } = useI18n();
   return chip.onRemove ? <button type="button" className={CHIP_REMOVE_CLASS} aria-label={t("chip.remove", { name: chip.label })}
-    onClick={() => { chip.onHover?.(false); chip.onRemove(); }}><X className="size-3" aria-hidden="true" /></button> : null;
+    onClick={event => { const neighbour = neighbourOf(event.currentTarget); chip.onHover?.(false); chip.onRemove(); neighbour?.focus(); }}>
+    <X className="size-3" aria-hidden="true" /></button> : null;
 }
 
 // A chip's card: what the view says of it (`ItemDetail.jsx`), the one place a pick is read in detail.
@@ -254,13 +279,12 @@ function Chip({ chip }) {
 // A group of several picks of one kind: its count, its list on a rest of the pointer or a press, its X dropping them all.
 function GroupChip({ chip }) {
   const { t } = useI18n();
-  const hover = useHoverOpen(true);
+  const hover = useHoverOpen(true, chip.onHover);
   const place = useCardPlace();
   return <Popover open={hover.open} onOpenChange={hover.setOpen}>
     <PopoverAnchor asChild>
       <span className={CHIP_CLASS} data-quick-edit-ref={chip.key} data-quick-edit-group={chip.group}
-        onPointerEnter={event => { if (event.pointerType === "mouse") chip.onHover?.(true); hover.enter(event); }}
-        onPointerLeave={event => { if (event.pointerType === "mouse") chip.onHover?.(false); hover.leave(event); }}>
+        onPointerMove={hover.move} onPointerLeave={hover.leave}>
         <button type="button" className={cn(CHIP_LABEL_CLASS, "cursor-pointer")} aria-label={chip.label} aria-haspopup="dialog" aria-expanded={hover.open}
           onClick={() => hover.setOpen(open => !open)}><ChipText chip={chip} /></button>
         <RemoveButton chip={chip} />
