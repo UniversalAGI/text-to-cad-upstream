@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { encodeBase64 } from '@cad/core/client';
 import { createPromptContext, referencePart } from '@cad/core/prompt';
-import { createBridge, HostError, type ToolResult } from './bridge';
+import { createBridge, HostError, MAX_REQUESTS_IN_FLIGHT, type ToolResult } from './bridge';
 import { frameClipboard } from './clipboard';
 import { chatReach, createChatPromptContext } from './prompt';
 import { createServer, ServerError, type SyncReply, type SyncRequest, type ViewEvent } from './server';
 import { createViewSync, LOST_AFTER, SYNC_MS } from './sync';
-import { createTunnelFetch, decodeBase64, TUNNEL_ORIGIN, TUNNEL_REPLY_MAX_BYTES } from './tunnel';
+import { createTunnelClient, createTunnelFetch, decodeBase64, TUNNEL_ORIGIN, TUNNEL_REPLY_MAX_BYTES } from './tunnel';
 
 /** A host frame: records what the page posts and answers with `respond`. */
 function fakeHost(respond: (message: any) => unknown) {
@@ -89,6 +89,61 @@ describe('the MCP Apps bridge', () => {
     await expect(pending).rejects.toThrow();
     const call = frame.posted.find(message => message.method === 'tools/call');
     expect(frame.posted).toContainEqual({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: call.id } });
+  });
+
+  it(`keeps at most ${MAX_REQUESTS_IN_FLIGHT} requests with the host, the rest waiting their turn in the order asked; one aborted or closed while it waits never reaches the host`, async () => {
+    const frame = fakeHost(() => undefined);
+    const bridge = createBridge(frame.host, frame.self as any);
+    const calls = () => frame.posted.filter(message => message.method === 'tools/call');
+    const answers = Array.from({ length: 12 }, (_, at) => bridge.callTool('cad_http', { at }));
+    const abort = new AbortController();
+    const dropped = bridge.callTool('cad_http', { at: 'dropped' }, { signal: abort.signal });
+    expect(calls().map(message => message.params.arguments.at)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    abort.abort();
+    await expect(dropped).rejects.toThrow();
+    // A request that never reached the host is not cancelled with it.
+    expect(frame.posted.some(message => message.method === 'notifications/cancelled')).toBe(false);
+    for (const message of calls()) frame.deliver({ jsonrpc: '2.0', id: message.id, result: { structuredContent: { at: message.params.arguments.at } } });
+    expect(calls().map(message => message.params.arguments.at)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    for (const message of calls().slice(8)) frame.deliver({ jsonrpc: '2.0', id: message.id, result: { structuredContent: { at: message.params.arguments.at } } });
+    expect((await Promise.all(answers)).map(result => result.structuredContent!.at)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    // The page closing fails what is with the host and what waits, and sends nothing more.
+    const more = Array.from({ length: 10 }, () => bridge.callTool('cad_http', {}));
+    const sent = calls().length;
+    bridge.dispose();
+    for (const call of more) await expect(call).rejects.toMatchObject({ kind: 'closed' });
+    expect(calls().length).toBe(sent);
+  });
+
+  it('reads 33 and then 100 results\' numbers at once through a host that refuses past 16 requests in flight, as CADx\'s does: every one answered, none refused', async () => {
+    // CADx's MCP App host: a request past 16 waiting on it is answered "Too many requests in flight."; the rest after a
+    // moment each, out of order, with the file's numbers (`cad_http`).
+    let waiting = 0, most = 0, refused = 0;
+    const frame = fakeHost(() => undefined);
+    const realPost = frame.host.postMessage;
+    frame.host.postMessage = (message: any) => {
+      realPost(message);
+      if (message.method !== 'tools/call') return;
+      if (waiting >= 16) { refused += 1; queueMicrotask(() => frame.deliver({ jsonrpc: '2.0', id: message.id, error: { code: -32000, message: 'Too many requests in flight.' } })); return; }
+      waiting += 1; most = Math.max(most, waiting);
+      const name = new URL(message.params.arguments.url).pathname.split('/').pop();
+      const body = encodeBase64(new TextEncoder().encode(JSON.stringify({ name })));
+      setTimeout(() => {
+        waiting -= 1;
+        frame.deliver({ jsonrpc: '2.0', id: message.id, result: { structuredContent: { status: 200, headers: { 'content-type': 'application/json' }, body } } });
+      }, 1 + Math.random() * 8);
+    };
+    const bridge = createBridge(frame.host, frame.self as any);
+    const client = createTunnelClient(createTunnelFetch(createServer(bridge, 'app-capability')));
+    const picture = `${TUNNEL_ORIGIN}/models/run-0.cfd.glb`;
+    for (const count of [33, 100]) {
+      const names = Array.from({ length: count }, (_, at) => `run-${at}.cfd.json`);
+      // As the Model tab reads each one (`glb/besideJson.js`): beside the open result's picture, all at once.
+      const read = await Promise.all(names.map(name => client.resources.readJson(client.resources.resolveDependency(picture, name))));
+      expect(read).toEqual(names.map(name => ({ name })));
+    }
+    expect(refused).toBe(0);
+    expect(most).toBe(MAX_REQUESTS_IN_FLIGHT);
   });
 
   it('acknowledges teardown before the page cleans up, even when a cleanup throws', () => {
@@ -236,6 +291,33 @@ describe('a view\'s one call each second', () => {
       await vi.advanceTimersByTimeAsync(2 * SYNC_MS);
       expect(requests).toHaveLength(4);
       expect(refreshes).toEqual(['/p/a.step']);
+      stop.abort();
+    } finally { vi.useRealTimers(); }
+  });
+  it('lists the watched file\'s folder where the view asks, its listing handed on whenever the sync brings one', async () => {
+    vi.useFakeTimers();
+    try {
+      const listing = { path: '/p', entries: [{ name: 'a.cfd.glb', kind: 'file' as const, mtime: 1 }], truncated: false, revision: 'f1' };
+      const { server, requests } = syncing([{}, { folder: listing }, { folder: { path: '/p', revision: 'f1' } }]);
+      let held: string | null = null;
+      const told: unknown[] = [];
+      const stop = new AbortController();
+      const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => '/p/a.cfd.glb' },
+        { show() {}, capture: async () => new Blob(), state: () => ({}) });
+      sync.watch({ file: () => '/p/a.cfd.glb', revision: () => '', refresh: async () => {},
+        folder: () => held, folderChanged: next => { told.push(next); held = next.revision; } });
+      sync.run(stop.signal);
+      await vi.advanceTimersByTimeAsync(0);
+      // A view that lists nothing yet asks for nothing.
+      expect(requests[0].watch).toEqual({ file: '/p/a.cfd.glb' });
+      held = '';
+      await vi.advanceTimersByTimeAsync(SYNC_MS);
+      expect(requests[1].watch).toEqual({ file: '/p/a.cfd.glb', folder: '' });
+      await vi.advanceTimersByTimeAsync(SYNC_MS);
+      expect(requests[2].watch).toEqual({ file: '/p/a.cfd.glb', folder: 'f1' });
+      await vi.advanceTimersByTimeAsync(SYNC_MS);
+      // The listing is handed on once; a revision alone (the folder as the view holds it) is not.
+      expect(told).toEqual([listing]);
       stop.abort();
     } finally { vi.useRealTimers(); }
   });

@@ -256,7 +256,7 @@ the launch's `_meta` first (`host/capability.ts`).
   kept seen for every view. A card never does, and reads nothing for it: a few hundred pixels of a
   chat are no room for a dialog, and a chat keeps several cards at once.
 - ***Open with CAD* is the file alone.** `cad_file` (`surface: file`) shows the
-  file the host handed over, and nothing else, for as long as it is open: no home
+  file the host handed over, and nothing else: no home
   and no explorer (the host's own file tree is its navigation), no Back or Forward,
   and a renderer's link to another file (a robot's mesh) is plain text. It is drawn
   under the same 40px navbar as every other view (`chrome: "page"`), so the panel's toggle is there: first the
@@ -264,8 +264,9 @@ the launch's `_meta` first (`host/capability.ts`).
   info, the file's facts), then at the right the view's Display and Preview, then Full size where the host offers it.
   Preview's bar hides the
   navbar as it does everywhere. Its launch carries no page (`browser`). The agent reads it
-  (`cad_view` lists it) but shows nothing in it: `cad_show` refuses its view, and
-  the page ignores a show that reaches it anyway.
+  (`cad_view` lists it) but shows nothing in it: `cad_show` refuses its view. Its host may
+  point it at another file (a result's tab moved to the next result) with a show on its sync,
+  which it shows in place, as an open in place is.
 - **An agent reads the sidebar too, and shows beside its thread.** Each MCP session
   owns its conversation views. Sidebar views alone are shared across sessions in the
   engine’s memory (`cad_server/mcp/sidebar.py`). Selection and capture replies cross sessions

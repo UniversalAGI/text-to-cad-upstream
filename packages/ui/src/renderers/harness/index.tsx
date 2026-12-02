@@ -42,6 +42,14 @@ const promptMessages: string[] = [];
 const captures: { file: string; size: number; type: string; references: unknown }[] = [];
 // What a renderer asked the host to open (a mesh a robot description names, say).
 const opened: string[] = [];
+// `?follow=1`: the first pane shows what a renderer opens, in place, at once (the web viewer's page moving to it),
+// rather than only noting it. Either way a spec can point the pane at a file itself (`cadHarness.show`), as the CAD app
+// does a moment after an open (its show on the view's sync).
+const follow = new URLSearchParams(location.search).get('follow') === '1';
+let showInPlace: ((path: string) => void) | null = null;
+// `?poll=<ms>`: the panes' clients read what they watch every so often, as the web viewer's does; else never, as the
+// CAD app's views' do (their sync says when something moved: `client.applyFolder`, say).
+const pollIntervalMs = Number(new URLSearchParams(location.search).get('poll')) || 0;
 // What the first pane's renderer handed Export, in order: what a host's Export menu would offer.
 const exportViews: unknown[] = [];
 const publishExportView = (view: unknown) => { exportViews.push(view); };
@@ -91,7 +99,7 @@ function workspace(id: string, store: TabStore) {
   const request = (next: CadCommands) => { snapshot = next; for (const listener of listeners) listener(); };
   const capture = () => request({ captureRequest: { key: Date.now() } });
   const selectReference = (selector: string) => request({ selectReference: { selector, key: Date.now() } });
-  const client = createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0 });
+  const client = createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs });
   // The pane's files: the one it shows, which is also all its explorer lists and finds.
   const name = file.split('/').pop() || file;
   const source: FileSource = {
@@ -107,7 +115,7 @@ function workspace(id: string, store: TabStore) {
   const destination = { kind: (window as unknown as { __cadPromptDestination?: 'clipboard' }).__cadPromptDestination || 'composer' as const, available: true };
   // `?home=1`: a host with a home and the file's ⋯ (Copy path), as the web viewer is, so the navbar's left end is whole.
   const homed = new URLSearchParams(location.search).get('home') === '1';
-  const host: ViewerHost = { files: source, navigation: { openFile(path) { opened.push(path); }, ...(homed ? { home() {} } : null) },
+  const host: ViewerHost = { files: source, navigation: { openFile(path) { opened.push(path); if (follow && id === 'one') showInPlace?.(path); }, ...(homed ? { home() {} } : null) },
     ...(homed ? { fileActions: { platform: keyboardPlatform, perform: { 'copy-path': async () => {} } } } : null), environment: { colorScheme, platform: keyboardPlatform, locale },
     clipboard: { writeText: async text => { promptMessages.push(await text); }, writeImage: async () => {} },
     promptFiles: createHttpPromptFiles({ origin: `${location.origin}/${id}` }),
@@ -134,10 +142,12 @@ function App() {
   const { state: otherState, onStateChange: onOtherStateChange } = useTabViewerState(otherTabStore);
   const [second, setSecond] = useState(false);
   const [mounted, setMounted] = useState(true);
-  Object.assign(window, { cadHarness: { a, b, state, otherState, preferences, tabStore, record: tabStore.getSnapshot(), captures, promptMessages, opened, exportViews, workingHost, capture: a.capture, selectReference: a.selectReference, second: setSecond, mounted: setMounted } });
+  const [shown, setShown] = useState(file);
+  showInPlace = setShown;
+  Object.assign(window, { cadHarness: { a, b, state, otherState, preferences, tabStore, record: tabStore.getSnapshot(), captures, promptMessages, opened, exportViews, workingHost, capture: a.capture, selectReference: a.selectReference, second: setSecond, mounted: setMounted, show: setShown } });
   return <div className="dark" style={{ display: 'flex', width: '1200px', height: '720px' }}>
     <section data-testid="one" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={showHome ? null : file} host={a.host} renderers={a.renderers} state={state} onStateChange={onStateChange} chrome={chrome} presentation={homePresentation} /></ExportContext.Provider>}
+      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={showHome ? null : shown} host={a.host} renderers={a.renderers} state={state} onStateChange={onStateChange} chrome={chrome} presentation={homePresentation} /></ExportContext.Provider>}
     </section>
     {second && <section data-testid="two" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <FileViewer file={file} host={b.host} renderers={b.renderers} state={otherState} onStateChange={onOtherStateChange} />

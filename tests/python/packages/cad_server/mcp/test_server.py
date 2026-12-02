@@ -475,7 +475,7 @@ class TabServerTest(_Session):
         self.assertEqual(self.http("GET", f"/api/v1/local/files?path={quote(part, safe='')}"), (200, STL))
         # The explorer lists a folder; hidden ones stay out of it.
         status, folder = self.http("GET", f"/api/v1/local/folder?path={quote(str(self.tmp / 'elsewhere'), safe='')}")
-        self.assertEqual((status, folder["entries"]), (200, [{"name": "loose.stl", "kind": "file"}]))
+        self.assertEqual((status, [(entry["name"], entry["kind"]) for entry in folder["entries"]]), (200, [("loose.stl", "file")]))
         self.assertEqual(self.http("GET", "/api/v1/documents?path=parts%2Fbracket.stl")[0], 400)
         # A view copies through its host's frame, and no view stops a viewer (this app has no shutdown);
         # nothing outside the API and the CAD app's module is the tunnel's.
@@ -532,6 +532,29 @@ class TabServerTest(_Session):
         self.assertFalse(refused.get("isError"))
         self.assertIn("error", refused["structuredContent"]["catalog"])
         self.assertEqual([event["type"] for event in refused["structuredContent"]["events"]], ["show"])
+
+    def test_a_sync_lists_the_watched_files_folder_when_it_changed(self) -> None:
+        # A view that lists its file's folder (a simulation result's others beside it) is told of it on its
+        # sync: the listing when the revision it holds is not the folder's, the revision alone when it is.
+        folder = Path(self.bracket).parent
+        watch = {"file": self.bracket, "folder": ""}
+        first = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": watch})["structuredContent"]["folder"]
+        self.assertEqual(first["path"], str(folder).replace(os.sep, "/"))
+        self.assertIn("bracket.stl", [entry["name"] for entry in first["entries"]])
+        held = {**watch, "folder": first["revision"]}
+        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": held})["structuredContent"]["folder"],
+                         {"path": first["path"], "revision": first["revision"]})
+        (folder / "wing-30mps-4deg.cfd.glb").write_bytes(b"glTF")
+        written = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": held})["structuredContent"]["folder"]
+        self.assertNotEqual(written["revision"], first["revision"])
+        self.assertIn("wing-30mps-4deg.cfd.glb", [entry["name"] for entry in written["entries"]])
+        (folder / "wing-30mps-4deg.cfd.glb").unlink()
+        removed = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {**watch, "folder": written["revision"]}})
+        self.assertNotIn("wing-30mps-4deg.cfd.glb", [entry["name"] for entry in removed["structuredContent"]["folder"]["entries"]])
+        # A view that does not list it is told nothing of it; a file with no folder here says why, and the sync still answers.
+        self.assertNotIn("folder", self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"file": self.bracket}})["structuredContent"])
+        refused = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"file": "parts/bracket.stl", "folder": ""}})
+        self.assertIn("error", refused["structuredContent"]["folder"])
 
     def test_the_tunnel_never_holds_a_call_open(self) -> None:
         # The host relays every call through a few slots all its views share: an engine document's

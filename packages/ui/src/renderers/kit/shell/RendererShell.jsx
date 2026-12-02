@@ -73,6 +73,8 @@ const DOUBLE_PRESS_MS = 600;
  *   `fileSections`: the file's own settings — each a `ToolPanel`, drawn as a tab of the panel after the structure's:
  *   Parameters, Joints (the shell's Animation after them). `jointsHoldMotion`: the file's Joints tab takes its
  *   mechanism's motion (`JointsMotionContext`, `AnimationSection.jsx`): no Motion tab, the motion at the top of Joints.
+ *   `panelOutlivesFailure`: the panel holds what stands without the model (a simulation result's Model tab, the other
+ *   results it can show instead): a load that failed keeps it beside its alert, where any other loses its panel.
  *   `inspect`: what is picked and how the renderer describes it (`inspector/inspect.js`): the hover tip under Select
  *   and the frame's name for its marks.
  *   Gone in preview, kept mounted, so a tree keeps its expansion and scroll.
@@ -162,7 +164,7 @@ const DOUBLE_PRESS_MS = 600;
 // The update status with nothing to say (`ViewUpdateStatus`'s).
 const NO_UPDATE = Object.freeze({ pending: false, error: null });
 
-export default function RendererShell({ shell, tools, toolPanels = null, subToolbar = null, sidebar = null, fileSections = null, jointsHoldMotion = false, references = null, referenceChips = null, nameReference = null, onClearReferences = null,
+export default function RendererShell({ shell, tools, toolPanels = null, subToolbar = null, sidebar = null, fileSections = null, panelOutlivesFailure = false, jointsHoldMotion = false, references = null, referenceChips = null, nameReference = null, onClearReferences = null,
   requests = null, onClearRequests = null, copySelection = null, contextMenuItems = null,
   onContextMenuOpenChange = null, viewportOverlay = null, previewView = null,
   frameProvider = null, iconSprite = null, onCanvasPointerDown = null, onSelectPress = null, onSelectHover = null, selectsAnnotations = true, boxSelect = null, inkTouches = null,
@@ -430,7 +432,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   const body = (
     <ViewFrame rootRef={frame.hostRef} measureRef={workspace.measureRef} className={cn(pointing && "cursor-pointer", workspace.frameClass)} rootHandlers={rootHandlers} onCanvasPress={pressCanvas} selecting={frame.selecting}
       inspect={inspect}
-      stageColor={frame.stageColor} viewport={frame.viewport} file={frame.modelKey} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} {...previewFrame.frame}
+      stageColor={frame.stageColor} viewport={frame.viewport} file={frame.modelKey} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed && !panelOutlivesFailure} {...previewFrame.frame}
       preview={{ ...previewFrame.frame.preview, top: workspace.top }} overlays={<>{workspace.layer}{previewFrame.frame.overlays}</>}
       tools={tools} views={views} toolRow={toolRow} status={updateStatus}
       toolStack={<ToolStack hidden={previewing} layout={frame.toolStack} onLayoutChange={frame.changeToolStack}>{toolPanels}</ToolStack>}

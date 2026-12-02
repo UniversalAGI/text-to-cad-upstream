@@ -94,8 +94,12 @@ export interface CadCatalog {
   missing?: string;
   [key: string]: unknown;
 }
-/** One folder's subfolders and CAD files (`GET /api/v1/local/folder`). */
-export interface CadFolder { path: string; entries: { name: string; kind: 'directory' | 'file' }[]; truncated: boolean }
+/**
+ * One folder's subfolders and CAD files (`GET /api/v1/local/folder`): a file with when it was last written (`mtime`,
+ * ms), a GLB with when the numbers beside it (`<name>.json`, a result's) were (`beside`, where it has them), and
+ * `revision`, a digest of them that moves whenever one is added, removed or written again.
+ */
+export interface CadFolder { path: string; entries: { name: string; kind: 'directory' | 'file'; mtime?: number; beside?: number }[]; truncated: boolean; revision: string }
 /** The CAD files nested under a folder whose path below it holds the query (`GET /api/v1/local/folder?q=`). */
 export interface CadSearch { path: string; results: string[]; truncated: boolean }
 export interface CadCatalogSnapshot {
@@ -110,6 +114,8 @@ export interface CadCatalogSnapshot {
   engineRefused: boolean;
   /** The server's digest of the last catalog applied ('' before one is): what a change watcher compares. */
   catalogRevision: string;
+  /** Each folder a view lists or listed (`watchFolder`), by path: its last listing, `entries` null until it has been read. */
+  folders: Record<string, Omit<CadFolder, 'entries'> & { entries: CadFolder['entries'] | null }>;
 }
 export interface CadRequestOptions { signal?: AbortSignal }
 /**
@@ -243,6 +249,14 @@ export interface CadWorkspaceService {
   entryOf?(path: string): CadEntry | null;
   serverInfo(options?: CadRequestOptions & { fresh?: boolean }): Promise<CadServerInfo>;
   folder(path: string, options?: CadRequestOptions): Promise<CadFolder>;
+  /**
+   * List `path` for as long as a view shows what it holds (`folders[path]` in the snapshot), read again as the files on
+   * screen are: on each poll, or, where the host polls nothing, when it says so (`applyFolder`). Returns the release;
+   * a folder let go keeps its last listing, unread.
+   */
+  watchFolder(path: string): () => void;
+  /** A host's word of a listed folder's listing (the CAD app's sync): kept when its revision moved. */
+  applyFolder(path: string, listing: CadFolder): void;
   search(path: string, query: string, options?: CadRequestOptions): Promise<CadSearch>;
   /** The home's library, newest first. */
   recents(options?: CadRequestOptions): Promise<CadRecent[]>;

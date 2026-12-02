@@ -1,4 +1,4 @@
-import { encodeBase64 } from '@cad/core/client';
+import { encodeBase64, type CadFolder } from '@cad/core/client';
 import { ServerError, type Launch, type Server, type ViewEvent } from './server';
 
 /** How often a view syncs with nothing happening (the server's `views.POLL_SECONDS`). */
@@ -30,6 +30,12 @@ export interface ViewSyncWatch {
   revision(): string;
   /** Read the catalog again: the server says it moved. */
   refresh(file: string | null): Promise<unknown>;
+  /**
+   * Where the view lists its file's folder (a result's others beside it): the revision of the listing it holds ('' for
+   * none yet), else null. Its listing comes back on the sync whenever it moved (`folderChanged`).
+   */
+  folder?(): string | null;
+  folderChanged?(listing: CadFolder): void;
 }
 
 export interface ViewSync {
@@ -105,6 +111,7 @@ export function createViewSync(server: Pick<Server, 'sync' | 'reply'>,
           // Every view watches, seen or not: a tab in the background is current when it is shown.
           const watch = watched;
           const watchedFile = watch?.file() ?? null;
+          const folder = watchedFile ? watch?.folder?.() ?? null : null;
           const state = changedState();
           const touched = focused;
           focused = false;
@@ -113,13 +120,14 @@ export function createViewSync(server: Pick<Server, 'sync' | 'reply'>,
               view: view.id, surface: view.surface, model: view.model(),
               ...(touched ? { focused: true } : {}),
               ...(state ? { state } : {}),
-              ...(watchedFile ? { watch: { file: watchedFile } } : {}),
+              ...(watchedFile ? { watch: { file: watchedFile, ...(folder !== null ? { folder } : {}) } } : {}),
             }, { signal });
             if (failures >= LOST_AFTER) handlers.connection?.(true);
             failures = 0;
             if (state) sentState = JSON.stringify(state);
             for (const event of reply.events) void answer(event);
             const revision = reply.catalog?.revision;
+            if (watch && watched === watch && Array.isArray(reply.folder?.entries)) watch.folderChanged?.(reply.folder as CadFolder);
             if (watch && watched === watch && revision && revision !== watch.revision() && revision !== requested) {
               requested = revision;
               void watch.refresh(watch.file()).catch(() => { if (requested === revision) requested = ''; });

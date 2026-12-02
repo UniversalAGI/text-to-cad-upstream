@@ -201,15 +201,16 @@ it('every view has the home and browses from its file\'s folder, but the host\'s
   expect([viewer.props!.host.files.list, viewer.props!.host.files.search]).toEqual([undefined, undefined]);
 });
 
-it("the host's file handler keeps the file it opened: a show sent to it changes nothing, and gives it no home", async () => {
+it("the host's file handler shows the file its host points it at, in the same view, and still has no home", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const replies: ((reply: { events: unknown[] }) => void)[] = [];
   server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step', surface: 'file' }} />);
-  // A show's launch names no surface: it is not this view's to take.
+  // The agent's shows never reach a file view (the server refuses them); a show here is its host's (a result's tab
+  // pointed at the next result), and the same viewer takes the file, as an open in place does.
   await act(async () => { replies.shift()!({ events: [{ seq: 1, type: 'show', launch: { protocol: 7, page: 'viewer', model: '/work/b.step' } }] }); });
-  expect([viewer.props!.file, viewer.props!.library, viewer.props!.history, viewer.props!.host.files.list])
-    .toEqual(['/work/a.step', undefined, undefined, undefined]);
+  expect([viewer.props!.file, viewer.props!.library, viewer.props!.history, viewer.props!.host.files.list, viewer.mounts])
+    .toEqual(['/work/b.step', undefined, undefined, undefined, 1]);
 });
 
 it("a capture the agent asks with its show is of the model it showed, once that is loaded and drawn: never the one it left, never a refusal while it loads", async () => {

@@ -179,10 +179,21 @@ export interface FileRendererDefinition<T> {
   fallback?: boolean;
   prepare: (context: PrepareContext) => Promise<PreparedDocument<T>>;
   load: () => Promise<{ default: ComponentType<FileRendererProps<T>> }>;
+  /**
+   * Whether the view of `from` takes `to` in place: the file viewer keeps it on screen, mounted, while `to` is read,
+   * then hands it `to` (its next `file`, `data` and `state`), a new revision of the scene replacing the one on screen as
+   * a rebuild's does. Absent, every file opens a view of its own.
+   */
+  continues?: (from: FileMetadata, to: string) => boolean;
 }
-/** The typed payload is closed over by defineFileRenderer, never erased to `any`. */
+/**
+ * The renderer's component and the payload it was prepared with, paired by defineFileRenderer (its `T`, never erased to
+ * `any`) and handed to it as `data`: one component whatever the file, so a view that takes another file in place
+ * (`continues`) is the same view given the next payload.
+ */
 export interface PreparedRenderer {
-  Component: ComponentType<RendererViewProps>;
+  Component: ComponentType<RendererViewProps & { data?: unknown }>;
+  data?: unknown;
   dispose?: () => void;
 }
 export interface RendererRegistration {
@@ -191,6 +202,7 @@ export interface RendererRegistration {
   matches: (file: FileMetadata) => boolean;
   fallback?: boolean;
   prepare: (context: PrepareContext) => Promise<PreparedRenderer>;
+  continues?: FileRendererDefinition<unknown>["continues"];
 }
 export interface FileViewerProps {
   /** Additive host actions at the navbar right (the CAD app's Full size), and persistent feedback below it. */

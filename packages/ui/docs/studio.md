@@ -166,23 +166,39 @@ mesh each, every mesh with every field. `shown` in its extras says what its colo
 fields, their values and recolouring by one are the FEA viewer's own, shared (`fieldResult.js`). It is shown as
 UniversalAGI's platform shows a result:
 
-- **The view** is a plain GLB's (`GlbRenderer.jsx`), its tools and its Model tab included, with the FEA viewer's chunk
-  loaded for it (`glb/useFieldResult.jsx`). Its panel has no tab of its own.
-- **Colour maps** (`glb/colourMaps.js`): the platform's Jet, Seismic and Viridis, each also reversed (starred). A field
-  result opens in Jet, recoloured from its values (the file's texture is only its first paint); a value below the range
-  drawn takes the map's first colour, one above it its last.
-- **The colour bar** at the view's foot, just above Quick Edit's bar (`glb/FeaColourBar.jsx`): the field's name with
-  its units in brackets, the colour map's swatch at its right (its list opens upward, `ColourMapPicker`), the map from
+- **The view** is a plain GLB's (`GlbRenderer.jsx`), its tools included, with the FEA viewer's chunk loaded for it
+  (`glb/useFieldResult.jsx`). Its panel is **Scene** alone, no tab strip, its name the panel's heading
+  (`FieldResultSection` in `glb/FieldPicker.jsx`): the field, then the colour bar, then the colour scheme and the
+  surface view, each a settings row of the panel (`PanelSelectRow`) whose label is never cut, at the panel's narrowest
+  in every language. A simulation result (below) has **Model** after it.
+- **Layers**: a file of more than one layer (a surface and its slices, a mesh each) lists them under those rows, under
+  the heading Layers, a tree row each (`FieldLayers`, the eye `glb/RowEye.jsx`): the layer's name, as the file's node
+  tree names it, picks it; its eye hides it, in the view and in Preview's. The source file's own node is not a row,
+  and a file of one layer lists none.
+- **Colour maps** (`glb/colourMaps.js`): the platform's Jet, Seismic and Viridis, each also reversed (starred), picked
+  in Scene's **Colours** row, each with its swatch. A field result opens in Jet, recoloured from its values (the file's
+  texture is only its first paint); a value below the range drawn takes the map's first colour, one above it its last.
+- **The colour bar** (`glb/FeaColourBar.jsx`, `ColourBar`): the field's name with its units in brackets, the map from
   the low end of the data to the high end with the range drawn between its two handles, and the range's two ends
-  under them, each dragged, moved by its keys or typed (as a stress result's, above), Reset beside the title. A field
-  opens over the platform's range, not its whole one: from the value 2% of its values lie below to the one 95% lie
-  below (`openingRange`, `percentileRange`, the platform's `LOW_PERCENTILE` and `HIGH_PERCENTILE` and its 1024-bin
-  histogram), so the handles stand inside the bar at rest and the part past them is in the map's end colours, as the
-  bar is; Reset sets the data's own range. A stress result's bar is the same, in its own ramp, with no swatch.
-- **The field's dropdown**, a small button centred directly under the bar (`glb/FieldPicker.jsx`): it reads the field
-  shown; its list opens upward over the view and above the bar: Geometry (the part plain and lit, no bar), then each
-  field with the fields listed under it, the group of the field shown open, a chevron opening or shutting any, the
-  chosen row tinted and marked at its left.
+  under them, each dragged, moved by its keys or typed (as a stress result's, above), Reset beside the title; an entry
+  not applied says why on a line of its own under the ends. A field opens over the platform's range, not its whole
+  one: from the value 2% of its values lie below to the one 95% lie below (`openingRange`, `percentileRange`, the
+  platform's `LOW_PERCENTILE` and `HIGH_PERCENTILE` and its 1024-bin histogram), so the handles stand inside the bar
+  at rest and the part past them is in the map's end colours, as the bar is; Reset sets the data's own range. A
+  stress result's bar is the same body, in its own ramp, floating.
+- **One place at a time.** The bar is in Scene while Scene is on screen: the panel open and not put away for
+  Preview (`useFlatPanelSection`). Wherever it is not (the panel closed, or collapsed in a view too narrow for it,
+  Preview), the same bar floats at the view's foot, just above Quick Edit's
+  bar, in a stress result's place: the bar alone, with no field, scheme or surface view; in Preview over Preview's view
+  only, one playbar up while a routine plays. One range: a handle or an end set in either place is the range the other
+  shows. The camera frames the part above the floating bar (Framing, above).
+- **The field's dropdown**, Scene's first row (`FieldPicker`): it reads the field shown; its list opens under it:
+  Geometry (the part plain and lit, no bar anywhere), then each field with the fields listed under it, the group of the
+  field shown open, a chevron opening or shutting any, the chosen row tinted and marked at its left.
+- **The surface view**, Scene's **Surface** row (`glb/fieldSurface.js`): Smooth, the default, each corner the
+  area-weighted mean of the values about its place (welded by position, never across a crease past 60 degrees nor from
+  one part to another); As computed, each corner the value the file stores. A file holding a value per point draws
+  alike in both; one holding a value per triangle is flat facets As computed and smooth in Smooth.
 - **Names and groups** are the viewer's (`glb/fea/fields.js`): the platform's names for its CFD fields and how its list
   groups them, by the attribute a file holds each field in (`_CP` is Pressure Coefficient, under Pressure; the wall
   shear stress's x, y, z and Cf under it), so a file written before and after read alike; any other field keeps the
@@ -191,13 +207,38 @@ UniversalAGI's platform shows a result:
   apart, from its span, with the real minus; the bar, a typed end and the probe all use it.
 - **Probe** is a stress result's (above), on every mesh, reading the field chosen at the range the bar shows, in its
   format; a point beside a vertex without a value reads "no value". Geometry, no field, has no Probe.
-- A vertex without a value is grey. The field, the map and each field's typed range are the file's view (the
-  `field` slice).
-- **Colours.** A file painted through its ramp's texture is drawn in vertex colours from its first recolouring (a
-  stress result's too), its texture given way in every look and in Preview (`userData.cadVertexColors`, core's
-  `viewer/surfaceLook.js`); a field's colours are data (`userData.cadDataColors`), drawn unlit and not tone mapped, so
-  the colour on the part at a value is the bar's colour there; the maps' colours are written linear, as vertex colours
-  are.
+- A vertex without a value is grey. The field, the map, the surface view and each field's typed range are the file's
+  view (the `field` slice).
+- **A simulation result's others** (`glb/cfdResults.js`, `glb/useCfdResults.js`, `glb/CfdResultsSection.jsx`). CADx
+  writes a result as its picture, `<name>.cfd.glb`, and its numbers beside it, `<name>.cfd.json` (generator "CADx
+  simulation result": the conditions it was run at, the verdict's headline, the part it was run on). Such a result's
+  panel has **Model** after Scene, the kit's tab (`tree`, "Model"): every result in its folder, a two-line row each, its
+  conditions ("30 m/s · 4 deg"; its name where it has none) over the headline, muted, the open one marked current; under
+  a heading per part where the folder holds results of more than one; in one order, by part, then by each condition's
+  value in the order the file lists them, then by name (`compareCfdResults`). A picture whose numbers are missing or are
+  not a result's is no row; one whose numbers could not be read (the host or the connection failed the read) is a row by
+  its name, read again with the folder's next listing. Every result's numbers are read, as the order and the parts are
+  theirs; the MCP App page keeps its requests to its host within the host's limit (`apps/mcp/src/host/bridge.ts`'s
+  `MAX_REQUESTS_IN_FLIGHT`), the rest waiting their turn. The folder is listed for as long as the result is open
+  (`watchFolder` on the workspace's client: read as the files on screen are in the web viewer, told by the sync in the
+  CAD app's views, `cad_sync`'s `watch.folder`), so a result written or removed there comes and goes on its own; only
+  the small JSON files are read (`glb/besideJson.js`, the CAM plan's reader too), each once until it is written again,
+  and a result's picture only once its row is pressed. A press (or Enter, the rows walked by the tree keys) marks its
+  row at once and shows that result in the same view (`navigation.openFile(path, { replace: true })`), which takes it in
+  place (the GLB renderer's `continues`: the file viewer keeps the view mounted, its panel and list as they are): the
+  picture on screen stays, under the same camera, until the next one has loaded, then is swapped for it (the kit's small
+  update status if that takes a moment); the field, colours and surface view stay, and so does a bar range the person
+  set (dragged or typed) until Reset; a range never set, or Reset's (the shown result's own data range), is that
+  result's, and the next one opens on its own. What was picked, measured, probed or drawn on the one before goes with
+  it. A result that fails to load, opened fresh or pressed, says so in the view's alert, its Model tab still there. Model
+  is drawn by the FEA viewer's chunk, which a result's file loads by its name: its rows come with the chunk, whatever
+  arrives first of the chunk, the numbers and the picture (the CAD app inflates the chunk when it is first imported). A
+  view that cannot open a file in place (a file handler with no host to point it) has no Model tab.
+- **Colours.** Every vertex carries its value as its texture coordinate and the part is drawn through the colour
+  scheme's ramp texture (`rampTexture`, `drawField`), read at each pixel from the value there; the bar's ends are the
+  texture's transform alone. A field's colours are data (`userData.cadDataColors`, `userData.cadDataRamp`, core's
+  `viewer/surfaceLook.js`), drawn unlit and not tone mapped, in every look and in Preview, so the colour on the part at
+  a value is the bar's colour there.
 - A file whose fields or `shown` do not read is the load's alert, never a plain GLB.
 
 ## CAM results

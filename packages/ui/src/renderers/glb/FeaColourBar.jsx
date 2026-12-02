@@ -38,42 +38,37 @@ const HANDLE_GAP = 0.01;
 const KEY_STEPS = Object.freeze({ ArrowRight: 0.01, ArrowUp: 0.01, PageUp: 0.1, ArrowLeft: -0.01, ArrowDown: -0.01, PageDown: -0.1 });
 
 /**
- * What the colours of a GLB with an FEA result or a field result mean, at the foot of its viewport, as UniversalAGI's
- * platform draws its colour bar: the title (`colourBarText`), then the ramp from the low end of `extent` to its high
- * end (the data's range, `data`, and a range drawn past it), the range drawn (`range`) between two handles, the low
- * end's colour below it and the high end's above it, as the part is drawn; under the handles the range's two ends.
- * `ramp` is the colour map the part is drawn in.
+ * What the colours of a GLB with an FEA result or a field result mean, as UniversalAGI's platform draws its colour bar
+ * (`ColourBar`), floating at the foot of a stress result's viewport: bottom-centre, just above Quick Edit's bar, or one
+ * playbar's height higher while the playbar is there (`raised`: in Preview, where the Load ramp plays), on the chrome's
+ * floating surface. The bar takes no pointer, so orbiting past it still works; only its controls do. A field result's
+ * bar is a section of the file sidebar instead (`FieldResultSection`, `FieldPicker.jsx`).
+ */
+export default function FeaColourBar({ raised = false, ...bar }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-3" style={{ bottom: raised ? `calc(${FEA_BOTTOM_LINE} + ${PLAYBAR_CLEARANCE})` : FEA_BOTTOM_LINE }}>
+      <div className={cn("w-72 max-w-full rounded-lg px-3 pt-2 pb-1.5", FLOATING_CHROME_SURFACE_CLASS)}><ColourBar {...bar} /></div>
+    </div>
+  );
+}
+
+/**
+ * The colour bar itself: the title (`colourBarText`), then the ramp from the low end of `extent` to its high end (the
+ * data's range, `data`, and a range drawn past it), the range drawn (`range`) between two handles, the low end's colour
+ * below it and the high end's above it, as the part is drawn; under the handles the range's two ends. `ramp` is the
+ * colour map the part is drawn in.
  *
  * The range is set three ways, each calling `onRange([low, high])`, the one range there is: a handle dragged along the
  * bar or moved by its keys (a slider: the arrows by a hundredth of the bar, Page Up and Page Down by a tenth, Home and
  * End to the bar's end or the other handle), the two handles kept a hundredth of the bar apart; an end typed (a click
  * selects its number, Enter or leaving it applies it, the number as typed, however the end rounds it, Escape puts it
  * back); and Reset, beside the title, to the data's own range (`data`), off while that is the range drawn. What is wrong
- * with an entry, as it is typed and after Enter where it is not applied, is said just over the bar, toward its end: no
- * number, an empty end, a decimal comma or another unit (the number field's own reasons), or an end that would not leave
- * the low end below the high one ("Must be below 200", "Must be above −100"). It covers none of the bar's controls, the
- * field's dropdown or Quick Edit, and moves nothing.
- *
- * `scheme` and `picker`, each what goes there or null: the colour scheme's swatch at the title's right, and the field's
- * dropdown under the bar (a field result's; a stress result's field is Study's). The bar takes no pointer, so orbiting
- * past it still works; only its controls do.
- *
- * Bottom-centre, just above Quick Edit's bar, or one playbar's height higher while the playbar is there (`raised`: in
- * Preview, where the Load ramp plays). With no field (`field` null: a field result drawn as Geometry) there is no bar,
- * only the picker, where the bar would stand.
+ * with an entry, as it is typed and after Enter where it is not applied (no number, an empty end, a decimal comma or
+ * another unit, the number field's own reasons, or an end that would not leave the low end below the high one, "Must be
+ * below 200"), is said toward its end: floating, just over the bar, covering none of its controls and moving nothing;
+ * in the sidebar (`inline`), on a line of its own under the ends.
  */
-export default function FeaColourBar({ ramp, field, range, extent = range, data = range, onRange, scheme = null, picker = null, raised = false }) {
-  const { t } = useI18n();
-  return (
-    <div className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center gap-1 px-3" style={{ bottom: raised ? `calc(${FEA_BOTTOM_LINE} + ${PLAYBAR_CLEARANCE})` : FEA_BOTTOM_LINE }}
-      role="group" aria-label={field ? t("fea.colourBar", { field: field.name }) : t("fea.resultField")}>
-      {field ? <Bar ramp={ramp} field={field} range={range} extent={extent} data={data} onRange={onRange} scheme={scheme} /> : null}
-      {picker}
-    </div>
-  );
-}
-
-function Bar({ ramp, field, range, extent, data, onRange, scheme }) {
+export function ColourBar({ ramp, field, range, extent = range, data = range, onRange, inline = false }) {
   const { t } = useI18n();
   const shown = colourBarText(field, range);
   const rampRef = useRef(null);
@@ -133,7 +128,7 @@ function Bar({ ramp, field, range, extent, data, onRange, scheme }) {
   const middle = (low + high) / 2;
   const atData = range[0] === data[0] && range[1] === data[1];
   return (
-      <div className={cn("relative flex w-72 max-w-full flex-col gap-1.5 rounded-lg px-3 pt-2 pb-1.5 text-xs", FLOATING_CHROME_SURFACE_CLASS)}>
+      <div role="group" aria-label={t("fea.colourBar", { field: field.name })} className="relative flex min-w-0 flex-col gap-1.5 text-xs" data-colour-bar="">
         <div className="flex min-h-5 items-center gap-1">
           <span className="min-w-0 flex-1 truncate font-medium text-foreground/80" title={shown.title} data-fea-field="">{shown.title}</span>
           <button type="button" disabled={atData} onClick={() => onRange(data)} aria-label={t("fea.rangeResetName", { field: field.name })}
@@ -141,7 +136,6 @@ function Bar({ ramp, field, range, extent, data, onRange, scheme }) {
             data-fea-range-reset="">
             <RotateCcw className="size-3" strokeWidth={2} aria-hidden="true" />{t("fea.rangeReset")}
           </button>
-          {scheme}
         </div>
         <div className="relative h-4">
           <div ref={rampRef} className="absolute inset-0 overflow-hidden rounded-sm" aria-hidden="true" data-fea-ramp="">
@@ -159,8 +153,8 @@ function Bar({ ramp, field, range, extent, data, onRange, scheme }) {
             </div>
           )}
         </div>
-        <span role="status" className={cn("absolute bottom-full mb-1 max-w-full truncate rounded-sm px-1.5 py-0.5", FLOATING_CHROME_SURFACE_CLASS,
-          "text-destructive", said?.end ? "right-0" : "left-0", !said?.hint && "hidden")}
+        <span role="status" className={cn("max-w-full truncate text-destructive", inline ? (said?.end ? "self-end" : "self-start")
+          : cn("absolute bottom-full mb-1 rounded-sm px-1.5 py-0.5", FLOATING_CHROME_SURFACE_CLASS, said?.end ? "right-0" : "left-0"), !said?.hint && "hidden")}
           title={said?.hint || undefined} data-fea-range-hint="">{said?.hint || ""}</span>
       </div>
   );

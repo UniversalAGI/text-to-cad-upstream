@@ -12,6 +12,8 @@ import { cn } from "@cad/ui/utils";
 /** A settings row's dropdown trigger, the value dropdown's own: bordered, 6rem at least, its value the foreground (in a
  * `PanelSelectRow`, half the row wide). */
 export const PANEL_DROPDOWN_CLASS = VALUE_DROPDOWN_TRIGGER_CLASS;
+/** A settings row's grid, `PanelSelectRow`'s: the label never cut, the dropdown at least half the row. */
+export const PANEL_SELECT_ROW_CLASS = "grid h-control min-w-0 items-center gap-2 grid-cols-[minmax(max-content,1fr)_minmax(50%,max-content)]";
 
 /**
  * A label and a bordered dropdown of its choices: the one in hand shown (its icon, where it has one, and its name),
@@ -27,7 +29,7 @@ export function PanelSelectRow({ label, value, options, onChange, disabled = fal
   labelProps = null, triggerProps = null, optionProps = null, bare = false }) {
   const active = options.find(option => option.value === value) || null;
   const shown = active?.label ?? fallback;
-  return <div className={cn("grid h-control min-w-0 items-center gap-2", bare ? "grid-cols-1" : "grid-cols-[minmax(max-content,1fr)_minmax(50%,max-content)]", className)} data-panel-select-row="" {...rowProps}>
+  return <div className={cn(PANEL_SELECT_ROW_CLASS, bare && "grid-cols-1", className)} data-panel-select-row="" {...rowProps}>
     {bare ? null : <FieldLabel className="leading-(--cad-leading-xs)" {...labelProps}>{label}</FieldLabel>}
     <ValueDropdown value={value} options={options} onChange={onChange} disabled={disabled} fallback={fallback} label={label}
       className="w-full justify-self-stretch"

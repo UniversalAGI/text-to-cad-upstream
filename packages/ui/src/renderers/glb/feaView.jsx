@@ -11,12 +11,14 @@ export { default as FeaSurface } from "./FeaSurface.jsx";
 export { default as FeaStudyPanel, faceDetail } from "./FeaStudyPanel.jsx";
 export { default as FeaColourBar } from "./FeaColourBar.jsx";
 export { default as FeaLoadLabels } from "./FeaLoadLabels.jsx";
-export { ColourMapPicker, FieldPicker, NO_FIELD } from "./FieldPicker.jsx";
+export { FieldResultSection, NO_FIELD } from "./FieldPicker.jsx";
+export { CfdResultsSection } from "./CfdResultsSection.jsx";
 export {
   applyDeformation, faceIndices, facePartDetail, faceTitle, facePromptSummary, faceRole, feaControls, feaShowsParts,
   feaVerdict, findingSelector, pickFace, readFeaResult, restPositions, resultSourcePath, partRows, studySections, weakestPartIndex
 } from "./feaResult.js";
 export { openingRange, ownPositions, paintPlain, probedField, readFieldResult, recolorByField, shownRange, withRange } from "./fieldResult.js";
+export { drawField, rampTexture, releaseField, surfaceView } from "./fieldSurface.js";
 export { fieldGroups } from "./fea/fields.js";
 export { createFeaMarkers, markerGateText } from "./feaMarkers.js";
 export { feaDrawnBounds } from "./feaBounds.js";
@@ -67,8 +69,9 @@ export function markerChosen(faces, site) {
 }
 
 /**
- * A result's camera frames the model right of the chrome on its left (the file sidebar, Study or Parts
- * open in it) and above the colour bar: the viewport reads what they cover whenever it fits the camera
+ * A result's camera frames the model right of the chrome on its left (the file sidebar, Study, Parts or a field
+ * result's Scene open in it) and above a floating colour bar (a stress result's, or a field result's while its Scene is
+ * not on screen): the viewport reads what they cover whenever it fits the camera
  * (`runtime.framingInset`, read at the fit, so a section opened or widened since counts as it is then). Installed before the shell's first fit of the result: a child's layout effect runs first.
  */
 export function FeaFraming({ runtimeRef, hostRef }) {

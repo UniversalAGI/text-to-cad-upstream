@@ -5,6 +5,8 @@ import { entryMeshAssetUrl } from "@cad/core/lib/entryAssets.js";
 import { useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
 import { carriesFeaResult, carriesFieldResult } from "./fea/generator.js";
 import { useCamView } from "./cam/useCamResult.jsx";
+import { isCfdResult } from "./cfdResults.js";
+import { useCfdResults } from "./useCfdResults.js";
 import { useGlbScene } from "./useGlbScene.js";
 
 // The results viewer (`feaView.jsx`), once a result has loaded it, for every result after it.
@@ -13,13 +15,14 @@ let feaView = null;
 export const loadFeaView = () => import("./feaView.jsx").then((module) => { feaView = module; return module; });
 
 /**
- * The results viewer for a scene that carries an FEA result or a field result, loaded the first time one does;
- * `pending` while it loads. A plain GLB's is null. Should the chunk fail to load, `error` says so, and the result is
- * not drawn as the plain GLB it is not. `fea`: whether it is an FEA result.
+ * The results viewer for a scene that carries an FEA result or a field result, or a simulation result's file (its Model
+ * tab there whether or not its picture loads), loaded the first time one does; `pending` while it loads. A plain GLB's
+ * is null. Should the chunk fail to load, `error` says so, and the result is not drawn as the plain GLB it is not.
+ * `fea`: whether it is an FEA result.
  */
-function useFeaView(root) {
+function useFeaView(root, path) {
   const fea = useMemo(() => carriesFeaResult(root), [root]);
-  const wanted = useMemo(() => fea || carriesFieldResult(root), [fea, root]);
+  const wanted = useMemo(() => fea || carriesFieldResult(root) || isCfdResult(path), [fea, root, path]);
   const [kit, setKit] = useState(feaView);
   const [error, setError] = useState(null);
   useEffect(() => {
@@ -43,24 +46,33 @@ function useFeaView(root) {
  * the file failing: drawn as a plain GLB, a result would hide its verdict. So the surface is handed the load as the
  * results make it (`loaded`: no scene, and still busy, while a viewer or a job loads; failed with its error) and the
  * CAM viewer and job (`cam`: `{ cv, job }`, nulls for any other GLB).
+ *
+ * A simulation result (`<name>.cfd.glb`, its numbers the `<name>.cfd.json` beside it) waits for its own numbers too,
+ * so its Model tab, the results beside it (`useCfdResults.js`), is there from its first frame (`results`, null for any
+ * other GLB). Its view takes another result of its run in place (the renderer's `continues`): this file is handed the
+ * next one's `view` and `data`, and the scene on screen stays until the next one's has loaded (`useGlbScene`).
  */
 export function GlbResultFile({ view, data, surface }) {
   const document = useWorkspaceDocument({ view, data });
   const loaded = useGlbScene({ entry: document.entry, resources: document.client.resources });
-  const { kit: fv, pending, error, fea } = useFeaView(loaded.scene?.document?.scene);
-  if (fv && fea) return <fv.FeaSurface view={view} document={document} loaded={loaded} fv={fv} />;
-  return <CamResultSurface view={view} document={document} loaded={loaded} pending={pending} feaError={error} surface={surface} fields={fv} />;
+  const { kit: fv, pending, error, fea } = useFeaView(loaded.scene?.document?.scene, view.file.path);
+  return fv && fea ? <fv.FeaSurface view={view} document={document} loaded={loaded} fv={fv} />
+    : <CamResultSurface view={view} document={document} loaded={loaded} pending={pending} feaError={error} surface={surface} fields={fv} />;
 }
 
 function CamResultSurface({ view, document, loaded, pending: feaPending, feaError, surface: Surface, fields }) {
+  const url = entryMeshAssetUrl(document.entry);
   const { kit: cv, cam: job, pending: camPending, failed: camFailed } = useCamView(loaded.scene?.document,
-    { resources: document.client.resources, url: entryMeshAssetUrl(document.entry) });
-  const pending = feaPending || camPending;
+    { resources: document.client.resources, url });
+  const cfd = useCfdResults({ path: view.file.path, client: document.client, url });
+  const pending = feaPending || camPending || cfd.pending;
   const shown = {
     ...loaded,
     scene: pending || feaError || camFailed ? null : loaded.scene,
     error: loaded.error || feaError || camFailed,
     busy: loaded.busy || pending
   };
-  return <Surface view={view} document={document} loaded={shown} cam={{ cv, job }} fields={fields} />;
+  // Model is drawn by the results viewer (`fields`, its chunk, loaded by the file's name): its results are handed with
+  // it, never before it, whichever comes first. A viewer that does not load is the file failing, with no Model.
+  return <Surface view={view} document={document} loaded={shown} cam={{ cv, job }} fields={fields} results={fields ? cfd.results : null} />;
 }

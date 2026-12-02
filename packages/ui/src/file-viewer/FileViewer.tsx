@@ -2,11 +2,14 @@ import { TooltipHint } from "@cad/ui/primitives/tooltip";
 import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ErrorInfo, ReactNode, RefObject } from "react";
+import { CircleAlert } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "../primitives/alert.jsx";
 import { Button } from "../primitives/button.jsx";
 import LoadingStep from "../loading/LoadingStep.jsx";
 import { EmptyState, ViewerNavbar } from "./navigation/index.js";
 import type { EntryAction } from "./navigation/index.js";
 import { useFileDocument } from "./hooks/useFileDocument.js";
+import type { LoadedDocument } from "./hooks/useFileDocument.js";
 import type { FileNavigationAction, FileViewerProps, JsonValue, FileViewerState } from "./types.js";
 import { ViewerMobileContext, useViewerMobileMeasure } from "./responsive.js";
 import { ViewerElementContext, ViewerHostContext } from '../host/context.js';
@@ -19,8 +22,10 @@ import { NavbarShownContext, NavbarSlotsContext, NavbarViewSlotContext } from ".
 import type { PanelToggles } from "./panelToggles.js";
 import { PANEL_PEEK_ASIDE_CLASS, PANEL_PEEK_CARD_CLASS, PANEL_PEEK_CARD_STYLE, PANEL_PEEK_CONTENT_STYLE, PanelPeekContext, panelPeekMotionClass, usePanelPeek } from "./panelPeek.js";
 
-class RenderBoundary extends Component<{ children: ReactNode; title: string; onError?: (error: Error) => void }, { error: Error | null }> {
-  state = { error: null as Error | null };
+// A view's failure is its file's: a view that takes another file in place (`continues`) draws that one afresh.
+class RenderBoundary extends Component<{ children: ReactNode; title: string; file: string; onError?: (error: Error) => void }, { error: Error | null; file: string }> {
+  state = { error: null as Error | null, file: this.props.file };
+  static getDerivedStateFromProps(props: { file: string }, state: { file: string }) { return props.file === state.file ? null : { error: null, file: props.file }; }
   static getDerivedStateFromError(error: Error) { return { error }; }
   componentDidCatch(error: Error, _info: ErrorInfo) { this.props.onError?.(error); }
   render() { return this.state.error ? <EmptyState title={this.props.title} description={this.state.error.message} /> : this.props.children; }
@@ -39,8 +44,24 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const onOpenFile = host.navigation.openFile;
   const appearance = host.environment;
   const { loaded, key, path, reload } = useFileDocument(file, source, renderers);
-  const currentKey = useRef(key);
-  currentKey.current = key;
+  // The view on screen and the renderer's mount it is drawn by. A file whose view the one on screen takes in place (its
+  // renderer's `continues`) keeps that view, mounted, while it is read, then hands it this file: the same mount, never a
+  // file opening over an empty page; one that cannot be read leaves that view as it was, its failure said over it
+  // (`failedNext`). Any other file opens a view of its own.
+  const onScreen = useRef<{ key: string; path: string; mount: string; document: Extract<LoadedDocument, { status: "ready" }> } | null>(null);
+  const held = onScreen.current;
+  const readDocument = loaded.status === "ready" ? loaded : null;
+  const continued = held !== null && path !== null && held.path !== path && held.document.renderer.continues?.(held.document.file, path) === true
+    && (readDocument ? readDocument.renderer === held.document.renderer : loaded.status === "loading" || loaded.status === "error");
+  const shown = readDocument ?? (continued ? held.document : null);
+  const mount = held && (continued || held.key === key) ? held.mount : key;
+  const failedNext = continued && loaded.status === "error" ? loaded : null;
+  useLayoutEffect(() => {
+    if (readDocument && path !== null) onScreen.current = { key, path, mount, document: readDocument };
+    else if (!continued) onScreen.current = null;
+  });
+  const currentKey = useRef(mount);
+  currentKey.current = mount;
   const reloadCurrent = useCallback(() => { if (currentKey.current === key) reload(); }, [key, reload]);
   const latest = useRef({ state, onStateChange, sourceId: source.id });
   latest.current = { state, onStateChange, sourceId: source.id };
@@ -59,24 +80,24 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const bindElement = useCallback((element: HTMLDivElement | null) => { viewerElement.current = element; rootRef(element); }, [rootRef]);
   // The file whose renderer says its Preview is up, while it is: the navbar steps aside for Preview's own bar.
   const [previewing, setPreviewing] = useState<typeof key | null>(null);
-  const onPreviewChange = useCallback((on: boolean) => { if (currentKey.current === key) setPreviewing(on ? key : null); }, [key]);
+  const onPreviewChange = useCallback((on: boolean) => { if (currentKey.current === mount) setPreviewing(on ? mount : null); }, [mount]);
   const [readiness, setReadiness] = useState<{ key: string; ready: boolean } | null>(null);
   // The view's two panel toggles, which its frame says (`panelToggles.js`) and the navbar draws.
-  // Keyed by the file it is said for: until this file's view says its own (or none), the navbar draws the one it
-  // will have (`pendingToggles`, below).
+  // Keyed by the view it is said for (its mount): until this file's view says its own (or none), the navbar draws the one
+  // it will have (`pendingToggles`, below).
   const [saidToggles, setSaidToggles] = useState<{ key: string; toggles: PanelToggles | null } | null>(null);
-  const setPanelToggles = useCallback((toggles: PanelToggles | null) => setSaidToggles({ key, toggles }), [key]);
+  const setPanelToggles = useCallback((toggles: PanelToggles | null) => setSaidToggles({ key: mount, toggles }), [mount]);
   const framed = useRef<string | null>(null);
-  const frameSaid = useCallback(() => { framed.current = key; }, [key]);
+  const frameSaid = useCallback(() => { framed.current = mount; }, [mount]);
   // Home's controls' places in the navbar (`navbarSlots.js`), once the navbar has drawn them.
   const [homeLeft, setHomeLeft] = useState<HTMLElement | null>(null);
   const [homeRight, setHomeRight] = useState<HTMLElement | null>(null);
   // The navbar's view slot, where the view on screen puts its view settings (`navbarSlots.js`).
   const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
   const [navActions, setNavActions] = useState<{ key: string; actions: readonly FileNavigationAction[] } | null>(null);
-  const onNavigationActionsChange = useCallback((actions: readonly FileNavigationAction[]) => { if (currentKey.current === key) setNavActions({ key, actions }); }, [key]);
-  const onReady = useCallback((ready: boolean) => { if (currentKey.current === key) setReadiness((previous) => previous?.key === key && previous.ready === ready ? previous : { key, ready }); }, [key]);
-  const ready = loaded.status === "ready" && (readiness?.key === key ? readiness.ready : true);
+  const onNavigationActionsChange = useCallback((actions: readonly FileNavigationAction[]) => { if (currentKey.current === mount) setNavActions({ key: mount, actions }); }, [mount]);
+  const onReady = useCallback((ready: boolean) => { if (currentKey.current === mount) setReadiness((previous) => previous?.key === mount && previous.ready === ready ? previous : { key: mount, ready }); }, [mount]);
+  const ready = readDocument !== null && (readiness?.key === mount ? readiness.ready : true);
   // A file shown takes the keyboard, so its tool keys (V, M, P …) work with no press in it first:
   // where nothing has it, in a page of its own (never a card in a chat's frame) and never in a compact
   // view drawn out of sight (`takeKeyboard.js`).
@@ -85,14 +106,14 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
     if (!ready || !element || appearance.compact) return;
     if (mayTakeKeyboard(element.ownerDocument, element.ownerDocument.defaultView as Window)) element.focus({ preventScroll: true });
   }, [ready, key, appearance.compact]);
-  const rendererStateKey = loaded.status === "ready" ? JSON.stringify([loaded.file.path, loaded.renderer.id]) : "";
+  const rendererStateKey = shown ? JSON.stringify([shown.file.path, shown.renderer.id]) : "";
 
   // The renderer is re-rendered only when what it is handed changes: not by a navbar action it
   // published, a resize within one layout, or anything else this frame redraws for itself. Its
   // `state` is the record as it stood when this renderer opened the file: what it saves after that
   // is its own and does not come back to it, so a save never re-renders the view that made it.
   const openedState = useRef<{ key: unknown; value: JsonValue | undefined }>({ key: undefined, value: undefined });
-  const openedKey = `${String(key)}\u0000${rendererStateKey}`;
+  const openedKey = `${mount}\u0000${rendererStateKey}`;
   if (openedState.current.key !== openedKey) openedState.current = { key: openedKey, value: state.renderers?.[rendererStateKey] };
   const rendererState = openedState.current.value;
   // The view's panel, the file's (`filePanel.js`): held here for the file on screen, from
@@ -100,10 +121,12 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // writes its view wholesale never drops it. One holder per file opened: a departing renderer's last
   // write carries its own file's panel.
   // A choice the person made on the stand-in toggle while the file loaded (`pageChoice`, below) is the view's from its
-  // first frame, and written with its first record.
+  // first frame, and written with its first record. A view that takes the next file in place keeps its panel as it stood:
+  // that file's from then on.
   const pageChoice = useRef<{ key: unknown; open: boolean } | null>(null);
+  const before = useRef<{ mount: string; opened: { panel: object } } | null>(null);
   const opened = useMemo(() => {
-    const panel = filePanelOf(rendererState) as { open?: boolean };
+    const panel = (before.current?.mount === mount ? before.current.opened.panel : filePanelOf(rendererState)) as { open?: boolean };
     const choice = pageChoice.current?.key === key ? pageChoice.current : null;
     return { record: rendererState as JsonValue | undefined, panel: choice ? { ...panel, open: choice.open } : panel as object, chosen: Boolean(choice) };
   }, [openedKey]);
@@ -119,15 +142,18 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // `panel` is read live: a renderer that mounts again for the same file (a remount, a layout change)
   // starts from the panel as the person last left it, not as the file opened.
   const filePanel = useMemo(() => ({ get panel() { return opened.panel; }, change: (panel: object) => { opened.panel = panel; writeView(); } }), [opened, writeView]);
-  const shown = loaded.status === "ready" ? loaded : null;
+  useLayoutEffect(() => { before.current = shown ? { mount, opened } : null; });
   const rendererBody = useMemo(() => {
     if (!shown) return null;
     const Renderer = shown.prepared.Component;
-    return <RenderBoundary key={key} title={t("file.displayFailed")} onError={onError}><PanelTogglesContext.Provider value={setPanelToggles}><PanelFrameContext.Provider value={frameSaid}><FilePanelContext.Provider value={filePanel}><Renderer notice={notice} key={key} file={shown.file} source={source}
+    const said = failedNext ? <>{notice}<Alert variant="destructive" className="w-72 max-w-full bg-popover shadow-md" data-file-failed={path ?? ""}>
+      <CircleAlert aria-hidden="true" /><AlertTitle className="font-medium">{t("file.openFailed")}</AlertTitle>
+      <AlertDescription className="break-words text-muted-foreground">{failedNext.message}</AlertDescription></Alert></> : notice;
+    return <RenderBoundary key={mount} file={shown.file.path} title={t("file.displayFailed")} onError={onError}><PanelTogglesContext.Provider value={setPanelToggles}><PanelFrameContext.Provider value={frameSaid}><FilePanelContext.Provider value={filePanel}><Renderer notice={said} key={mount} file={shown.file} data={shown.prepared.data} source={source}
       onPreviewChange={onPreviewChange} onReady={onReady} onNavigationActionsChange={onNavigationActionsChange}
       onOpenFile={onOpenFile} appearance={appearance}
       state={rendererState} onStateChange={setRendererState} reload={reload} /></FilePanelContext.Provider></PanelFrameContext.Provider></PanelTogglesContext.Provider></RenderBoundary>;
-  }, [shown, key, onError, notice, source, onPreviewChange, onReady,
+  }, [shown, mount, failedNext, path, onError, notice, source, onPreviewChange, onReady,
     onNavigationActionsChange, onOpenFile, appearance, rendererState, setRendererState, filePanel, reload, t, setPanelToggles, frameSaid]);
 
   // The panel before the view is up — the file read, or the view's chunk loading, or the view mounted but its toggle not
@@ -142,7 +168,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // same lines (`panelToggles.js`'s metrics), so nothing moves as the view takes over. A file that will not open has neither.
   const bodyBox = useRef<HTMLDivElement | null>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
-  const pending = Boolean(path) && (loaded.status === "loading" || (loaded.status === "ready" && saidToggles?.key !== key));
+  const pending = Boolean(path) && (shown ? saidToggles?.key !== mount : loaded.status === "loading");
   useLayoutEffect(() => {
     const element = bodyBox.current;
     if (!pending || !element) return undefined;
@@ -172,7 +198,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // The page's one peek (`panelPeek.js`), from its first frame: the stand-in's while the file loads, the view's frame's
   // once it says its toggle (`PanelPeekContext`), so a card up as the view arrives stays up. Enabled as the toggle
   // drawn now says: the view's (`peekable`), else the stand-in's, collapsed on a desktop.
-  const said = saidToggles?.key === key && loaded.status === "ready";
+  const said = saidToggles?.key === mount && shown !== null;
   // A view's frame says it once it has measured its width; until then the peek stays as the stand-in had it.
   const saidPeekable = said ? (saidToggles?.toggles ? saidToggles.toggles.left?.peekable : false) : undefined;
   const peekEnabled = useRef(false);
@@ -201,12 +227,12 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   }, [loaded.status, opened, writeView]);
   // A view with no frame (none said it is one as it rendered: `PanelFrameContext`) has no toggle, from its first frame.
   useLayoutEffect(() => {
-    if (loaded.status === "ready" && framed.current !== key) setSaidToggles(previous => (previous?.key === key ? previous : { key, toggles: null }));
-  }, [loaded.status, key]);
+    if (shown && framed.current !== mount) setSaidToggles(previous => (previous?.key === mount ? previous : { key: mount, toggles: null }));
+  }, [shown, mount]);
 
   let body: ReactNode;
   if (loaded.status === "empty") body = presentation?.home ?? null;
-  else if (loaded.status === "loading") {
+  else if (!shown && loaded.status === "loading") {
     // The host's own cover where it has one (a CAD host's is on the viewport's Background), else the one indicator, in
     // the app's theme: a host that knows no viewport has none to follow.
     const loading = presentation?.loading ?? <div className="flex h-full items-center justify-center px-4"><LoadingStep label={t("file.opening")} /></div>;
@@ -234,9 +260,9 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       </aside>
     </div> : loading;
   }
-  else if (loaded.status === "error") body = presentation?.error?.({ message: loaded.message, missing: loaded.missing, error: loaded.error, reload: reloadCurrent }) ?? <EmptyState title={t("file.openFailed")} description={loaded.message} />;
+  else if (loaded.status === "error" && !shown) body = presentation?.error?.({ message: loaded.message, missing: loaded.missing, error: loaded.error, reload: reloadCurrent }) ?? <EmptyState title={t("file.openFailed")} description={loaded.message} />;
   else body = rendererBody;
-  const shownActions = navActions?.key === key && ready ? navActions.actions : [];
+  const shownActions = navActions?.key === mount && ready ? navActions.actions : [];
   const trailing = shownActions.length ? <>
     {shownActions.map(({ id, label, hint, icon: Icon, disabled, active, onInvoke }) => <TooltipHint key={id} content={hint ?? label}><Button type="button" variant="ghost" size="icon-xs" className="size-control shrink-0 rounded-md text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground" aria-label={label} disabled={disabled} aria-pressed={active} onClick={() => { try { void Promise.resolve(onInvoke()).catch(error => onError?.(error)); } catch (error) { onError?.(error instanceof Error ? error : new Error(String(error))); } }}><Icon className="size-4" aria-hidden="true" /></Button></TooltipHint>)}
   </> : null;
@@ -291,7 +317,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // (`compact`: an offscreen picture), never where the host asks for the view alone (`chrome: "bare"`),
   // and not while the renderer's Preview is up, which draws its own bar in its place.
   const home = loaded.status === "empty" && Boolean(presentation?.home);
-  const navbar = (Boolean(path) || home) && !appearance.compact && chrome !== "bare" && previewing !== key;
+  const navbar = (Boolean(path) || home) && !appearance.compact && chrome !== "bare" && previewing !== mount;
   const homeSlotRefs = useMemo(() => ({ left: setHomeLeft, right: setHomeRight }), []);
   const homeSlots = useMemo(() => (navbar && !path && home ? { left: homeLeft, right: homeRight } : null), [navbar, path, home, homeLeft, homeRight]);
   return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><NavbarShownContext.Provider value={navbar}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>

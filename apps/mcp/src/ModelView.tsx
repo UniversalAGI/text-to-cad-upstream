@@ -3,6 +3,7 @@ import { createHttpPromptFiles, libraryRow, type CadClient } from '@cad/core/cli
 import { unavailablePromptContext } from '@cad/core/prompt';
 import { CadViewer, createCadFileActions, createCadFileSource, normalizePath } from '@cad/ui/cad-viewer';
 import type { AppSetting, ColorSchemeSetting, LanguageSetting } from '@cad/ui/file-viewer';
+import { parentFolder } from '@cad/ui/navigation';
 import type { ViewerHost, ViewerLinks } from '@cad/ui/host';
 import type { ModelLibrarySource } from '@cad/ui/library';
 import type { TabStore } from '@cad/ui/tab-store';
@@ -39,9 +40,9 @@ export interface ViewReporter {
 export default function ModelView({ launch, sequence, alone = false, bridge, client, tunnel, tabStore, live, links, colorScheme, theme, locale, language, platform, reporter, sync, chat, appSettings, fullSize, whatsNew, openInBrowser, engineOrigin }: {
   launch: Launch; sequence: number; bridge: Bridge; tabStore: TabStore; live: LiveRegistry; links: ViewerLinks;
   /**
-   * The view shows the one file its host opened, and nothing else (Codex's file handler): no home,
-   * no explorer, no history, and no link to another file. The view's, from the launch that opened
-   * it; nothing shown later changes it.
+   * The view shows the file its host opened (Codex's file handler): no home, no explorer, no history,
+   * and no link to another file. The view's, from the launch that opened it. The agent's shows never
+   * reach it (the server refuses them); its host may point it at another file, which it then shows.
    */
   alone?: boolean;
   /** The CAD client over `cad_http`: the viewer's routes, the library, Open and Reveal among them. */
@@ -121,9 +122,14 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
 
   // The agent's show of a file is a step in the view's history, as a person's is.
   useEffect(() => { navigate(launched()); }, [launch, sequence]);
+  // The folder of the file on screen, where a view lists it (a result's others beside it), is told on the sync as the
+  // file's catalog revision is.
   useEffect(() => sync.watch({
     file: () => showing.current || null, revision: () => client.getSnapshot().catalogRevision,
     refresh: next => client.refresh({ ...(next ? { file: next } : {}), markRefreshing: false }),
+    folder: () => client.getSnapshot().folders[parentFolder(showing.current)]?.revision ?? null,
+    // Filed under the folder the server listed, which the view may have left while the sync was out.
+    folderChanged: listing => client.applyFolder(listing.path, listing),
   }), [sync, client]);
   useEffect(() => { reporter.showing(file || null); }, [reporter, file]);
 

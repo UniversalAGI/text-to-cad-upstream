@@ -288,6 +288,9 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
         object.renderOrder = pose.renderOrder;
         if (pose.morphs) object.morphTargetInfluences = pose.morphs.slice();
         if (!object.isMesh) return;
+        // The clone copied userData through JSON, as Material.copy does (`copyMaterial`): a viewer's own marks on a mesh
+        // (a field's ramp texture, `cadDataRamp`) are the source's own objects again.
+        object.userData = { ...source.userData };
         object.geometry = shareGeometry(THREE, source.geometry);
         const materials = (authored.get(source) || materialList(source)).map(material => material && copyMaterial(material));
         object.material = Array.isArray(source.material) ? materials : materials[0];

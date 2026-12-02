@@ -34,12 +34,14 @@ export function chromeCovers(host, { strip = true } = {}) {
 }
 
 /**
- * The box the colour bar covers at the view's foot, in the viewport host's own pixels; null with none shown.
+ * The box the floating colour bar covers at the view's foot (a stress result's, or a field result's while its Scene
+ * is not on screen), in the viewport host's own pixels; null with none shown. A bar in the file sidebar is beside the
+ * view, no cover.
  * @param {HTMLElement | null | undefined} host
  */
 export function colourBarCover(host) {
   const viewer = host?.closest?.("[data-cad-canvas]");
-  const bar = viewer?.querySelector?.('[aria-label$="colour bar"]');
+  const bar = [...(viewer?.querySelectorAll?.("[data-colour-bar]") ?? [])].find((each) => !each.closest("[data-flat-panel]"));
   if (!bar || bar.closest("[hidden]")) return null;
   const box = bar.getBoundingClientRect();
   if (!(box.width > 0 && box.height > 0)) return null;

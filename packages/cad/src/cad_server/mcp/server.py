@@ -63,6 +63,7 @@ from urllib.parse import unquote, urlparse
 
 from cad.registry import DOCUMENT_TYPES
 
+from cad_server.viewer.folders import list_folder
 from cad_server.viewer.scanner import VIEWER_EXTENSIONS
 
 from . import host
@@ -194,8 +195,8 @@ _SOURCE = {"type": "string", "description": "A CAD file's absolute path, or a do
 # (``_arguments``): the host's own surfaces (``cad_file``, ...) are called with what the host sends.
 _AGENT_TOOLS = ("cad_open", "cad_show", "cad_view", "cad_screenshot")
 _VIEW = {"type": "string", "description": "A view id from cad_view; defaults to the most recently used viewer."}
-# What a view watches: its model's catalog entry.
-_WATCH = _object({"file": {"type": ["string", "null"]}})
+# What a view watches: its model's catalog entry, and the folder it is in where the view lists it.
+_WATCH = _object({"file": {"type": ["string", "null"]}, "folder": {"type": "string"}})
 _SHOWN_VIEW = {"type": "string", "description": "The view that cad_show returned."}
 _READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
 # The capability a page's launch delivers it, in UI-only result metadata (``_call``); in Cursor, which drops
@@ -1146,7 +1147,11 @@ class Server:
         agent's requests for it (``show``, ``capture``), and for what it watches -- its model's
         catalog entry -- the entry's revision (the view reads the catalog again only when that
         moves). A STEP or an ``.xbf`` the view shows tells it of a new version itself, through the
-        engine's routes (``cad_server.viewer.documents``): no build feed rides here.
+        engine's routes (``cad_server.viewer.documents``): no build feed rides here. A view that
+        lists the folder its file is in (``watch.folder``: the revision of the listing it holds, ''
+        for none) is answered with that folder's revision, and its listing whenever the revision is
+        not the one it holds (``viewer.folders.list_folder``): files written or removed there reach it
+        on its next sync.
         """
         view_id = self._register(arguments, context)
         self._mounting.pop(view_id, None)
@@ -1178,6 +1183,13 @@ class Server:
                 answer["catalog"] = {"revision": self.tunnel.catalog_revision(watch["file"])}
             except Exception as error:  # noqa: BLE001 - the view shows the catalog's own failure on its next read
                 answer["catalog"] = {"error": str(error) or type(error).__name__}
+            if isinstance(watch.get("folder"), str):
+                try:
+                    listing = list_folder(os.path.dirname(watch["file"]))
+                    answer["folder"] = listing if listing["revision"] != watch["folder"] else {
+                        "path": listing["path"], "revision": listing["revision"]}
+                except (OSError, ValueError) as error:  # not a folder this machine has (a model known by its id)
+                    answer["folder"] = {"error": str(error) or type(error).__name__}
         if sidebar:
             # Every thread's agent can reach the sidebar (``sidebar.py``): it says what it shows
             # there, and takes what was left for it.

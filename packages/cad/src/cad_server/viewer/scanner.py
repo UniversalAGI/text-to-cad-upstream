@@ -308,13 +308,17 @@ def _create_single_asset_entry(source_path, extension) -> dict:
 
 #: A results folder's answer (``cad <type> solve|plan --out DIR``), sent only beside the picture it is the answer of.
 RESULT_JSON, RESULT_GLB = "result.json", "result.glb"
+#: A simulation result's numbers (``<name>.cfd.json``), sent only beside its picture (``<name>.cfd.glb``).
+CFD_JSON, CFD_GLB = ".cfd.json", ".cfd.glb"
 
 
 def is_served_cad_asset(file_path) -> bool:
     """Whether the asset route may stream this path's bytes: a CAD file, never a hidden one, and
-    nothing else -- never a ``.json``, a config or a key file beside it. The one ``.json`` it sends
-    is a results folder's ``result.json`` while its ``result.glb`` is beside it: the study's or the
-    plan's answer, which the viewer reads to draw that ``result.glb`` (Studio's CAM and FEA panels).
+    nothing else -- never a ``.json``, a config or a key file beside it. The ``.json`` files it sends
+    are a result's numbers while their picture is beside them, which the viewer reads to draw that
+    picture: a results folder's ``result.json`` beside its ``result.glb`` (the study's or the plan's
+    answer: Studio's CAM and FEA panels), and a simulation result's ``<name>.cfd.json`` beside its
+    ``<name>.cfd.glb`` (the Model tab's rows).
 
     The hidden check is on the BASENAME only: a file is named by its absolute path, and a hidden
     folder on the way to it is no reason to refuse it.
@@ -325,6 +329,8 @@ def is_served_cad_asset(file_path) -> bool:
         return False
     if name == RESULT_JSON:
         return os.path.isfile(os.path.join(os.path.dirname(text), RESULT_GLB))
+    if name.endswith(CFD_JSON):
+        return os.path.isfile(text[: -len(CFD_JSON)] + CFD_GLB)
     return extension_of(text) in SOURCE_EXTENSIONS
 
 
