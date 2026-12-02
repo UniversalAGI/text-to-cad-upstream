@@ -5,7 +5,8 @@ import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMateri
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildGlbDocumentFromBuffer } from '@cad/core/lib/render/glbMeshData.js';
 import { carriesFeaResult, carriesFieldResult } from './fea/generator.js';
-import { feaRamp, fieldGroups, fieldValues, paintPlain, rangeWithEnd, readFieldResult, recolorByField, shownRange, withRange } from './fieldResult.js';
+import { HIGH_PERCENTILE, LOW_PERCENTILE, feaRamp, fieldValues, openingRange, paintPlain, percentileRange, rangeWithEnd, readFieldResult, recolorByField, shownRange, withRange } from './fieldResult.js';
+import { fieldGroups, fieldWord } from './fea/fields.js';
 import { colourMap } from './colourMaps.js';
 
 const { ramp: JET } = colourMap('jet');
@@ -14,8 +15,8 @@ const { ramp: JET } = colourMap('jet');
  * A real field result, not made by hand: `surface-fields.result.glb`, a simulation result converter's quick look
  * (CADx's `simulation_result_show`) of `surface-fields.vtp`, a 2 x 1 x 1 m body in a 20 m/s flow along x with the
  * surface fields a UniversalAGI platform export carries, listed as its wing results list them (Pressure in Pa, the
- * wall shear stress as a vector and as its _x, _y and _z parts, in Pa, Cp and Cf), shown as Pressure. The converter
- * names each field as the platform does and lists them in its order. Loaded as the viewer loads it (GLTFLoader through core's GLB document):
+ * wall shear stress as a vector and as its _x, _y and _z parts, in Pa, Cp and Cf), shown as Pressure, each under the
+ * name the file gives it: the viewer names and groups them (`fea/fields.js`). Loaded as the viewer loads it (GLTFLoader through core's GLB document):
  * one mesh, the surface, each field a lower-cased float attribute, its extras on the mesh, coloured by the ramp's
  * texture at `TEXCOORD_0`.
  */
@@ -49,13 +50,12 @@ describe('a real field result', () => {
     const result = readFieldResult(root)!;
     expect(result.meshes.map((mesh: Mesh) => mesh.userData.name)).toEqual(['surface']);
     expect(result.fields.map((field: any) => [field.attribute, field.name, field.units])).toEqual([
-      ['_pressure', 'Pressure', 'Pa'], ['_cp', 'Pressure Coefficient', ''], ['_wallshearstress', 'Wall Shear Stress', 'Pa'],
-      ['_wallshearstress_x', 'Wall Shear Stress (x)', 'Pa'], ['_wallshearstress_y', 'Wall Shear Stress (y)', 'Pa'],
-      ['_wallshearstress_z', 'Wall Shear Stress (z)', 'Pa'], ['_cf', 'Skin Friction Coefficient', '']]);
+      ['_pressure', 'Pressure', 'Pa'], ['_wallshearstress', 'WallShearStress', 'Pa'], ['_wallshearstress_x', 'WallShearStress_x', 'Pa'],
+      ['_wallshearstress_y', 'WallShearStress_y', 'Pa'], ['_wallshearstress_z', 'WallShearStress_z', 'Pa'], ['_cp', 'Cp', ''], ['_cf', 'Cf', '']]);
     expect(result.fields[0]).toMatchObject({ min: -306.25, component: null, noValue: null });
     expect(result.fields[0].max).toBeCloseTo(240.307, 3);
-    // The picker lists them as the platform does: Pressure with its coefficient, Wall Shear Stress with its parts and its.
-    expect(fieldGroups(result.fields).map(({ field, members }: any) => [field.name, members.map((member: any) => member.label)])).toEqual([
+    // The picker lists them as the platform does, in its words: Pressure with its coefficient, Wall Shear Stress with its parts and its.
+    expect(fieldGroups(result.fields).map(({ field, members }: any) => [fieldWord(field), members.map((member: any) => member.label)])).toEqual([
       ['Pressure', ['Pressure Coefficient']], ['Wall Shear Stress', ['x', 'y', 'z', 'Skin Friction Coefficient']]]);
     expect(result.fields[0].shown).toBe(true);
   });
@@ -68,7 +68,9 @@ describe('a real field result', () => {
     expect(recolorByField(mesh, result.fields[0], JET)).toBe(true);
     // Its texture gives way to the colours written, in every look the viewer dresses it in (core's `surfaceLook.js`).
     expect([mesh.material.map, mesh.material.vertexColors, mesh.userData.cadVertexColors]).toEqual([null, true, true]);
-    for (const field of [result.fields[0], result.fields[1], result.fields[2]]) {
+    const byName = (name: string) => result.fields.find((field: any) => field.name === name)!;
+    const [pressureField, cp, shear] = [byName('Pressure'), byName('Cp'), byName('WallShearStress')];
+    for (const field of [pressureField, cp, shear]) {
       recolorByField(mesh, field, JET);
       const values = Array.from(fieldValues(mesh, field));
       expect(Math.min(...values)).toBeCloseTo(field.min, 3);
@@ -77,11 +79,11 @@ describe('a real field result', () => {
       expect(colourAt(mesh, values.indexOf(Math.max(...values)))).toEqual(bytesOf(feaRamp(1, JET)));
     }
     // Cp is Pressure over the dynamic pressure: the two draw the same colours, the wall shear stress others.
-    recolorByField(mesh, result.fields[0], JET);
+    recolorByField(mesh, pressureField, JET);
     const pressure = Array.from(mesh.geometry.getAttribute('color').array as Uint8Array);
-    recolorByField(mesh, result.fields[1], JET);
+    recolorByField(mesh, cp, JET);
     expect(Array.from(mesh.geometry.getAttribute('color').array as Uint8Array)).toEqual(pressure);
-    recolorByField(mesh, result.fields[2], JET);
+    recolorByField(mesh, shear, JET);
     expect(Array.from(mesh.geometry.getAttribute('color').array as Uint8Array)).not.toEqual(pressure);
   });
 });
@@ -135,11 +137,14 @@ describe('a field result as a writer gives it', () => {
     expect(fields.map((field: any) => [field.attribute, field.shown ?? false])).toEqual([['_p', false], ['_u', true]]);
   });
 
-  it('groups fields under the field they name as their parent, a part named for its group by what tells it apart', () => {
-    const field = (attribute: string, name: string, parent: string | null = null) => ({ attribute, name, parent });
-    expect(fieldGroups([field('_u', 'Velocity'), field('_t', 'T'), field('_u_x', 'Velocity (x)', '_u'), field('_c', 'Courant', '_u'),
-      field('_q', 'Orphan', '_missing')]).map(({ field: head, members }: any) => [head.name, members.map((member: any) => member.label)]))
-      .toEqual([['Velocity', ['x', 'Courant']], ['T', []], ['Orphan', []]]);
+  it('groups and names fields by the platform\'s table from the file\'s own names, whatever order the file lists them in; others after them, as named', () => {
+    const field = (attribute: string, name: string) => ({ attribute, name, component: null });
+    const fields = [field('_t', 'T'), field('_cf', 'Cf'), field('_wallshearstress_x', 'WallShearStress_x'), field('_pressure', 'Pressure'),
+      field('_wallshearstress', 'WallShearStress'), field('_u', 'U')];
+    expect(fieldGroups(fields).map(({ field: head, members }: any) => [fieldWord(head), members.map((member: any) => member.label)]))
+      .toEqual([['Pressure', []], ['Wall Shear Stress', ['x', 'Skin Friction Coefficient']], ['T', []], ['U', []]]);
+    // A part whose group the file does not hold stands alone, in its own words.
+    expect(fieldGroups([field('_cp', 'Cp')]).map(({ field: head }: any) => fieldWord(head))).toEqual(['Pressure Coefficient']);
   });
 
   it('draws a mesh in no field plain: one grey everywhere, once', () => {
@@ -171,14 +176,14 @@ describe('a field result as a writer gives it', () => {
   });
 });
 
-describe('a range typed on the colour bar', () => {
+describe('a range set on the colour bar', () => {
   // p's three vertices hold -310, 0 and 420; the file painted it over -100 to 100.
   const colours = (mesh: Mesh) => [0, 1, 2].map((index) => colourAt(mesh, index));
 
   it('recolours over the range typed: a value inside it takes its place on the ramp, one past an end that end\'s colour', () => {
     const mesh = layer(EXTRAS, ATTRIBUTES);
     const [p] = readFieldResult(rootOf(mesh))!.fields;
-    recolorByField(mesh, p, RAMP, null, null, null, { range: shownRange(p, null).range });
+    recolorByField(mesh, p, RAMP, null, null, null, { range: shownRange(p, null, 1, null).range });
     const own = colours(mesh);
     // 0 to 840: -310 is below the low end, 0 at it, 420 halfway.
     expect(recolorByField(mesh, p, RAMP, null, null, null, { range: [0, 840] })).toBe(true);
@@ -213,27 +218,57 @@ describe('a range typed on the colour bar', () => {
     }
   });
 
-  it('is kept per field; Reset (none typed) goes back to the field\'s own range, at the load shown', () => {
+  it('is kept per field; with none set, a field is drawn over the range it opens over, else its own, at the load shown', () => {
     const mesh = layer(EXTRAS, ATTRIBUTES);
     const [p, u] = readFieldResult(rootOf(mesh))!.fields;
-    expect(shownRange(p, null)).toEqual({ range: [-100, 100], typed: false, extent: [-100, 100] });
-    expect(shownRange(u, null, 2)).toEqual({ range: [0, 10], typed: false, extent: [0, 10] });
+    expect(shownRange(p, null, 1, null)).toEqual({ range: [-100, 100], data: [-100, 100], extent: [-100, 100] });
+    expect(shownRange(p, null, 1, [-50, 80])).toEqual({ range: [-50, 80], data: [-100, 100], extent: [-100, 100] });
+    expect(shownRange(u, null, 2, null)).toEqual({ range: [0, 10], data: [0, 10], extent: [0, 10] });
     let ranges = withRange(null, p, [0, 50]);
     ranges = withRange(ranges, u, [1, 2]);
-    expect([shownRange(p, ranges), shownRange(u, ranges)]).toEqual([{ range: [0, 50], typed: true, extent: [-100, 100] },
-      { range: [1, 2], typed: true, extent: [0, 5] }]);
-    // A typed range is the person's, whatever the load.
-    expect(shownRange(p, ranges, 2)).toEqual({ range: [0, 50], typed: true, extent: [-200, 200] });
-    // A range typed past the field's own: the bar spans both.
-    expect(shownRange(p, withRange(null, p, [-500, 50])).extent).toEqual([-500, 100]);
-    ranges = withRange(ranges, p, null);
-    expect([shownRange(p, ranges), shownRange(u, ranges)]).toEqual([{ range: [-100, 100], typed: false, extent: [-100, 100] },
-      { range: [1, 2], typed: true, extent: [0, 5] }]);
+    expect([shownRange(p, ranges, 1, [-50, 80]), shownRange(u, ranges, 1, null)]).toEqual([{ range: [0, 50], data: [-100, 100], extent: [-100, 100] },
+      { range: [1, 2], data: [0, 5], extent: [0, 5] }]);
+    // A range set is the person's, whatever the load.
+    expect(shownRange(p, ranges, 2, null)).toEqual({ range: [0, 50], data: [-200, 200], extent: [-200, 200] });
+    // A range set past the field's own: the bar spans both.
+    expect(shownRange(p, withRange(null, p, [-500, 50]), 1, null).extent).toEqual([-500, 100]);
+    // Reset sets the data's own range.
+    ranges = withRange(ranges, p, shownRange(p, ranges, 1, null).data);
+    expect([shownRange(p, ranges, 1, [-50, 80]), shownRange(u, ranges, 1, null)]).toEqual([{ range: [-100, 100], data: [-100, 100], extent: [-100, 100] },
+      { range: [1, 2], data: [0, 5], extent: [0, 5] }]);
     recolorByField(mesh, p, RAMP, null, null, null, { range: [0, 50] });
     const typed = colours(mesh);
-    recolorByField(mesh, p, RAMP, null, null, null, { range: shownRange(p, ranges).range });
+    recolorByField(mesh, p, RAMP, null, null, null, { range: shownRange(p, ranges, 1, null).range });
     expect(colours(mesh)).not.toEqual(typed);
     expect(colours(mesh)).toEqual([bytesOf(feaRamp(0, RAMP)), bytesOf(feaRamp(128 / 255, RAMP)), bytesOf(feaRamp(1, RAMP))]);
+  });
+
+  it('opens a field over the platform\'s range: from the value 2% of its values lie below to the one 95% lie below, read off its histogram', () => {
+    expect([LOW_PERCENTILE, HIGH_PERCENTILE]).toEqual([0.02, 0.95]);
+    // 0 to 999 once each: the 20th and the 950th, to the platform's two bins (999 / 1024 each).
+    const ramp = Float32Array.from({ length: 1000 }, (_, index) => index);
+    const [low, high] = percentileRange(ramp, LOW_PERCENTILE, HIGH_PERCENTILE)!;
+    expect(Math.abs(low - 20)).toBeLessThanOrEqual(2);
+    expect(Math.abs(high - 950)).toBeLessThanOrEqual(2);
+    // A value not held is not counted; one value throughout is its own range; none held, no range.
+    expect(percentileRange(Float32Array.from([Number.NaN, 3, 3]), LOW_PERCENTILE, HIGH_PERCENTILE)).toEqual([3, 3]);
+    expect(percentileRange(Float32Array.from([Number.NaN]), LOW_PERCENTILE, HIGH_PERCENTILE)).toBeNull();
+    // A few far values do not stretch it: 990 values in 0..1 and ten at 1000.
+    const spiked = Float32Array.from({ length: 1000 }, (_, index) => (index < 990 ? index / 990 : 1000));
+    expect(percentileRange(spiked, LOW_PERCENTILE, HIGH_PERCENTILE)![1]).toBeLessThan(2);
+  });
+
+  it('opens a real result\'s Pressure over the platform\'s range, every mesh\'s values counted', async () => {
+    const document = await buildGlbDocumentFromBuffer(fixture('surface-fields.result.glb').buffer, {});
+    const result = readFieldResult(document.scene)!;
+    const [pressure] = result.fields;
+    const values = result.meshes.flatMap((mesh) => Array.from(fieldValues(mesh, pressure))).sort((a, b) => a - b);
+    const [low, high] = openingRange(result.meshes, pressure)!;
+    const bin = (values.at(-1)! - values[0]) / 1024;
+    expect(Math.abs(low - values[Math.floor(values.length * 0.02)])).toBeLessThanOrEqual(2 * bin);
+    expect(Math.abs(high - values[Math.ceil(values.length * 0.95) - 1])).toBeLessThanOrEqual(2 * bin);
+    // Its lowest 2% all hold its least value, so the range opens at the data's low end, and well below its high one.
+    expect([low, high < values.at(-1)! - 50]).toEqual([values[0], true]);
   });
 
   it('draws over the number typed, whole, not the end as it shows it', () => {
@@ -253,7 +288,7 @@ describe('a range typed on the colour bar', () => {
     expect(rangeWithEnd([-100, 100], 1, -150)).toBeNull();
     expect(rangeWithEnd([-100, 100], 1, Number.NaN)).toBeNull();
     const p = { ...readFieldResult(rootOf(layer(EXTRAS, ATTRIBUTES)))!.fields[0] };
-    for (const saved of [[5, 1], [1, 1], ['a', 2], [1], 'x']) expect(shownRange(p, { _p: saved }).typed).toBe(false);
+    for (const saved of [[5, 1], [1, 1], ['a', 2], [1], 'x']) expect(shownRange(p, { _p: saved }, 1, null).range).toEqual([-100, 100]);
     expect(withRange('x', p, [0, 1])).toEqual({ _p: [0, 1] });
   });
 });

@@ -194,6 +194,8 @@ export function createGlbScene(THREE, document, { sibling = false } = {}) {
     /** Put the parts back where Explode has them, after something else moved them (a routine let go). */
     syncExplode() { if (!disposed && explodeAmount > 0) explode.set(explodeAmount); },
     setSurfaceLook(next) { if (disposed) return; lastLook = next; applyHighlight(); },
+    /** Dress the meshes again in the look last worn, after a renderer changed how one is drawn (its `userData` marks). */
+    restyle() { if (!disposed) applyHighlight(); },
     setClipPlanes(planes) {
       if (disposed) return;
       clipPlanes = Array.isArray(planes) ? planes : [];

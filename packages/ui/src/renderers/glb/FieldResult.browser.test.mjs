@@ -11,8 +11,9 @@ import { PNG } from 'pngjs';
 // one: a simulation result converter's real quick look of a body's surface fields (`surface-fields.result.glb`,
 // `fieldResult.test.ts` says what it holds) opens in Jet with the colour bar (the field and its units, the range's ends)
 // and the field's dropdown under it, its grouped list opening upward; picking a field, Geometry or another colour map
-// recolours the part and the bar; the range's ends are typed,
-// the part recolouring over the range typed, every entry not applied saying why, and Reset putting back the field's own.
+// recolours the part and the bar; a field opens over the platform's range (2% to 95% of its values) between two
+// handles, dragged, moved by their keys or set by typing an end, the part recolouring over the range set, every entry
+// not applied saying why, and Reset setting the data's own range.
 // A real stress result (`cantilever.result.glb`) keeps Study, its own colours and a bar
 // without a dropdown, just above Quick Edit's bar.
 const FIXTURES = new URL('./__tests__/', import.meta.url);
@@ -74,6 +75,19 @@ async function barText(bar) {
   return [await bar.locator('[data-fea-field]').innerText(), await bar.locator('[data-fea-min] input').inputValue(),
     await bar.locator('[data-fea-max] input').inputValue()];
 }
+// The bar's two handles: each one's value and where it stands along the bar (0 to 1).
+async function handles(bar, field) {
+  const ramp = await bar.locator('[data-fea-ramp]').boundingBox();
+  return Promise.all(['low', 'high'].map(async (end) => {
+    const handle = bar.getByRole('slider', { name: `${field} ${end} end` });
+    const mark = await handle.locator('[data-fea-mark]').boundingBox();
+    return { handle, now: Number(await handle.getAttribute('aria-valuenow')), at: (mark.x + mark.width / 2 - ramp.x) / ramp.width };
+  }));
+}
+// Pressure's own range in the fixture, and its span.
+const PRESSURE = [-306.25, 240.3069610595703];
+const PRESSURE_SPAN = PRESSURE[1] - PRESSURE[0];
+const near = (value, expected, within) => Math.abs(value - expected) <= within;
 // The viewport's own pixels, without any chrome over them.
 async function capture(page) {
   const encoded = await page.evaluate(async () => {
@@ -107,11 +121,18 @@ async function pick(page, pane, field) {
 }
 const listed = page => page.getByRole('menuitemradio').allInnerTexts();
 
-test('a field result opens in Jet on the field it was painted with: the bar names it with its units and range, the dropdown under it lists the fields as the platform groups them', async (t) => {
+test('a field result opens in Jet on the field it was painted with: the bar names it with its units and the platform\'s range between its handles, the dropdown under it lists the fields as the platform groups them', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
-  assert.deepEqual(await barText(bar), ['Pressure [Pa]', '\u2212306', '240']);
+  // The platform's range: from the value 2% of the field's values lie below (here its least: its lowest 2% hold it) to
+  // the one 95% lie below, about 178.5 Pa; each end under its handle.
+  const [low, high] = await handles(bar, 'Pressure');
+  assert.equal(low.now, PRESSURE[0]);
+  assert.ok(near(high.now, 178.5, 2), `the high end opens at the 95th percentile: ${high.now}`);
+  assert.deepEqual(await barText(bar), ['Pressure [Pa]', '\u2212306', String(Math.round(high.now))]);
+  assert.ok(near(low.at, 0, 0.01) && near(high.at, (high.now - PRESSURE[0]) / PRESSURE_SPAN, 0.01), `the handles at ${low.at}, ${high.at}`);
+  assert.equal(await bar.getByRole('button', { name: 'Reset the Pressure range' }).isDisabled(), false);
   assert.equal(await bar.locator('[data-colour-map-picker]').getAttribute('aria-label'), 'Colour scheme: Jet');
   // Jet's two ends: its dark navy at the low end and its dark red at the high one.
   const ramp = await bar.locator('[data-fea-ramp] > div').evaluateAll((parts) => parts.map((part) => getComputedStyle(part).backgroundImage));
@@ -137,15 +158,16 @@ test('picking a field, Geometry or a colour scheme recolours the part and the ba
   await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   const pressure = await capture(page);
   await pick(page, pane, 'Wall Shear Stress');
-  const shear = pane.getByRole('group', { name: 'Wall Shear Stress colour bar' });
+  const shear = pane.getByRole('group', { name: 'WallShearStress colour bar' });
   await shear.waitFor();
-  assert.deepEqual([await shear.locator('[data-fea-field]').innerText(), await shear.locator('[data-fea-max] input').inputValue()], ['Wall Shear Stress [Pa]', '3.54']);
+  assert.deepEqual([await shear.locator('[data-fea-field]').innerText(), await shear.locator('[data-fea-max] input').inputValue()],
+    ['Wall Shear Stress [Pa]', await shear.getByRole('slider', { name: 'WallShearStress high end' }).getAttribute('aria-valuetext')]);
   assert.equal(await picker(pane).innerText(), 'Wall Shear Stress');
   const drawn = await changedFrom(page, pressure);
   assert.ok(differing(pressure, drawn) / (drawn.width * drawn.height) > 0.02, 'the part recoloured');
   await pick(page, pane, 'Pressure');
   await pick(page, pane, 'Pressure Coefficient');
-  await pane.getByRole('group', { name: 'Pressure Coefficient colour bar' }).waitFor();
+  await pane.getByRole('group', { name: 'Cp colour bar' }).waitFor();
   assert.ok(differing(pressure, await changedFrom(page, drawn)) / (drawn.width * drawn.height) < 0.002, 'Pressure Coefficient draws as Pressure does');
   // Viridis: the part and the bar in its colours.
   await pane.locator('[data-colour-map-picker]').click();
@@ -201,29 +223,44 @@ const jetAt = (t) => {
 };
 
 for (const background of ['light', 'dark']) {
-  test(`the part is drawn in the bar's colours on the ${background} Background: a vertex's colour on screen is the bar's colour at its value, at the low end, the middle and the high end`, async (t) => {
+  test(`the part is drawn in the bar's colours on the ${background} Background: a vertex's colour on screen is the bar's colour at its value, at rest and over a typed range, past either end that end's colour`, async (t) => {
     const { page, errors, pane } = await open(t, 'fields.glb', null, background);
-    await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
-    // Seen from straight above: the top half of the body faces the eye, its colours unshaded by the angle.
+    const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
+    await bar.waitFor();
+    // Seen from straight above: the top half of the body faces the eye.
     await page.evaluate(() => window.cadHarness.a.controller.setCamera({ position: [0, 0, 5000], target: [0, 0, 0], up: [0, 1, 0] }));
     await page.waitForFunction(() => window.__cadCamera()?.settling === false);
-    const shot = await capture(page);
     const box = await pane.locator('[data-cad-surface] canvas').first().boundingBox();
     const at = projector(await page.evaluate(() => window.__cadCamera()), box);
-    // The file's top half (glTF Y up is the view's Z, its metres the view's millimetres): its lowest, middle and highest.
+    // The file's top half (glTF Y up is the view's Z, its metres the view's millimetres).
     const top = fixtureVertices().filter(({ position }) => position[1] > 0.45);
-    const [low, high] = [-306.25, 240.30696];
-    const byValue = [...top].sort((a, b) => a.value - b.value);
-    const middle = byValue.reduce((best, vertex) => (Math.abs(vertex.value - (low + high) / 2) < Math.abs(best.value - (low + high) / 2) ? vertex : best));
-    for (const vertex of [byValue[0], middle, byValue.at(-1)]) {
+    const nearest = (value) => top.reduce((best, vertex) => (Math.abs(vertex.value - value) < Math.abs(best.value - value) ? vertex : best));
+    const drawnAt = (shot, vertex) => {
       const [x, y, z] = vertex.position;
       const [px, py] = at([x * 1000, -z * 1000, y * 1000]).map((value, axis) => Math.round(value * (axis ? shot.height / box.height : shot.width / box.width)));
       const offset = (py * shot.width + px) * 4;
-      const drawn = [shot.data[offset], shot.data[offset + 1], shot.data[offset + 2]];
+      return [shot.data[offset], shot.data[offset + 1], shot.data[offset + 2]];
+    };
+    const check = (shot, vertex, [low, high]) => {
+      const drawn = drawnAt(shot, vertex);
       const expected = jetAt((vertex.value - low) / (high - low));
       assert.ok(drawn.every((value, k) => Math.abs(value - expected[k]) <= 24),
-        `the vertex of ${vertex.value.toFixed(1)} Pa is drawn ${drawn}, the bar's colour there is ${expected}`);
-    }
+        `the vertex of ${vertex.value.toFixed(1)} Pa over ${low} to ${high} is drawn ${drawn}, the bar's colour there is ${expected}`);
+    };
+    // At rest, over the platform's range.
+    const rest = (await handles(bar, 'Pressure')).map(({ now }) => now);
+    const byValue = [...top].sort((a, b) => a.value - b.value);
+    const own = await capture(page);
+    for (const vertex of [byValue[0], nearest((rest[0] + rest[1]) / 2), byValue.at(-1)]) check(own, vertex, rest);
+    // A typed range: a vertex above its high end is the map's last colour (the bar's past its high mark), one below its
+    // low end its first, one inside it the bar's colour at its value.
+    const [least, most] = [byValue[0].value, byValue.at(-1).value];
+    const range = [0.25, 0.75].map((share) => Math.round(least + (most - least) * share));
+    await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), String(range[0]));
+    await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure high end' }), String(range[1]));
+    const typed = await changedFrom(page, own);
+    assert.ok(byValue[0].value < range[0] - 10 && byValue.at(-1).value > range[1] + 10, 'the ends checked lie past the typed range');
+    for (const vertex of [byValue[0], nearest((range[0] + range[1]) / 2), byValue.at(-1)]) check(typed, vertex, range);
     assert.deepEqual(errors, []);
   });
 }
@@ -256,13 +293,13 @@ async function typeEnd(page, end, text) {
 const share = (a, b) => differing(a, b) / (b.width * b.height);
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-test('the colour bar\'s ends are typed: the part recolours over the range at once, Reset puts back the field\'s own, and an end that is no range is refused', async (t) => {
+test('the colour bar\'s ends are typed: the part recolours over the range at once, Reset sets the data\'s own range, and an end that is no range is refused', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
   const reset = bar.getByRole('button', { name: 'Reset the Pressure range' });
-  assert.deepEqual([await reset.innerText(), await reset.isDisabled()], ['Reset', true]);
-  assert.equal(await bar.locator('[data-fea-mark]').count(), 0);
+  assert.deepEqual([await reset.innerText(), await reset.isDisabled()], ['Reset', false]);
+  assert.equal(await bar.locator('[data-fea-mark]').count(), 2);
   const own = await capture(page);
   await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), '-100');
   await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure high end' }), '100');
@@ -285,7 +322,7 @@ test('the colour bar\'s ends are typed: the part recolours over the range at onc
     if (text) await page.keyboard.type(text);
     await page.keyboard.press('Enter');
     assert.deepEqual([text, await hint.innerText()], [text, reason]);
-    // Said in the row of ends, between them: over neither end, the dropdown nor Quick Edit.
+    // Said just over the bar, toward its end: over neither end, the dropdown nor Quick Edit.
     const said = await hint.boundingBox();
     const ends = [await low.boundingBox(), await bar.getByRole('textbox', { name: 'Pressure high end' }).boundingBox()];
     assert.ok(![under, quickEdit, ...ends].some((box) => overlaps(said, box)), `"${reason}" covers no control`);
@@ -294,12 +331,13 @@ test('the colour bar\'s ends are typed: the part recolours over the range at onc
   }
   await page.waitForTimeout(300);
   assert.ok(share(narrowed, await capture(page)) < 0.002, 'the part unchanged by what was refused');
-  // Reset: the field's own range, its colours as they opened.
+  // Reset: the data's own range, its handles at the bar's two ends, and off while that is the range.
   await reset.click();
   assert.deepEqual(await barText(bar), ['Pressure [Pa]', '\u2212306', '240']);
   assert.equal(await hint.innerText(), '');
   const back = await changedFrom(page, narrowed);
-  assert.ok(share(own, back) < 0.002, `Reset draws the field's own colours: ${(share(own, back) * 100).toFixed(2)}% of the view differs`);
+  assert.ok(share(narrowed, back) > 0.02, `Reset recolours the part: ${(share(narrowed, back) * 100).toFixed(1)}% of the view changed`);
+  assert.deepEqual((await handles(bar, 'Pressure')).map(({ now, at }) => [now, Math.round(at * 100)]), [[PRESSURE[0], 0], [PRESSURE[1], 100]]);
   assert.equal(await reset.isDisabled(), true);
   assert.deepEqual(errors, []);
 });
@@ -326,11 +364,11 @@ test('a colour scheme changed over a typed range recolours the part and the bar 
   const first = await open(t, 'fields.glb');
   await first.pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   await pick(first.page, first.pane, 'Pressure Coefficient');
-  const bar = first.pane.getByRole('group', { name: 'Pressure Coefficient colour bar' });
+  const bar = first.pane.getByRole('group', { name: 'Cp colour bar' });
   await bar.waitFor();
-  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient low end' }), '-0.5');
-  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient high end' }), '0.5');
-  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient high end' }), '-0.6');
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Cp low end' }), '-0.5');
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Cp high end' }), '0.5');
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Cp high end' }), '-0.6');
   assert.equal(await bar.locator('[data-fea-range-hint]').innerText(), 'Must be above \u22120.50');
   await first.page.waitForTimeout(300);
   const jet = await capture(first.page);
@@ -354,7 +392,7 @@ test('a colour scheme changed over a typed range recolours the part and the bar 
   const record = await first.page.evaluate(() => window.cadHarness.tabStore.getSnapshot());
   await first.page.close();
   const again = await open(t, 'fields.glb', record);
-  const reopened = again.pane.getByRole('group', { name: 'Pressure Coefficient colour bar' });
+  const reopened = again.pane.getByRole('group', { name: 'Cp colour bar' });
   await reopened.waitFor();
   assert.deepEqual(await barText(reopened), ['Pressure Coefficient', '\u22120.50', '0.50']);
   assert.equal(await reopened.locator('[data-colour-map-picker]').getAttribute('aria-label'), 'Colour scheme: Seismic');
@@ -362,6 +400,57 @@ test('a colour scheme changed over a typed range recolours the part and the bar 
   assert.ok(share(seismic, await changedFrom(again.page, jet)) < 0.002, 'drawn again as it was left');
   assert.deepEqual([...first.errors, ...again.errors], []);
 });
+
+for (const background of ['light', 'dark']) {
+  test(`the handles are the platform's on the ${background} Background: dragged, moved by their keys or set by a typed end, the part recolouring; Reset to the data's range; ends close together stand together`, async (t) => {
+    const { page, errors, pane } = await open(t, 'fields.glb', null, background);
+    const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
+    await bar.waitFor();
+    const rest = await capture(page);
+    const [, high] = await handles(bar, 'Pressure');
+    // Dragged: the high handle to the bar's middle; the range, its end and the part follow.
+    const ramp = await bar.locator('[data-fea-ramp]').boundingBox();
+    const grip = await high.handle.boundingBox();
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(ramp.x + ramp.width * 0.75, ramp.y + ramp.height / 2, { steps: 4 });
+    await page.mouse.move(ramp.x + ramp.width / 2, ramp.y + ramp.height / 2, { steps: 4 });
+    await page.mouse.up();
+    let [lowNow, highNow] = await handles(bar, 'Pressure');
+    assert.ok(near(highNow.now, PRESSURE[0] + PRESSURE_SPAN / 2, PRESSURE_SPAN * 0.01) && near(highNow.at, 0.5, 0.01), `dragged to the middle: ${highNow.now} at ${highNow.at}`);
+    assert.equal((await barText(bar))[2], String(Math.round(highNow.now)).replace('-', '\u2212'));
+    const dragged = await changedFrom(page, rest);
+    assert.ok(share(rest, dragged) > 0.02, `the part recoloured as it was dragged: ${(share(rest, dragged) * 100).toFixed(1)}%`);
+    // Its keys: the arrows by a hundredth of the bar, Page Up by a tenth.
+    await lowNow.handle.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('PageUp');
+    [lowNow] = await handles(bar, 'Pressure');
+    assert.ok(near(lowNow.now, PRESSURE[0] + PRESSURE_SPAN * 0.11, 0.01) && near(lowNow.at, 0.11, 0.01), `moved by its keys: ${lowNow.now} at ${lowNow.at}`);
+    const keyed = await changedFrom(page, dragged);
+    assert.ok(share(dragged, keyed) > 0.005, 'the part recoloured as it was moved');
+    // A typed end moves its handle.
+    await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), '-200');
+    [lowNow] = await handles(bar, 'Pressure');
+    assert.ok(lowNow.now === -200 && near(lowNow.at, (-200 - PRESSURE[0]) / PRESSURE_SPAN, 0.01), `typed: ${lowNow.now} at ${lowNow.at}`);
+    // Ends close together stand together between their handles, "low – high", neither over the other.
+    await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure high end' }), '-150');
+    const together = bar.locator('[data-fea-ends-together]');
+    await together.waitFor();
+    assert.equal((await together.innerText()).replace(/\s+/g, ' ').includes('\u2013'), true);
+    const [lowBox, highBox] = [await bar.locator('[data-fea-min]').boundingBox(), await bar.locator('[data-fea-max]').boundingBox()];
+    assert.ok(lowBox.x + lowBox.width <= highBox.x, 'the two ends side by side');
+    const [a, b] = await handles(bar, 'Pressure');
+    const middle = ramp.x + ramp.width * (a.at + b.at) / 2;
+    const group = await together.boundingBox();
+    assert.ok(group.x < middle && middle < group.x + group.width, 'together between their handles');
+    // Reset: the data's own range, the handles at the bar's ends.
+    await bar.getByRole('button', { name: 'Reset the Pressure range' }).click();
+    assert.deepEqual((await handles(bar, 'Pressure')).map(({ now, at }) => [now, Math.round(at * 100)]), [[PRESSURE[0], 0], [PRESSURE[1], 100]]);
+    assert.equal(await together.count(), 0);
+    assert.deepEqual(errors, []);
+  });
+}
 
 test('a stress result\'s colour bar takes a typed range too, through the same bar', async (t) => {
   const { page, errors, pane } = await open(t, 'stress.glb');

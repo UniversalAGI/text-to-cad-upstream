@@ -70,11 +70,12 @@ test("colour modes: a single colour and a per-mesh palette override source colou
   assert.equal(a.material.map, texture);
 });
 
-test("a mesh marked to draw its vertex colours draws them as written in every look: unlit, not tone mapped, its texture given way", () => {
+test("a mesh marked to draw its vertex colours as data draws them as written in every look: unlit, not tone mapped, its texture given way", () => {
   const { root, a, b, texture } = scene();
   const authoredA = a.material;
   const look = createSurfaceLook(THREE, root);
   a.userData.cadVertexColors = true;
+  a.userData.cadDataColors = true;
   for (const next of [null, { materialSettings: INSPECT, authored: false, surface: { style: "shaded", opacity: 1 } },
     { materialSettings: INSPECT, authored: false, surface: { style: "flat", opacity: 1 } }]) {
     look.apply(next);
@@ -84,6 +85,10 @@ test("a mesh marked to draw its vertex colours draws them as written in every lo
   assert.equal(b.material.isMeshBasicMaterial, true, "Flat draws every surface unlit");
   look.apply({ materialSettings: INSPECT, authored: false, surface: { style: "shaded", opacity: 1 } });
   assert.equal(b.material.isMeshPhysicalMaterial, true, "an unmarked mesh is lit again out of Flat");
+  // Colours that are not data (a part drawn plain in them) are lit as any surface, their texture still given way.
+  a.userData.cadDataColors = false;
+  look.apply({ materialSettings: INSPECT, authored: false, surface: { style: "shaded", opacity: 1 } });
+  assert.deepEqual([a.material.isMeshPhysicalMaterial, a.material.toneMapped, a.material.map, a.material.vertexColors], [true, true, null, true]);
   // A fill paints over it as over any source colour.
   look.apply({ materialSettings: { ...INSPECT, overrideSourceColors: true }, authored: false, surface: { style: "shaded", opacity: 1 } });
   assert.deepEqual([a.material.map, a.material.vertexColors], [null, false]);

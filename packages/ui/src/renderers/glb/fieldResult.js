@@ -87,34 +87,15 @@ export function readFields(mesh, what) {
   return raw.map((field) => {
     if (!(named(field?.attribute) && named(field.name) && typeof field.units === "string" && Number.isFinite(field.min)
       && Number.isFinite(field.max) && Number.isFinite(field.attribute_scale) && field.attribute_scale > 0
-      && (field.no_value === undefined || Number.isFinite(field.no_value)) && (field.parent === undefined || named(field.parent)))) {
+      && (field.no_value === undefined || Number.isFinite(field.no_value)))) {
       throw new Error(`${what}'s field ${field?.attribute} has no name, units, range or scale.`);
     }
     if (!mesh.geometry.getAttribute(field.attribute.toLowerCase())) {
       throw new Error(`${what}'s field ${field.attribute} is not on its geometry.`);
     }
     return { attribute: field.attribute.toLowerCase(), name: field.name, units: field.units, min: field.min, max: field.max,
-      attributeScale: field.attribute_scale, noValue: field.no_value ?? null, component: null, parent: field.parent?.toLowerCase() ?? null };
+      attributeScale: field.attribute_scale, noValue: field.no_value ?? null, component: null };
   });
-}
-
-/**
- * The fields as a list of groups, as UniversalAGI's platform lists them: each field another names as its `parent` (a
- * vector's parts, a coefficient of it) under that field, in the order given, the rest each a group of its own:
- * `[{ field, members: [{ field, label }] }]`. A part named for its group ("Wall Shear Stress (x)") is called by what
- * tells it apart ("x"). A parent the fields do not hold leaves its members groups of their own.
- */
-export function fieldGroups(fields) {
-  const groups = new Map();
-  for (const field of fields) {
-    const parent = field.parent && fields.find((entry) => entry.attribute === field.parent && !entry.parent);
-    if (!parent) { groups.set(field.attribute, groups.get(field.attribute) || { field, members: [] }); continue; }
-    const group = groups.get(parent.attribute) || { field: parent, members: [] };
-    groups.set(parent.attribute, group);
-    const part = field.name.startsWith(`${parent.name} (`) && field.name.endsWith(")") ? field.name.slice(parent.name.length + 2, -1) : "";
-    group.members.push({ field, label: part || field.name });
-  }
-  return [...groups.values()];
 }
 
 const FIELD_RESULT = "The field result";
@@ -246,8 +227,8 @@ export const ownPositions = (mesh) => mesh.geometry.getAttribute("position").arr
 const PLAIN = Object.freeze([125, 125, 125]);
 
 /**
- * Draw the mesh in no field: every vertex the one plain grey, in place of a field's colours. Returns true when the
- * colours changed; false when it was already so.
+ * Draw the mesh in no field: every vertex the one plain grey, in place of a field's colours, lit and shaded as any part
+ * (its scene dressed again: `restyle`). Returns true when the colours changed; false when it was already so.
  */
 export function paintPlain(mesh) {
   const color = mesh.geometry.getAttribute("color") ?? ownColours(mesh);
@@ -259,6 +240,8 @@ export function paintPlain(mesh) {
   }
   color.needsUpdate = true;
   kept.key = "plain";
+  // The plain part is shaded as any part is: no data to read against a bar.
+  mesh.userData.cadDataColors = false;
   return true;
 }
 
@@ -321,27 +304,78 @@ export function recolorByField(mesh, field, ramp, highlight = null, parts = null
   }
   color.needsUpdate = true;
   kept.key = key;
+  // A field's colours are data read against its colour bar: drawn as written (core's `surfaceLook.js`).
+  mesh.userData.cadDataColors = true;
   return true;
 }
 
+// The share of a field's values below the low end of the range it opens over, and below its high end: UniversalAGI's
+// platform's defaults (`computeFieldStats` in its `lib/colormap.ts`), so the few highest and lowest values (a stagnation
+// point, a sharp edge) do not wash out the rest.
+export const LOW_PERCENTILE = 0.02;
+export const HIGH_PERCENTILE = 0.95;
+// The platform's histogram: its bins, so the ends are those it finds.
+const PERCENTILE_BINS = 1024;
+
 /**
- * The range a field is drawn over and its colour bar reads: the one a person typed for it (`ranges`, by attribute,
- * as the file's view keeps them: two finite numbers, the low one below) where there is one, else the field's own at
- * `scale` times its values (a load's). `{ range: [low, high], typed, extent }`, `extent` what the bar spans: the
- * field's own range and the range drawn together, so a typed range inside the field's own stands between two marks.
+ * The range a field opens over, by the platform's rule: from the value `low` of `values` lie below (`LOW_PERCENTILE`) to
+ * the one `high` lie below (`HIGH_PERCENTILE`), read off a histogram of 1024 bins over the values' own extent, as the
+ * platform reads it. A value not held (NaN) is not counted. `[min, max]` where every value is one; null where none is
+ * held.
  */
-export function shownRange(field, ranges, scale = 1) {
-  const own = [field.min * scale, field.max * scale];
-  const typed = ranges?.[field.attribute];
-  const range = Array.isArray(typed) && typed.length === 2 && typed.every(Number.isFinite) && typed[0] < typed[1] ? [typed[0], typed[1]] : null;
-  return range ? { range, typed: true, extent: [Math.min(own[0], range[0]), Math.max(own[1], range[1])] } : { range: own, typed: false, extent: own };
+export function percentileRange(values, low, high) {
+  let [min, max, count] = [Infinity, -Infinity, 0];
+  for (const value of values) {
+    if (value !== value) continue;
+    if (value < min) min = value;
+    if (value > max) max = value;
+    count += 1;
+  }
+  if (!count) return null;
+  const span = max - min;
+  if (span === 0) return [min, max];
+  const bins = new Uint32Array(PERCENTILE_BINS);
+  const scale = (PERCENTILE_BINS - 1) / span;
+  for (const value of values) {
+    if (value === value) bins[Math.min(Math.max(Math.floor((value - min) * scale), 0), PERCENTILE_BINS - 1)] += 1;
+  }
+  const [lowTarget, highTarget] = [Math.floor(count * low), Math.ceil(count * high)];
+  let [seen, from, to] = [0, null, max];
+  for (let bin = 0; bin < PERCENTILE_BINS; bin += 1) {
+    seen += bins[bin];
+    if (from === null && seen >= lowTarget) from = min + (bin / PERCENTILE_BINS) * span;
+    if (seen >= highTarget) { to = min + ((bin + 1) / PERCENTILE_BINS) * span; break; }
+  }
+  return [from ?? min, to];
 }
 
-/** `ranges` with `range` typed for `field`, or with none for it (null: back to its own). */
+/** The range a field result's `field` opens over: `percentileRange` of its values on every mesh that holds it. */
+export function openingRange(meshes, field) {
+  const parts = meshes.map((mesh) => fieldValues(mesh, field));
+  const values = new Float32Array(parts.reduce((sum, part) => sum + part.length, 0));
+  parts.reduce((at, part) => (values.set(part, at), at + part.length), 0);
+  return percentileRange(values, LOW_PERCENTILE, HIGH_PERCENTILE);
+}
+
+/**
+ * The range a field is drawn over and its colour bar reads: the one set on the bar for it (`ranges`, by attribute, as
+ * the file's view keeps them: two finite numbers, the low one below; typed, dragged or Reset) where there is one, else
+ * the one it opens over (`rest`: a field result's `percentileRange`; null, the field's own). `scale` times its values (a
+ * load's). `{ range: [low, high], data, extent }`: `data` the field's own range, `extent` what the bar spans, the
+ * field's own range and the range drawn together.
+ */
+export function shownRange(field, ranges, scale, rest) {
+  const data = [field.min * scale, field.max * scale];
+  const set = ranges?.[field.attribute];
+  const range = Array.isArray(set) && set.length === 2 && set.every(Number.isFinite) && set[0] < set[1] ? [set[0], set[1]]
+    : rest && rest[0] < rest[1] ? [rest[0], rest[1]] : data;
+  return { range, data, extent: [Math.min(data[0], range[0]), Math.max(data[1], range[1])] };
+}
+
+/** `ranges` with `range` set for `field`. */
 export function withRange(ranges, field, range) {
   const next = ranges && typeof ranges === "object" && !Array.isArray(ranges) ? { ...ranges } : {};
-  if (range) next[field.attribute] = range;
-  else delete next[field.attribute];
+  next[field.attribute] = range;
   return next;
 }
 

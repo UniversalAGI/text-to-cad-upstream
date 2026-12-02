@@ -44,7 +44,7 @@ function mount(extras: Record<string, unknown> | null, attributes: Record<string
   root.add(mesh);
   const bounds = { min: [0, 0, 0], max: [1, 1, 0] };
   // As `createGlbScene` hands it over: `bounds` a getter reading `restBounds` at rest, which the view frames.
-  loaded.scene = { document: { scene: root }, object3D: root, get bounds() { return this.restBounds; }, restBounds: bounds, revision: 'one' };
+  loaded.scene = { document: { scene: root }, object3D: root, get bounds() { return this.restBounds; }, restBounds: bounds, revision: 'one', restyle() {} };
   const settings = { toolStack: { panels: {}, collapsed: {} } };
   const catalog = { entries: [], error: null };
   const preferences = { getSnapshot: () => settings, subscribe: () => () => {}, update() {} };
