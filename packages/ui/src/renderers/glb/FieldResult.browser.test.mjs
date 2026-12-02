@@ -299,7 +299,7 @@ test('the colour bar\'s ends are typed: the part recolours over the range at onc
     if (text) await page.keyboard.type(text);
     await page.keyboard.press('Enter');
     assert.deepEqual([text, await hint.innerText()], [text, reason]);
-    // Said in the row of ends, between them: over neither end, the dropdown nor Quick Edit.
+    // Said just over the bar, toward its end: over neither end, the dropdown nor Quick Edit.
     const said = await hint.boundingBox();
     const ends = [await low.boundingBox(), await bar.getByRole('textbox', { name: 'Pressure high end' }).boundingBox()];
     assert.ok(![under, quickEdit, ...ends].some((box) => overlaps(said, box)), `"${reason}" covers no control`);

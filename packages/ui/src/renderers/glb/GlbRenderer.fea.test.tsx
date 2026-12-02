@@ -85,7 +85,7 @@ function mount(extras: Record<string, unknown> | null, state?: unknown, { action
   const built = resultRoot(extras, faces);
   loaded.root = built.root;
   // One scene per file, as the hook holds it: a render is not a new result.
-  loaded.scene = { document: { scene: built.root }, revision: loaded.revision };
+  loaded.scene = { document: { scene: built.root }, revision: loaded.revision, restyle() {} };
   const slot = document.createElement('div');
   slot.setAttribute('data-test-navbar', '');
   document.body.append(slot);

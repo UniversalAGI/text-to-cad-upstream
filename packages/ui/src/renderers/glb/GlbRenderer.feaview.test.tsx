@@ -67,7 +67,7 @@ function mount(extras: Record<string, unknown> | null = STATIC) {
   root.add(mesh);
   const bounds = { min: [0, 0, 0], max: [1, 1, 0] };
   // As `createGlbScene` hands it over: `bounds` a getter reading `restBounds` at rest, which the view frames.
-  loaded.scene = { document: { scene: root }, object3D: root, get bounds() { return this.restBounds; }, restBounds: bounds, revision: 'one' };
+  loaded.scene = { document: { scene: root }, object3D: root, get bounds() { return this.restBounds; }, restBounds: bounds, revision: 'one', restyle() {} };
   const slot = document.createElement('div');
   slot.setAttribute('data-test-navbar', '');
   document.body.append(slot);

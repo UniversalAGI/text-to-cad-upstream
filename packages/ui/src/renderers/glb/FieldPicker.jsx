@@ -40,9 +40,10 @@ export function FieldPicker({ groups, value, onChange }) {
   return <DropdownMenu modal={false} onOpenChange={measure}>
     <DropdownMenuTrigger asChild>
       <button ref={triggerRef} type="button" aria-label={`${t("fea.resultField")}: ${shown ? fieldWord(shown) : t("fea.geometry")}`}
-        className={cn(VALUE_DROPDOWN_TRIGGER_CLASS, "pointer-events-auto max-w-64 bg-popover text-foreground shadow-md dark:bg-popover dark:hover:bg-accent")} data-field-picker="">
+        className={cn(VALUE_DROPDOWN_TRIGGER_CLASS, "group pointer-events-auto max-w-64 bg-popover text-foreground shadow-md dark:bg-popover dark:hover:bg-accent")} data-field-picker="">
         <span className="min-w-0 truncate text-foreground">{shown ? fieldWord(shown) : t("fea.geometry")}</span>
-        <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden="true" />
+        {/* Down while shut, up while its list stands open above it, as the platform's turns. */}
+        <ChevronDown className="size-3 shrink-0 opacity-60 transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
       </button>
     </DropdownMenuTrigger>
     <DropdownMenuContent side="top" align="center" sideOffset={lift} collisionPadding={8} aria-label={t("fea.resultField")}

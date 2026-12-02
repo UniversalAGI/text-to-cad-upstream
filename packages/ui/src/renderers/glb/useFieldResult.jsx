@@ -53,14 +53,17 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   // the loaded geometry, which Preview's scene shares.
   useEffect(() => {
     if (!result) return;
+    const wasData = result.meshes[0].userData.cadDataColors;
     let changed = false;
     for (const mesh of result.meshes) {
       changed = (field ? fv.recolorByField(mesh, field, map.ramp, null, null, null, { range: [low, high] }) : fv.paintPlain(mesh)) || changed;
     }
     if (!changed) return;
+    // A field's colours are drawn unlit, the plain part lit: the scene dresses its meshes again when that changed.
+    if (result.meshes[0].userData.cadDataColors !== wasData) scene.restyle();
     shellRef.current?.requestRender();
     shellRef.current?.frame.previewViewRef.current?.requestRender?.();
-  }, [fv, result, field, map, low, high, shellRef]);
+  }, [fv, scene, result, field, map, low, high, shellRef]);
   const choose = useCallback((patch) => {
     setEdited({ signature, ...choiceRef.current, ...patch });
     shellRef.current?.scheduleStateSave();

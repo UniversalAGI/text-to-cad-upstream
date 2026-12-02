@@ -204,8 +204,8 @@ export function fieldValues(mesh, field) {
 const PLAIN = Object.freeze([125, 125, 125]);
 
 /**
- * Draw the mesh in no field: every vertex the one plain grey, in place of a field's colours. Returns true when the
- * colours changed; false when it was already so.
+ * Draw the mesh in no field: every vertex the one plain grey, in place of a field's colours, lit and shaded as any part
+ * (its scene dressed again: `restyle`). Returns true when the colours changed; false when it was already so.
  */
 export function paintPlain(mesh) {
   const color = mesh.geometry.getAttribute("color") ?? ownColours(mesh);
@@ -217,6 +217,8 @@ export function paintPlain(mesh) {
   }
   color.needsUpdate = true;
   kept.key = "plain";
+  // The plain part is shaded as any part is: no data to read against a bar.
+  mesh.userData.cadDataColors = false;
   return true;
 }
 
@@ -279,6 +281,8 @@ export function recolorByField(mesh, field, ramp, highlight = null, parts = null
   }
   color.needsUpdate = true;
   kept.key = key;
+  // A field's colours are data read against its colour bar: drawn as written (core's `surfaceLook.js`).
+  mesh.userData.cadDataColors = true;
   return true;
 }
 

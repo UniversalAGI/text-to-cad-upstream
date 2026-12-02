@@ -225,8 +225,11 @@ export default function FeaSurface({ view, document, loaded, fv }) {
   paintRef.current = () => {
     if (!fea) return;
     const shownLoad = rampRef.current === null ? loadScale : rampRef.current * loadScale;
+    const wasData = fea.mesh.userData.cadDataColors;
     let changed = fv.recolorByField(fea.mesh, activeField, fea.ramp, tinted, faces.parts, faces.softParts,
       { valueScale: shownLoad, range: [low, high] });
+    // Its colours are data read against the bar, drawn as written: the scene dresses the mesh again the first time.
+    if (fea.mesh.userData.cadDataColors !== wasData) scene.restyle();
     if (fv.applyDeformation(fea.mesh, activeScale * shownLoad, fea.deformationScale)) {
       markersRef.current?.update(fea.mesh.geometry.getAttribute("position").array);
       changed = true;

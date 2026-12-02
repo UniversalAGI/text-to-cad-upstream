@@ -43,9 +43,9 @@ import { resolveMaterialFillBaseColor, shapeSourceColor } from "./surfaceMateria
 // look's finish like any other surface.
 //
 // A mesh marked `userData.cadVertexColors` is drawn in the vertex colours a renderer writes over it from then on (a
-// results viewer recolouring a field its file painted through a ramp texture), its texture given way, in every look,
-// and unlit and not tone mapped, as Flat draws: its colours are data read against a colour bar, so the colour on screen
-// is the colour written, never a lit or tone-mapped shade of it.
+// results viewer recolouring a field its file painted through a ramp texture), its texture given way, in every look.
+// Marked `userData.cadDataColors` too, those colours are data read against a colour bar: drawn unlit and not tone
+// mapped, as Flat draws, so the colour on screen is the colour written, never a lit or tone-mapped shade of it.
 //
 // Colour modes are the material settings' own: `overrideSourceColors` paints every
 // part with a fill (one colour, or the palette cycled per mesh: in traversal
@@ -182,7 +182,8 @@ export function createSurfaceLook(THREE, root) {
       const { lit, authored } = entry;
       const ownColors = entry.mesh.userData?.cadVertexColors === true;
       const vertexColors = ownColors || authored.vertexColors;
-      const flat = flatLook || ownColors;
+      const dataColors = ownColors && entry.mesh.userData?.cadDataColors === true;
+      const flat = flatLook || dataColors;
       const sourceColored = lit.userData?.cadSourceColor !== false;
       const filled = forceFill || (!authoredLook && !sourceColored);
       const fillIndex = settings.cycleColors === true ? entry.fillIndex : 0;
@@ -200,7 +201,7 @@ export function createSurfaceLook(THREE, root) {
       const next = {
         map: forceFill || ownColors ? null : authored.map,
         vertexColors: forceFill ? false : vertexColors,
-        toneMapped: !ownColors,
+        toneMapped: !dataColors,
         side: authoredLook ? authored.side : THREE.DoubleSide,
         transparent: authored.transparent || opacity < 0.999,
         opacity,

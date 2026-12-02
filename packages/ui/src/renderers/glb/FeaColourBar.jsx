@@ -25,10 +25,11 @@ const css = ([r, g, b]) => `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, 
 
 // A result that is also animated has a playbar on that line in preview: the bar steps up above it.
 const PLAYBAR_CLEARANCE = "3rem";
-// An end is the slider control's typed number (`SliderValueField.jsx`) in the bar's type and line, its number on the
-// bar's edge (its box's padding outside the bar's), and the one thing of its row that takes the pointer.
+// An end is the slider control's typed number (`SliderValueField.jsx`) in the bar's type and line, and the one thing of
+// its row that takes the pointer.
 const END_CLASS = "pointer-events-auto h-5 text-xs";
-const END_EDGE = ["-ml-1.5", "-mr-1.5"];
+// The share of the bar two marks must stand apart for their ends to stand under them without meeting.
+const ENDS_APART = 0.3;
 
 /**
  * What the colours of a GLB with an FEA result or a field result mean, at the foot of its viewport, as UniversalAGI's
@@ -79,14 +80,20 @@ function Bar({ ramp, field, range, extent, typed, onRange, scheme }) {
     if (next) onRange(next);
     else refuse(end)(end ? t("fea.rangeAboveLow", { value: shown.min }) : t("fea.rangeBelowHigh", { value: shown.max }));
   };
-  const end = (index) => <SliderValueField text={index ? shown.max : shown.min} value={range[index]} onTextCommit={apply(index)}
-    onRefuse={refuse(index)} onHint={(hint) => setTyping((was) => (hint || was.end === index ? { end: index, hint } : was))}
-    onFocus={() => setRefused(null)}
-    className={cn(END_CLASS, END_EDGE[index])} ariaLabel={t(index ? "fea.rangeHigh" : "fea.rangeLow", { field: field.name })}
-    {...{ [index ? "data-fea-max" : "data-fea-min"]: "" }} />;
   const [low, high] = [along(range[0], extent), along(range[1], extent)];
+  // Each end under its mark, as the platform's bar has them: its box anchored at its own share of its width (left-aligned
+  // at the bar's low end, centred at the middle, right-aligned at its high end), so it moves with its mark and never
+  // leaves the bar. Two marks too close to hold both ends apart put them at the bar's two ends.
+  const apart = high - low >= ENDS_APART;
+  const end = (index) => {
+    const at = apart ? [low, high][index] : index;
+    return <SliderValueField text={index ? shown.max : shown.min} value={range[index]} onTextCommit={apply(index)}
+      onRefuse={refuse(index)} onHint={(hint) => setTyping((was) => (hint || was.end === index ? { end: index, hint } : was))}
+      onFocus={() => setRefused(null)} className={cn(END_CLASS, "absolute top-0")} style={{ left: `${at * 100}%`, transform: `translateX(-${at * 100}%)` }}
+      ariaLabel={t(index ? "fea.rangeHigh" : "fea.rangeLow", { field: field.name })} {...{ [index ? "data-fea-max" : "data-fea-min"]: "" }} />;
+  };
   return (
-      <div className={cn("flex w-72 max-w-full flex-col gap-1.5 rounded-lg px-3 pt-2 pb-1.5 text-xs", FLOATING_CHROME_SURFACE_CLASS)}>
+      <div className={cn("relative flex w-72 max-w-full flex-col gap-1.5 rounded-lg px-3 pt-2 pb-1.5 text-xs", FLOATING_CHROME_SURFACE_CLASS)}>
         <div className="flex min-h-5 items-center gap-1">
           <span className="min-w-0 flex-1 truncate font-medium text-foreground/80" title={shown.title} data-fea-field="">{shown.title}</span>
           <button type="button" disabled={!typed} onClick={() => onRange(null)} aria-label={t("fea.rangeResetName", { field: field.name })}
@@ -101,15 +108,18 @@ function Bar({ ramp, field, range, extent, typed, onRange, scheme }) {
           <div className="absolute inset-y-0" style={{ left: `${low * 100}%`, width: `${(high - low) * 100}%`, background: feaRampGradient(ramp) }} />
           <div className="absolute inset-y-0 right-0" style={{ width: `${(1 - high) * 100}%`, background: css(feaRamp(1, ramp)) }} />
           {/* A mark where the range ends inside the bar: at the bar's own end there is nothing past it to mark. */}
-          {[low, high].map((at, end) => (at > 0 && at < 1 ? <div key={end} className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_2px_rgba(0,0,0,0.6)]"
+          {[low, high].map((at, end) => (at > 0 && at < 1 ? <div key={end} className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-foreground shadow-[0_0_0_1px_var(--background)]"
             style={{ left: `${at * 100}%` }} data-fea-mark="" /> : null))}
         </div>
-        <div className="flex items-center justify-between gap-2 tabular-nums text-foreground">
+        <div className="relative h-5 tabular-nums text-foreground">
           {end(0)}
-          <span role="status" className={cn("min-w-0 flex-1 truncate text-destructive", said?.end ? "text-right" : "text-left")}
-            title={said?.hint || undefined} data-fea-range-hint="">{said?.hint || ""}</span>
           {end(1)}
         </div>
+        {/* Why an entry was not applied: just over the bar's card, toward its end, on the view: it covers none of the bar's
+            controls, the dropdown or Quick Edit, and moves nothing. */}
+        <span role="status" className={cn("absolute bottom-full mb-1 max-w-full truncate rounded-sm px-1.5 py-0.5", FLOATING_CHROME_SURFACE_CLASS,
+          "text-destructive", said?.end ? "right-0" : "left-0", !said?.hint && "hidden")}
+          title={said?.hint || undefined} data-fea-range-hint="">{said?.hint || ""}</span>
       </div>
   );
 }
