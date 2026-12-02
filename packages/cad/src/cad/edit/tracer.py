@@ -2213,6 +2213,12 @@ def trace(request):
     finally:
         sys.path.remove(str(script.parent))
 
+    if isinstance(shape, B.Shape) and not shape.solids() and not any(step["result"] is shape for step in STEPS):
+        # A blank part, as a new part starts (planes and origin, no body): its first feature is
+        # written above the line that returns it (`commands.find_body`).
+        code = model.function.__code__
+        shape._studio_blank = {"file": _relative(code.co_filename), "function": code.co_name,
+                               "line": max(line for *_, line in code.co_lines() if line)}
     units = request.get("units") or _units() or _named_units()
     steps = list(STEPS)
     # An assembly's history is its parts' histories, each read from that part's own model.
