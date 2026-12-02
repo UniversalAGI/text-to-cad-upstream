@@ -495,6 +495,8 @@ export function drawMeasureSnapMarker(context, point, { snapKind = "free", now =
 /**
  * A short caption pinned beside the cursor. The docked panel already carries the
  * same words, but it is across the viewport from where the user is looking.
+ * It stands level with the point, just right of the crosshair, so it reads as the point
+ * under it; where that would run past the right edge it stands left of the point instead.
  */
 export function drawMeasureSnapChip(context, point, text, {
   bounds = null,
@@ -510,8 +512,9 @@ export function drawMeasureSnapChip(context, point, text, {
   const width = context.measureText(text).width + 14;
   const height = 20;
   let x = point.x + 14;
-  let y = point.y - height - 10;
+  let y = point.y - (height / 2);
   if (bounds) {
+    if (x + width > bounds.width - 4) x = point.x - 14 - width;
     x = Math.min(Math.max(x, 4), Math.max(4, bounds.width - width - 4));
     y = Math.min(Math.max(y, 4), Math.max(4, bounds.height - height - 4));
   }

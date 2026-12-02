@@ -191,8 +191,11 @@ function useChip(chip) {
       onPointerEnter: event => { if (event.pointerType === "mouse") chip.onHover?.(true); hover.enter(event); },
       onPointerLeave: event => { if (event.pointerType === "mouse") chip.onHover?.(false); hover.leave(event); },
     },
+    // A chip with a card says so, and whether it is open: an open card owns Escape (`lib/popups.js`), so one Escape
+    // closes it and nothing else.
     label: {
       ref: label, type: "button", "aria-label": chip.label, "data-copied": copied ? "" : undefined,
+      "aria-haspopup": card ? "dialog" : undefined, "aria-expanded": card ? hover.open : undefined,
       style: copied && width ? { minWidth: width } : undefined,
       onPointerDown: event => { pointer.current = event.pointerType; },
       onClick: () => {

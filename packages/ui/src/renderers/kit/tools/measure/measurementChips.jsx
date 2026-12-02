@@ -53,9 +53,9 @@ export function MeasurementsBar({ measure }) {
  */
 export function TakenChipsBar({ chips, label, clearLabel, onClear, ...rest }) {
   if (!chips.length) return null;
-  // As narrow as the strip, so it never crowds Quick Edit or the sidebar: the chips take two rows at
+  // As wide as the column under the strip lets it be (`ViewFrame.jsx`, clear of the cube): the chips take two rows at
   // most, the rest under "+N more", and Clear stays at the end, beside them, never wrapped under.
-  return <SubToolbar label={label} className="w-max max-w-72 flex-nowrap" {...rest}>
+  return <SubToolbar label={label} className="w-max flex-nowrap" {...rest}>
     <ReferenceChips chips={chips} label={label} below rows={2} className="min-w-0 px-0.5" />
     <SubToolbarSeparator />
     <ToolbarButton tooltip={false} label={clearLabel} onClick={onClear}>

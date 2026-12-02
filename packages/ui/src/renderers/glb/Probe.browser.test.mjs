@@ -10,8 +10,8 @@ import { chromium } from 'playwright';
 // result, a bar 100 mm long, and `surface-fields.result.glb` (`fieldResult.test.ts`), a simulation result converter's
 // real quick look of a 2 x 1 x 1 m body's surface fields. With Probe in hand, the pointer resting on the part reads the
 // field shown there with its units and where the point is, in the file's metres, beside the pointer (drawn on Probe's
-// layer) and in words for a screen reader; a press pins the reading as a chip in Probe's row, and its mark stays on
-// the part once the tool goes down.
+// layer) and in words for a screen reader; a press pins the place as a chip in Probe's row and a numbered mark, which
+// show while the tool is in hand.
 const FILES = {
   'cantilever.result.glb': readFileSync(new URL('./__tests__/cantilever.result.glb', import.meta.url)),
   'surface-fields.result.glb': readFileSync(new URL('./__tests__/surface-fields.result.glb', import.meta.url)),
@@ -124,32 +124,91 @@ test('Probe stands beside Measure on a result\'s strip; resting on the bar reads
   assert.deepEqual(errors, []);
 });
 
-test('a press pins the reading as a chip in Probe\'s row, and its mark stays on the bar when the tool goes down', async (t) => {
-  const { page, pane, errors } = await open(t);
-  await pane.getByRole('button', { name: 'Probe', exact: true }).click();
-  await settle(page);
-  const at = await onTheBar(page, pane);
+// Rest the pointer on the bar `along` its length and press there: a pin. Returns the reading pinned, in words.
+async function pinAt(page, pane, along) {
+  const at = await onTheBar(page, pane, along);
   await page.mouse.move(at[0] - 3, at[1]);
   await page.mouse.move(...at);
   const said = pane.locator('[data-probe-reading]');
   await said.filter({ hasText: READING }).waitFor({ state: 'attached' });
   const reading = (await said.textContent()).split('  ')[0];
-  assert.equal(await pane.locator('[data-probe-readings]').count(), 0, 'no row while nothing is pinned');
   await page.mouse.click(...at);
+  return { at, reading };
+}
+
+test('a press pins the reading as a chip in Probe\'s row and a mark on the bar; the marks and their row go down and come back with the tool', async (t) => {
+  const { page, pane, errors } = await open(t);
+  await pane.getByRole('button', { name: 'Probe', exact: true }).click();
+  await settle(page);
+  assert.equal(await pane.locator('[data-probe-readings]').count(), 0, 'no row while nothing is pinned');
+  const { at, reading } = await pinAt(page, pane, 0.5);
   const row = pane.locator('[data-probe-readings]');
   await row.waitFor();
   assert.equal(await row.locator(`[aria-label="Reading 1: ${reading}"]`).count(), 1, `the chip names the reading: ${await row.textContent()}`);
   assert.equal(await row.textContent(), reading, 'and shows it');
-  // Select up: Probe's row goes, its pin's mark stays drawn on the bar.
-  await pane.getByRole('button', { name: 'Select', exact: true }).click();
-  await row.waitFor({ state: 'detached' });
   await page.mouse.move(at[0], 20);
   await settle(page);
   assert.ok(await inkNear(pane, at, 12) > 20, 'the pin is drawn where it was read');
-  // Probe again, Clear readings: the pin goes.
+  // Select up: Probe's row and its marks go together.
+  await pane.getByRole('button', { name: 'Select', exact: true }).click();
+  await row.waitFor({ state: 'detached' });
+  assert.equal(await pane.locator('[data-scene-probe]').count(), 0, 'no mark left on the bar without its row');
+  // Measure up: the same.
+  await pane.getByRole('button', { name: 'Measure', exact: true }).click();
+  await settle(page);
+  assert.equal(await pane.locator('[data-probe-readings]').count() + await pane.locator('[data-scene-probe]').count(), 0, 'nor under Measure');
+  // Probe again: the pin and its row are back as they were; Clear readings takes both.
   await pane.getByRole('button', { name: 'Probe', exact: true }).click();
-  await pane.locator('[data-probe-readings]').getByRole('button', { name: 'Clear readings' }).click();
-  await pane.locator('[data-probe-readings]').waitFor({ state: 'detached' });
+  await row.waitFor();
+  await settle(page);
+  assert.ok(await inkNear(pane, at, 12) > 20, 'the pin is back');
+  await row.getByRole('button', { name: 'Clear readings' }).click();
+  await row.waitFor({ state: 'detached' });
+  await settle(page);
+  assert.ok(await inkNear(pane, at, 12) < 5, 'and gone with Clear');
+  assert.deepEqual(errors, []);
+});
+
+test('a pin keeps its number for its life: removing pin 2 leaves pins 1 and 3, on their chips and on the bar', async (t) => {
+  const { page, pane, errors } = await open(t, 'cantilever.result.glb', 1000);
+  await pane.getByRole('button', { name: 'Probe', exact: true }).click();
+  await settle(page);
+  const pins = [];
+  for (const along of [0.2, 0.5, 0.8]) pins.push(await pinAt(page, pane, along));
+  const row = pane.locator('[data-probe-readings]');
+  // The row uses the width it has: three readings side by side, none under "+N more".
+  await row.locator('[aria-label^="Reading 3: "]').waitFor();
+  assert.equal(await row.locator('[data-quick-edit-ref-more]').count(), 0, `every chip in the row: ${await row.textContent()}`);
+  await row.getByRole('button', { name: `Remove Reading 2: ${pins[1].reading}` }).click();
+  await row.locator('[aria-label^="Reading 2: "]').waitFor({ state: 'detached' });
+  assert.deepEqual(await row.locator('[aria-label^="Reading "]').evaluateAll(chips => chips.map(chip => chip.getAttribute('aria-label').split(':')[0])),
+    ['Reading 1', 'Reading 3'], 'pin 3 is still 3');
+  // A new pin takes a number not given before.
+  await pinAt(page, pane, 0.35);
+  await row.locator('[aria-label^="Reading 4: "]').waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('one Escape closes one thing: a chip\'s open card first, then Probe, its row and its marks together', async (t) => {
+  const { page, pane, errors } = await open(t);
+  await pane.getByRole('button', { name: 'Probe', exact: true }).click();
+  await settle(page);
+  const { at, reading } = await pinAt(page, pane, 0.5);
+  const row = pane.locator('[data-probe-readings]');
+  const chip = row.locator(`[aria-label="Reading 1: ${reading}"]`);
+  await chip.hover();
+  const card = page.locator('[data-quick-edit-ref-card="probe-1"]');
+  await card.waitFor();
+  assert.match(await card.textContent(), /Position\s*X -?[\d.]+ {2}Y -?[\d.]+ {2}Z -?[\d.]+ m/, `the card says where, as the caption does: ${await card.textContent()}`);
+  await page.keyboard.press('Escape');
+  await card.waitFor({ state: 'detached' });
+  assert.equal(await pane.getByRole('button', { name: 'Probe', exact: true }).getAttribute('aria-pressed'), 'true', 'Probe stays in hand');
+  assert.equal(await row.count(), 1, 'its row stays');
+  await page.mouse.move(at[0], 20);
+  await page.keyboard.press('Escape');
+  await row.waitFor({ state: 'detached' });
+  assert.equal(await pane.getByRole('button', { name: 'Select', exact: true }).getAttribute('aria-pressed'), 'true', 'the second Escape puts Probe down');
+  assert.equal(await pane.locator('[data-scene-probe]').count(), 0, 'and its marks go with its row');
   assert.deepEqual(errors, []);
 });
 
@@ -168,14 +227,14 @@ test('on a simulation result, Probe reads the field shown, pressure in pascals, 
   assert.ok(value >= -306.25 && value <= 240.31, `the pressure there: ${value}`);
   assert.ok(Math.abs(x) <= 1 && Math.abs(y) <= 0.5 && z > 0 && z <= 0.5, `where it is: ${[x, y, z]}`);
   await page.mouse.click(...at);
-  const pinned = pane.locator('[data-probe-readings]').getByText(/^Pressure -?[\d.]+ Pa$/);
-  await pinned.waitFor();
-  // Result's field picked: Probe reads Cp, which has no units; the reading pinned stays the pressure it read.
+  const row = pane.locator('[data-probe-readings]');
+  await row.getByText(/^Pressure -?[\d.]+ Pa$/).waitFor();
+  // Result's field picked: Probe reads Cp, which has no units, and the pin, a place, reads Cp there too.
   await pane.getByRole('combobox', { name: 'Result field' }).click();
   await page.getByRole('option', { name: 'Cp', exact: true }).click();
   await page.mouse.move(at[0] - 3, at[1]);
   await page.mouse.move(...at);
   await assert.doesNotReject(said.filter({ hasText: readingOf('Cp', '') }).waitFor({ state: 'attached' }), 'a reading of Cp');
-  assert.equal(await pinned.count(), 1, 'the pin is what it read');
+  await assert.doesNotReject(row.getByText(/^Cp -?[\d.]+$/).waitFor(), `the pin reads the field shown: ${await row.textContent()}`);
   assert.deepEqual(errors, []);
 });

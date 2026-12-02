@@ -27,7 +27,7 @@ import { ViewCornerSideProvider, viewCornerSide } from "./ViewCorner.jsx";
 import ViewportContextMenu from "./ViewportContextMenu.jsx";
 import { ViewportTopRight } from "./ViewportTopRight.jsx";
 import { SETTINGS_CARD_GAP_PX, SETTINGS_CARD_LAYER_CLASS, SettingsCardDock } from "../view-settings/SettingsCard.jsx";
-import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from "./viewportLayout.js";
+import { VIEWPORT_CUBE_SIZE, VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from "./viewportLayout.js";
 
 /**
  * The ONE frame every view is drawn in, 2D or 3D: the canvas is the only thing a renderer brings
@@ -383,7 +383,7 @@ export default function ViewFrame({ rootRef = null, measureRef = null, surface =
           {toolsHidden ? null : <div className="group/tool-stack pointer-events-none absolute z-20 flex flex-col items-center gap-2"
             style={TOOLBAR_POSITION} data-mobile={mobile ? "" : undefined} data-cad-tool-groups="">
             <StripTouchProvider value={mobile}>
-              <div ref={topControls} className="relative flex max-w-full shrink-0 flex-col items-center gap-2" data-cad-top-controls="">
+              <div ref={topControls} className="relative flex max-w-full shrink-0 flex-col items-center gap-2" style={mobile ? undefined : UNDER_STRIP_WIDTH} data-cad-top-controls="">
                 <FloatingToolBar tools={tools} views={stripViews} touch={mobile} />
                 {previewing ? null : toolRow}
                 {previewing ? null : statusNode}
@@ -411,6 +411,9 @@ export default function ViewFrame({ rootRef = null, measureRef = null, surface =
 // inset and centres what it holds: positioned from the centre (`left: 50%`) it would shrink to the half right of it,
 // and the strip would wrap at half the view. No panel moves it; it stands over them.
 const INSET = `${VIEWPORT_INSET_PX}px`;
+// On a desktop the strip and the row under it are centred and as wide as the view leaves clear of the corner's box
+// (the cube's) on either side, so a wide row (Measure's, Probe's chips) uses the width it has without running under it.
+const UNDER_STRIP_WIDTH = Object.freeze({ maxWidth: `calc(100% - 2 * (${VIEWPORT_CUBE_SIZE} + ${VIEWPORT_INSET_PX}px))` });
 const TOOLBAR_POSITION = Object.freeze({ top: INSET, left: `var(--cad-tools-left, ${INSET})`, right: INSET, bottom: `max(${VIEWPORT_STACK_BOTTOM}, var(--cad-quick-edit-reserve, 0px))` });
 // What stands in the top-right corner: the corner's control (the cube, or a flat view's zoom), and the host's notice
 // under it (not its column).

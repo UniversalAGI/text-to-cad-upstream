@@ -279,6 +279,14 @@ test("drawMeasureSnapChip keeps the caption inside the viewport", () => {
   assert.ok(x + width <= 800, "chip runs past the right edge");
   assert.ok(y + height <= 600, "chip runs past the bottom edge");
 
+  // Level with the point and right of it, so it reads as the point under the crosshair; at the right edge, left of it.
+  const beside = recordingContext();
+  drawMeasureSnapChip(beside, { x: 400, y: 300 }, "Edge  L 25.13 mm", { bounds: { width: 800, height: 600 } });
+  const [besideX, besideY, , besideHeight] = beside.calls.find((call) => call.name === "roundRect").args;
+  assert.ok(besideX > 400 && besideY < 300 && besideY + besideHeight > 300, `beside the point: ${besideX}, ${besideY}`);
+  const [leftX, , leftWidth] = context.calls.find((call) => call.name === "roundRect").args;
+  assert.ok(leftX + leftWidth < 795, `left of a point at the right edge: ${leftX} + ${leftWidth}`);
+
   const empty = recordingContext();
   drawMeasureSnapChip(empty, { x: 10, y: 10 }, "", { bounds: { width: 800, height: 600 } });
   assert.equal(empty.calls.length, 0);

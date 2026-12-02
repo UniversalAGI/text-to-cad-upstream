@@ -194,7 +194,7 @@ export function fieldValues(mesh, field) {
 
 /**
  * What Probe reads of `field` on `meshes` (`kit/tools/probe/probeReading.js`'s `ProbedField`): the field in the words
- * the colour bar calls it and its units; on each mesh its value per vertex in its units times `valueScale`
+ * the colour bar calls it, its units and the bar's number format (`formatValue`); on each mesh its value per vertex in its units times `valueScale`
  * (`fieldValues`: NaN where the vertex holds none, which Probe reads as no value); and `rest(mesh)`, the positions a
  * point's place is read from: where the part is, which a drawn deformation does not move.
  *
@@ -205,7 +205,7 @@ export function fieldValues(mesh, field) {
  * @returns {import("../kit/tools/probe/probeReading.js").ProbedField}
  */
 export function probedField(meshes, field, { valueScale, rest }) {
-  return { name: fieldWord(field), units: field.units,
+  return { name: fieldWord(field), units: field.units, format: formatValue,
     targets: meshes.map((mesh) => ({ mesh, values: keptValues(mesh, field).map((value) => value * valueScale), rest: rest(mesh) })) };
 }
 

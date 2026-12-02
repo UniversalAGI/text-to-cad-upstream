@@ -7,18 +7,26 @@ import { formatEntityMeasurement } from "@cad/core/lib/viewer/measurement.js";
 // coordinates and unit (the scene's `units`, as Measure reads them), not where the view draws it.
 
 /**
- * What a surface hands the probe for the field it draws: the field's name in plain words and its units,
- * and each mesh it is drawn on, with its value per vertex (NaN where the file holds none) and the
- * positions a point's coordinates are read from (the mesh's own, as the file placed them before any
- * drawn deformation; three a vertex), both in the mesh's own frame.
- * @typedef {{ name: string, units: string,
+ * What a surface hands the probe for the field it draws: the field's name in plain words, its units and the
+ * surface's own number format (`format`, the colour bar's, so a reading and the bar's ends read alike), and each
+ * mesh it is drawn on, with its value per vertex (NaN where the file holds none) and the positions a point's
+ * coordinates are read from (the mesh's own, as the file placed them before any drawn deformation; three a vertex),
+ * both in the mesh's own frame.
+ * @typedef {{ name: string, units: string, format: (value: number) => string,
  *   targets: readonly { mesh: import("three").Mesh, values: ArrayLike<number>, rest: ArrayLike<number> }[] }} ProbedField
  */
 
 /**
- * A reading: the field's `value` at the point (null where a corner of its triangle holds none), `at` the point in the
- * file's coordinates and unit, and `point` where the view draws it (world), where its marker stands.
- * @typedef {{ id: string, point: number[], value: number | null, at: number[] }} ProbeReading
+ * Where a reading was taken on the part: the mesh, its triangle's three vertex indices and the point's barycentric
+ * weights on them. Any field the surface draws on that mesh reads there (`valueAt`).
+ * @typedef {{ mesh: import("three").Mesh, corners: readonly number[], weights: readonly number[] }} ProbePlace
+ */
+
+/**
+ * A reading: its `place` on the part, the field's `value` there (null where a corner of its triangle holds none),
+ * `at` the point in the file's coordinates and unit, and `point` where the view draws it (world), where its marker
+ * stands.
+ * @typedef {{ place: ProbePlace, point: number[], value: number | null, at: number[] }} ProbeReading
  */
 
 /**
@@ -59,26 +67,36 @@ export function probeAt(field, ray, clipPlanes, units) {
   const hit = raycaster.intersectObjects(field.targets.map(target => target.mesh), false)
     .find(candidate => candidate.object.visible && clipPlanes.every(plane => plane.distanceToPoint(candidate.point) >= 0));
   if (!hit?.face || !hit.barycoord) return null;
+  const place = { mesh: hit.object, corners: [hit.face.a, hit.face.b, hit.face.c], weights: hit.barycoord.toArray() };
   const target = field.targets.find(each => each.mesh === hit.object);
-  const corners = [hit.face.a, hit.face.b, hit.face.c];
-  const weights = hit.barycoord.toArray();
-  const local = new Vector3(...[0, 1, 2].map(axis => interpolate(target.rest, corners, weights, 3, axis)));
+  const local = new Vector3(...[0, 1, 2].map(axis => interpolate(target.rest, place.corners, place.weights, 3, axis)));
   const at = local.applyMatrix4(hit.object.matrixWorld).toArray().map(value => value * units.perWorld);
-  return { id: `${hit.object.uuid}:${hit.faceIndex}`, point: hit.point.toArray(), value: interpolate(target.values, corners, weights, 1, 0), at };
+  return { place, point: hit.point.toArray(), value: valueAt(field, place), at };
 }
 
-/** A value as the probe says it: four significant figures, never an exponent for a value a result holds. */
-const figures = value => String(Number(value.toPrecision(4)));
+/**
+ * The value `field` holds at `place`, interpolated as a probe reads it; null where a corner holds none or the field is
+ * not drawn on that mesh. A pin taken in one field reads any other field the surface shows there.
+ *
+ * @param {ProbedField} field
+ * @param {ProbePlace} place
+ * @returns {number | null}
+ */
+export function valueAt(field, place) {
+  const target = field.targets.find(each => each.mesh === place.mesh);
+  return target ? interpolate(target.values, place.corners, place.weights, 1, 0) : null;
+}
 
 /**
- * A value with its units ("12.35 MPa"); `noValue` (the locale's "no value") where the file holds none there.
+ * A value with its units in the surface's format ("12.4 MPa"); `noValue` (the locale's "no value") where the file holds
+ * none there.
  *
- * @param {{ units: string }} field
+ * @param {{ units: string, format: (value: number) => string }} field
  * @param {number | null} value
  * @param {string} noValue
  */
 export function amountText(field, value, noValue) {
-  return value === null ? noValue : [figures(value), field.units].filter(Boolean).join(" ");
+  return value === null ? noValue : [field.format(value), field.units].filter(Boolean).join(" ");
 }
 
 /** A reading's value in words: the field, then its amount ("Stress 12.35 MPa"). */

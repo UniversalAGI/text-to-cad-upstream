@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { amountText, interpolate, positionText, probeAt, valueText } from "./probeReading.js";
+import { amountText, interpolate, positionText, probeAt, valueAt, valueText } from "./probeReading.js";
+import { addPin } from "./useProbeSession.js";
 
 // A file in glTF's metres and Y up, under the root the viewer puts it in (scaled 1000 times and turned Z up, as
 // `glbMeshData.js` places a GLB): one triangle of the source's Z-up plane z = 0.5 m, corners A (0, 0), B (1, 0) and
@@ -18,7 +19,7 @@ function placed({ rest = null } = {}) {
   root.matrix.makeScale(1000, 1000, 1000).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
   root.add(mesh);
   root.updateMatrixWorld(true);
-  const field = { name: "Pressure", units: "Pa", targets: [{ mesh, values: new Float32Array([10, 20, 40]), rest: rest ?? geometry.getAttribute("position").array }] };
+  const field = { name: "Pressure", units: "Pa", format: String, targets: [{ mesh, values: new Float32Array([10, 20, 40]), rest: rest ?? geometry.getAttribute("position").array }] };
   return { mesh, field };
 }
 // Straight down the world's Z (the source's, a thousand times over) onto the source point (x, y).
@@ -68,11 +69,31 @@ test("a probe reads nothing off the model, and nothing Clip has cut away", () =>
   assert.equal(probeAt(field, downOnto(0.25, 0.25), [], UNITS), null, "hidden");
 });
 
-test("a reading in words: the field, its value to four figures and its units; where it is as Measure reads a vertex", () => {
-  const field = { name: "Pressure", units: "Pa" };
-  assert.equal(valueText(field, 388.0849, "no value"), "Pressure 388.1 Pa");
-  assert.equal(valueText(field, -0.000123456, "no value"), "Pressure -0.0001235 Pa");
+test("a reading in words: the field, its value in the surface's own format (the colour bar's) and its units; where it is as Measure reads a vertex", () => {
+  const field = { name: "Pressure", units: "Pa", format: value => value.toFixed(0) };
+  assert.equal(valueText(field, 388.0849, "no value"), "Pressure 388 Pa");
   assert.equal(valueText(field, null, "no value"), "Pressure no value");
-  assert.equal(amountText({ units: "" }, 2, "no value"), "2", "a field without units says none");
+  assert.equal(amountText({ units: "", format: String }, 2, "no value"), "2", "a field without units says none");
   assert.equal(positionText({ at: [0.1, -0.005, 0.005] }, UNITS), "X 0.1000  Y -0.0050  Z 0.0050 m");
+});
+
+test("a pin is a place: another field drawn there reads at it, so every pin reads the field shown", () => {
+  const { field } = placed();
+  const { place } = probeAt(field, downOnto(0.25, 0.25), [], UNITS);
+  const cp = { ...field, name: "Cp", units: "", targets: [{ ...field.targets[0], values: new Float32Array([1, 2, 4]) }] };
+  assert.ok(Math.abs(valueAt(cp, place) - 2) < 1e-5, `Cp at the pressure's pin: ${valueAt(cp, place)}`);
+  assert.equal(valueAt({ ...field, targets: [] }, place), null, "a field not drawn on that mesh reads none");
+});
+
+test("a pin keeps its number for its life: removing one renumbers none, and numbering starts again once none is left", () => {
+  const reading = { place: null, at: [0, 0, 0], point: [0, 0, 0] };
+  let session = { pins: [], next: 1 };
+  for (let count = 0; count < 3; count += 1) session = addPin(session, reading);
+  assert.deepEqual(session.pins.map(pin => pin.number), [1, 2, 3]);
+  session = { ...session, pins: session.pins.filter(pin => pin.number !== 2) };
+  assert.deepEqual(session.pins.map(pin => pin.number), [1, 3], "pin 3 stays 3");
+  session = addPin(session, reading);
+  assert.deepEqual(session.pins.map(pin => pin.number), [1, 3, 4], "a new pin takes a number not given before");
+  session = addPin({ ...session, pins: [] }, reading);
+  assert.deepEqual(session.pins.map(pin => pin.number), [1], "with none left, from 1");
 });
