@@ -532,6 +532,8 @@ def find_body(steps: list[dict], shape, level: int, root: Path) -> Body:
     """The statement that makes ``shape``, the part's body: the last recorded operation whose
     result it is, at the level of the function that designs the part (the history's level)."""
     step = next((step for step in reversed(steps) if step.get("result") is shape), None)
+    if step is None and getattr(shape, "_studio_blank", None):
+        step = {"frames": [shape._studio_blank]}  # a blank part: its `return` line (`tracer.trace`)
     if step is None or not step.get("frames"):
         raise CommandError("Edit mode cannot find the line that makes this part's body. Ask the agent to make the change.")
     frame = step["frames"][min(level, len(step["frames"]) - 1)]
