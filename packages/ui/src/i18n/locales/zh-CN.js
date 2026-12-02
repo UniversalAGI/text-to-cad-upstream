@@ -586,6 +586,12 @@ export default {
   "viewCube.step.right": "向右旋转视图",
   "viewCube.step.clockwise": "顺时针旋转视图",
   "viewCube.step.anticlockwise": "逆时针旋转视图",
+  "viewCube.step.clockwiseTip": "顺时针旋转视图（上下拖动可自由旋转）",
+  "viewCube.step.anticlockwiseTip": "逆时针旋转视图（上下拖动可自由旋转）",
+  "viewCube.step.upTip": "向上旋转视图（上下拖动可自由旋转）",
+  "viewCube.step.downTip": "向下旋转视图（上下拖动可自由旋转）",
+  "viewCube.step.leftTip": "向左旋转视图（左右拖动可自由旋转）",
+  "viewCube.step.rightTip": "向右旋转视图（左右拖动可自由旋转）",
 
   "quickEdit.title": "快速编辑",
   "quickEdit.ref": "{count} 个引用",

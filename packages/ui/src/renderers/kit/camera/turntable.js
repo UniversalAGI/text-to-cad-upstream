@@ -126,34 +126,82 @@ const exact = (v) => v.map((value) => (Math.abs(value) < 1e-12 ? 0 : value));
  *   camera's up, unit `[x, y, z]`; null for a camera on its target or a step it does not know.
  */
 export function viewStep(camera, target, step, angle = QUARTER_TURN) {
+  const pose = viewPose(camera, target);
+  const arrow = pose && arrowTurn(pose, step);
+  if (!arrow) return null;
+  const rolls = step === "clockwise" || step === "anticlockwise";
+  const by = step === "up" || step === "down"
+    ? Math.min(angle, Math.ceil((arrow.start + 1e-6) / arrow.stop) * arrow.stop - arrow.start)
+    : angle;
+  const next = turnPose(pose, arrow.axis, arrow.sign * by);
+  if (rolls || Math.hypot(pose.back[0], pose.back[1]) > POLE) return next;
+  return { back: next.back, up: unit(exact(square(WORLD_VERTICAL, next.back))) || next.up };
+}
+
+// How near a dragged arrow's turn comes to one of its stops (`arrowTurn`) before it lands on it, so a drag ends
+// exactly level, on a pole, upright or on a named view, where the arrows read the view as the cube's own views.
+const DRAG_SNAP = Math.PI / 45;
+
+/**
+ * Where a drag on one of the view cube's arrows has turned the view: `pose` (`viewPose`, the view as the drag
+ * began) turned `angle` the arrow's way about the axis its press turns about (`viewStep`), rigidly and on past where
+ * a press stops: up and down over the poles, a rolled view kept rolled. Within 4° of one of the arrow's stops it
+ * lands on it: a level or a pole for up and down; for left and right a bearing every 45° (a face's, an edge's or a
+ * corner's) about the vertical, a quarter turn about the screen's up; upright or a quarter roll for the curved arrows.
+ * @returns {{ back: number[], up: number[] } | null} As `viewStep`'s; null for a step it does not know.
+ */
+export function viewDrag(pose, step, angle) {
+  const arrow = pose && arrowTurn(pose, step);
+  if (!arrow) return null;
+  const total = arrow.start + angle;
+  const stop = Math.round(total / arrow.stop) * arrow.stop;
+  return turnPose(pose, arrow.axis, arrow.sign * (Math.abs(total - stop) <= DRAG_SNAP ? stop - arrow.start : angle));
+}
+
+/** The way back from `target` to the eye and the camera's own up square to it, rolled or not; null on its target. */
+export function viewPose(camera, target) {
   const position = camera?.position;
   if (!position || !target) return null;
   const back = unit([position.x - target.x, position.y - target.y, position.z - target.z]);
   const up = back && (unit(square(camera.up ? [camera.up.x, camera.up.y, camera.up.z] : WORLD_VERTICAL, back))
     || (camera.quaternion && unit(square(orientationUp(camera.quaternion), back))));
-  if (!back || !up) return null;
+  return back && up ? { back, up } : null;
+}
+
+const turnPose = ({ back, up }, axis, by) => ({ back: unit(exact(turned(back, axis, by))), up: unit(exact(turned(up, axis, by))) });
+
+// Where a roll is measured from: upright, the world's vertical square to the view. Looking straight down or up it,
+// the world's +Y, a top view's up (`viewPlaneCameraBasis`), so a roll's quarter turns there are the plan's four.
+const uprightUp = (back) => unit(square(Math.hypot(back[0], back[1]) <= POLE ? [0, 1, 0] : WORLD_VERTICAL, back));
+
+/**
+ * The turn an arrow makes from `pose`: its `axis`, the `sign` that turns the view the arrow's way, and the turn's
+ * stops, every `stop` radians of `start + angle`. Up and down: the eye's height along the turn is
+ * `reach · sin(angle + start)`, level at every half turn and, where the turn passes over the poles (`reach` 1, the
+ * screen's right level), straight down or up between. Left and right, upright and off the poles: `start` is the
+ * eye's bearing, signed as the turn. The curved arrows: `start` is the roll from upright, signed as the turn.
+ */
+function arrowTurn({ back, up }, step) {
+  if (step === "clockwise" || step === "anticlockwise") {
+    const sign = step === "clockwise" ? 1 : -1;
+    const level = uprightUp(back);
+    if (!level) return null;
+    return { axis: back, sign, start: sign * Math.atan2(dot(cross(level, up), back), dot(level, up)), stop: QUARTER_TURN };
+  }
   const right = cross(up, back);
-  const pole = Math.hypot(back[0], back[1]) <= POLE;
-  const turn = (axis, by) => ({ back: unit(exact(turned(back, axis, by))), up: unit(exact(turned(up, axis, by))) });
-  const landed = (next) => (pole ? { back: next.back, up: unit(exact(square(WORLD_VERTICAL, next.back))) || next.up } : next);
-  if (step === "clockwise" || step === "anticlockwise") return turn(back, step === "clockwise" ? angle : -angle);
   if (step === "up" || step === "down") {
-    // The eye's height along the turn is `reach · sin(θ + start)`: it is level at every half turn of `θ + start`
-    // and, where the turn passes over the poles (`reach` 1, the screen's right level), straight down or up between.
     const toward = step === "up" ? 1 : -1;
     const reach = Math.hypot(back[2], toward * up[2]);
-    const start = Math.atan2(back[2], toward * up[2]);
-    const level = reach > 1 - 1e-9 ? Math.PI / 2 : Math.PI;
-    const next = Math.ceil((start + 1e-6) / level) * level - start;
-    return landed(turn(right, -toward * Math.min(angle, next)));
+    return { axis: right, sign: -toward, start: Math.atan2(back[2], toward * up[2]), stop: reach > 1 - 1e-9 ? Math.PI / 2 : Math.PI };
   }
   if (step !== "left" && step !== "right") return null;
   const sign = step === "right" ? 1 : -1;
-  if (!pole && Math.abs(right[2]) <= UPRIGHT_SLACK) {
-    // Upright, or upside down: the turn that takes the eye toward the screen's right about the vertical.
-    return turn(WORLD_VERTICAL, Math.sign(dot(cross(WORLD_VERTICAL, back), right)) * sign * angle);
+  if (Math.hypot(back[0], back[1]) > POLE && Math.abs(right[2]) <= UPRIGHT_SLACK) {
+    // Upright, or upside down: the turn that takes the eye toward the screen's side about the vertical.
+    const by = Math.sign(dot(cross(WORLD_VERTICAL, back), right)) * sign;
+    return { axis: WORLD_VERTICAL, sign: by, start: by * Math.atan2(back[1], back[0]), stop: Math.PI / 4 };
   }
-  return landed(turn(up, sign * angle));
+  return { axis: up, sign, start: 0, stop: QUARTER_TURN };
 }
 
 /** The camera's up set level where it stands (`cameraFrame`), its position kept. */

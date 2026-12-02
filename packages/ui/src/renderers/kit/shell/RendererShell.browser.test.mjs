@@ -1174,7 +1174,8 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.equal(await card.count(), 0, 'and raises nothing');
 
   // THE CUBE IS THE TOP-RIGHT CORNER'S: its 6rem box (square: one uniform scale; the cube, its axes and their letters)
-  // in the middle of its arrows, a 24px lane each side, and that whole box 8px off the top and 2px from the right; the
+  // in the middle of its arrows, a 24px lane each side outside its box and the ring's 8px round them, and that whole box
+  // 8px off the top and 2px from the right: no arrow stands over the box, so none covers what the cube draws; the
   // bottom row is Quick Edit's alone: the tool stack stops clear of it.
   // The cube stands alone in its corner; View and Preview are the navbar's, at its right end, View left of Preview; the
   // strip is the tools alone, no rule. The bottom middle is the host's (a composer, on some).
@@ -1183,9 +1184,13 @@ test('a renderer says more about its load than a download: finding the file, edi
   const cornerBox = await pane.locator('[data-view-cube]').boundingBox();
   const stackBox = await pane.locator('[data-cad-tool-groups]').boundingBox();
   assert.deepEqual([Math.round(cubeBox.width), Math.round(cubeBox.height)], [96, 96], 'the cube\'s box, 6rem square');
-  assert.deepEqual([Math.round(cornerBox.width), Math.round(cornerBox.height)], [144, 144], 'the cube and its arrows, a 24px lane each side');
-  assert.deepEqual([cubeBox.x - cornerBox.x, cubeBox.y - cornerBox.y].map(Math.round), [24, 24], 'the cube in the middle of its arrows');
-  assert.equal(await pane.locator('[data-view-cube-step]').count(), 6, 'four arrows and two rolls round the cube');
+  assert.deepEqual([Math.round(cornerBox.width), Math.round(cornerBox.height)], [160, 160], 'the cube and its arrows, a 24px lane each side and 8px round');
+  assert.deepEqual([cubeBox.x - cornerBox.x, cubeBox.y - cornerBox.y].map(Math.round), [32, 32], 'the cube in the middle of its arrows');
+  const arrowBoxes = await pane.locator('[data-view-cube-step]').evaluateAll(arrows => arrows.map(arrow => arrow.getBoundingClientRect().toJSON()));
+  assert.equal(arrowBoxes.length, 6, 'four arrows and two rolls round the cube');
+  const over = arrowBoxes.filter(box => box.left < cubeBox.x + cubeBox.width - 0.5 && box.right > cubeBox.x + 0.5
+    && box.top < cubeBox.y + cubeBox.height - 0.5 && box.bottom > cubeBox.y + 0.5);
+  assert.deepEqual(over, [], 'no arrow over the cube\'s box, which holds all it draws');
   const offTop = cornerBox.y - frameBox.y;
   assert.ok(Math.abs(offTop - 8) < 0.5, `the view cube's corner sits 8px off the top: ${offTop}px`);
   const offRight = frameBox.x + frameBox.width - cornerBox.x - cornerBox.width;

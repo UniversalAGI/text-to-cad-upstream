@@ -585,6 +585,12 @@ export default {
   "viewCube.step.right": "ビューを右に回転",
   "viewCube.step.clockwise": "ビューを時計回りに回転",
   "viewCube.step.anticlockwise": "ビューを反時計回りに回転",
+  "viewCube.step.clockwiseTip": "ビューを時計回りに回転（上下にドラッグすると自由に回転）",
+  "viewCube.step.anticlockwiseTip": "ビューを反時計回りに回転（上下にドラッグすると自由に回転）",
+  "viewCube.step.upTip": "ビューを上に回転（上下にドラッグすると自由に回転）",
+  "viewCube.step.downTip": "ビューを下に回転（上下にドラッグすると自由に回転）",
+  "viewCube.step.leftTip": "ビューを左に回転（左右にドラッグすると自由に回転）",
+  "viewCube.step.rightTip": "ビューを右に回転（左右にドラッグすると自由に回転）",
 
   "quickEdit.title": "クイック編集",
   "quickEdit.ref": "参照 {count} 件",

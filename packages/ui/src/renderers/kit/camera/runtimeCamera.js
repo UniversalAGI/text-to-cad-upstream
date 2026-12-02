@@ -43,7 +43,7 @@ import {
   annotatePerspectiveSnapshot
 } from "@cad/core/lib/perspective.js";
 import { requestSceneFrame } from "../viewport/sceneFrames.js";
-import { levelCamera, viewStep } from "./turntable.js";
+import { levelCamera, viewPose, viewStep } from "./turntable.js";
 
 export const DEFAULT_DAMPING_FACTOR = 0.14;
 
@@ -927,6 +927,35 @@ export function transitionCameraByStep(runtime, step) {
   const endTarget = from.target.clone();
   const endPosition = endTarget.clone().addScaledVector(new runtime.THREE.Vector3(...next.back), from.position.distanceTo(from.target));
   return beginViewTurn(runtime, endPosition, endTarget, new runtime.THREE.Vector3(...next.up));
+}
+
+/**
+ * The view a drag on one of the cube's arrows starts from (`turntable.js`'s `viewPose`), for the drag to turn on from
+ * (`viewDrag`, `turnCameraTo`). A turn still easing lands first, so a drag begun just after a press goes on from where
+ * that press was headed; cut short, it would be levelled (`cancelCameraTransition`). Null where the view does not
+ * turn: locked against rotation, as it does not orbit, or a camera on its target.
+ */
+export function beginCameraDrag(runtime) {
+  if (!runtime?.camera || !runtime?.controls || runtime.controls.enableRotate === false) {
+    return null;
+  }
+  if (runtime.cameraTransition) {
+    stepCameraTransition(runtime, Infinity);
+  }
+  return viewPose(runtime.camera, runtime.controls.target);
+}
+
+/** Turns the camera at once to look from `pose.back` with `pose.up` about its target, at the distance it stands. */
+export function turnCameraTo(runtime, pose) {
+  if (!runtime?.camera || !runtime?.controls || runtime.controls.enableRotate === false || !pose) {
+    return false;
+  }
+  const { camera, controls } = runtime;
+  const distance = camera.position.distanceTo(controls.target);
+  camera.position.copy(controls.target).add(new runtime.THREE.Vector3(...pose.back).multiplyScalar(distance));
+  camera.up.set(...pose.up);
+  camera.lookAt(controls.target);
+  return true;
 }
 
 /** Eases the camera round its target to look from `endPosition` with `endUp` (`cameraTurn`), as every view-cube move does. */

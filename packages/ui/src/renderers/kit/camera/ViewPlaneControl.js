@@ -37,20 +37,24 @@ const inBox = value => Math.min(94, Math.max(6, value));
 // The arrows round the cube (`stepView`), each a quarter turn of the view (`turntable.js`'s `viewStep`): a lane a small
 // icon button wide on each side of its box, the straight arrows mid-side and the roll arrows over its top corners, where
 // FreeCAD's and Fusion's view cubes put them. Each takes the grid cell `area` names (row / column), and its tooltip the
-// side away from the corner's edges.
+// side away from the corner's edges. Dragged (`dragView`), each turns the view on with the pointer: `way` is the
+// screen's way that drives it the arrow's way, back the other. A straight arrow's is where it points; a curved
+// arrow's is down, its rim's way where it stands on a wheel round the cube (clockwise at the top right).
 const ARROWS = Object.freeze([
-  { step: "anticlockwise", Icon: RotateCcw, area: "1 / 1", side: "left" },
-  { step: "up", Icon: ChevronUp, area: "1 / 2", side: "left" },
-  { step: "clockwise", Icon: RotateCw, area: "1 / 3", side: "bottom" },
-  { step: "left", Icon: ChevronLeft, area: "2 / 1", side: "left" },
-  { step: "right", Icon: ChevronRight, area: "2 / 3", side: "bottom" },
-  { step: "down", Icon: ChevronDown, area: "3 / 2", side: "left" }
+  { step: "anticlockwise", Icon: RotateCcw, area: "1 / 1", side: "left", way: [0, 1] },
+  { step: "up", Icon: ChevronUp, area: "1 / 2", side: "left", way: [0, -1] },
+  { step: "clockwise", Icon: RotateCw, area: "1 / 3", side: "bottom", way: [0, 1] },
+  { step: "left", Icon: ChevronLeft, area: "2 / 1", side: "left", way: [-1, 0] },
+  { step: "right", Icon: ChevronRight, area: "2 / 3", side: "bottom", way: [1, 0] },
+  { step: "down", Icon: ChevronDown, area: "3 / 2", side: "left", way: [0, 1] }
 ]);
-// The ring's padding stands the top arrow on the tool strip's middle line; the cube's box reaches into the lanes by as
-// much (`-m-2`), through its own blank margin, so the arrows stay close to the cube (`viewportLayout.js`'s corner size).
+// The arrows stand outside the cube's box, which holds all it draws (its axes and their letters too), so no turn of the
+// cube runs under one; the ring's padding stands the top arrow on the tool strip's middle line (`viewportLayout.js`).
 // Each arrow is on the quiet chrome's surface, legible over the grid and the model, its glyph at full strength.
 const ARROW_RING_CLASS = "pointer-events-auto grid grid-cols-[var(--cad-icon-button)_auto_var(--cad-icon-button)] grid-rows-[var(--cad-icon-button)_auto_var(--cad-icon-button)] place-items-center p-2";
 const ARROW_BUTTON_CLASS = `${QUIET_CHROME_SURFACE_CLASS} rounded-full text-foreground active:scale-90`;
+// A draggable arrow says which way it drags, and a touch drag turns the view rather than scrolling the page.
+const DRAG_BUTTON_CLASS = { across: `${ARROW_BUTTON_CLASS} touch-none cursor-ew-resize`, along: `${ARROW_BUTTON_CLASS} touch-none cursor-ns-resize` };
 
 function normalizeCssLength(value, fallback = "") {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return `${value}px`;
@@ -183,6 +187,8 @@ function ViewPlaneControl({
   orbitViewCube,
   // Turns the view a quarter turn for an arrow round the cube (`ARROWS`); without it the cube has no arrows.
   stepView,
+  // Turns the view as an arrow is dragged: `(step, alongPx, starts)`, the pixels from the press the arrow's way (`way`).
+  dragView,
   // The viewport's light or dark (`lib/viewportTheme.js`): the axes in the one XYZ palette, as the grid's.
   scheme = "light"
 }) {
@@ -195,7 +201,9 @@ function ViewPlaneControl({
   const { t } = useI18n();
   const [hoveredId, setHoveredId] = useState("");
   const [dragging, setDragging] = useState(false);
-  // A press that moves more than a few pixels is a drag that orbits, not a click on a face.
+  // The arrow being dragged, its tooltip kept out of the way.
+  const [draggingArrow, setDraggingArrow] = useState("");
+  // A press that moves more than a few pixels is a drag that orbits or rolls, not a click on a face or an arrow.
   const draggedRef = useRef(false);
   const dragCleanupRef = useRef(null);
   useEffect(() => () => dragCleanupRef.current?.(), []);
@@ -264,32 +272,24 @@ function ViewPlaneControl({
     width: normalizeCssLength(viewPlaneSize, DEFAULT_VIEW_PLANE_SIZE),
     height: normalizeCssLength(viewPlaneSize, DEFAULT_VIEW_PLANE_SIZE)
   };
-  const startDrag = (event) => {
-    if (disabled || event.button !== 0 || typeof orbitViewCube !== "function") return;
+  // A press followed to its release: once it has moved a few pixels it is a drag, and `drag(moveEvent, starts)` hears
+  // every move from there, `starts` on the first; `done` when it is let go.
+  const follow = (event, drag, done) => {
     dragCleanupRef.current?.();
     draggedRef.current = false;
-    let lastX = event.clientX;
-    let lastY = event.clientY;
-    const startX = lastX;
-    const startY = lastY;
+    const startX = event.clientX;
+    const startY = event.clientY;
     const move = (moveEvent) => {
       if (!draggedRef.current && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 3) return;
-      // The drag's first turn says so: the orbit holds its sideways sense from there to the drag's end.
       const starts = !draggedRef.current;
-      if (starts) {
-        draggedRef.current = true;
-        setDragging(true);
-        usage.used("view_cube_drag");
-      }
-      orbitViewCube(moveEvent.clientX - lastX, moveEvent.clientY - lastY, starts);
-      lastX = moveEvent.clientX;
-      lastY = moveEvent.clientY;
+      draggedRef.current = true;
+      drag(moveEvent, starts);
     };
     const end = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
-      setDragging(false);
+      done();
       dragCleanupRef.current = null;
       // Keep the drag flag through the click; the next press clears it.
     };
@@ -297,6 +297,36 @@ function ViewPlaneControl({
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
+  };
+  const startDrag = (event) => {
+    if (disabled || event.button !== 0 || typeof orbitViewCube !== "function") return;
+    let lastX = event.clientX;
+    let lastY = event.clientY;
+    follow(event, (moveEvent, starts) => {
+      // The drag's first turn says so: the orbit holds its sideways sense from there to the drag's end.
+      if (starts) {
+        setDragging(true);
+        usage.used("view_cube_drag");
+      }
+      orbitViewCube(moveEvent.clientX - lastX, moveEvent.clientY - lastY, starts);
+      lastX = moveEvent.clientX;
+      lastY = moveEvent.clientY;
+    }, () => setDragging(false));
+  };
+  // An arrow pressed and moved turns the view with the pointer, as far as it has gone its `way`; let go where it moved,
+  // its click is no quarter turn.
+  const startArrowDrag = (event, { step, way: [wayX, wayY] }) => {
+    draggedRef.current = false;
+    if (disabled || event.button !== 0 || typeof dragView !== "function") return;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    follow(event, (moveEvent, starts) => {
+      if (starts) {
+        setDraggingArrow(step);
+        usage.used("view_cube_drag");
+      }
+      dragView(step, (moveEvent.clientX - startX) * wayX + (moveEvent.clientY - startY) * wayY, starts);
+    }, () => setDraggingArrow(""));
   };
   const bottom = typeof viewPlaneOffsetBottom === "number" ? `${viewPlaneOffsetBottom}px` : viewPlaneOffsetBottom;
   const hoverProps = (id) => disabled ? {} : ({
@@ -415,15 +445,25 @@ function ViewPlaneControl({
       ) : null}
       {showSelector && typeof stepView === "function" && !compact ? (
         <div className={ARROW_RING_CLASS} data-view-cube-steps="" onPointerDown={(event) => event.stopPropagation()}>
-          {/* First, so the arrows drawn after it take the pointer where they overlap its margin. */}
-          <div className="-m-2" style={{ gridArea: "2 / 2" }}>{cube}</div>
-          {ARROWS.map(({ step, Icon, area, side }) => (
-            <ToolbarButton key={step} label={t(`viewCube.step.${step}`)} tooltipSide={side} disabled={disabled}
-              className={ARROW_BUTTON_CLASS} style={{ gridArea: area }} data-view-cube-step={step}
-              onClick={() => { usage.used("view_cube"); stepView(step); }}>
-              <Icon className="size-glyph-sm" />
-            </ToolbarButton>
-          ))}
+          <div style={{ gridArea: "2 / 2" }}>{cube}</div>
+          {ARROWS.map((arrow) => {
+            const { step, Icon, area, side, way } = arrow;
+            const drags = typeof dragView === "function";
+            return (
+              <ToolbarButton key={step} label={t(`viewCube.step.${step}`)} tooltipSide={side} disabled={disabled}
+                tooltip={drags ? t(`viewCube.step.${step}Tip`) : true} tooltipHidden={draggingArrow === step}
+                className={drags ? DRAG_BUTTON_CLASS[way[0] ? "across" : "along"] : ARROW_BUTTON_CLASS} style={{ gridArea: area }}
+                data-view-cube-step={step} onPointerDown={drags ? (event) => startArrowDrag(event, arrow) : undefined}
+                onClick={(event) => {
+                  // The pointer's click that ends a drag has turned the view already; a key's (`detail` 0) never ends one.
+                  if (drags && event.detail > 0 && draggedRef.current) return;
+                  usage.used("view_cube");
+                  stepView(step);
+                }}>
+                <Icon className="size-glyph-sm" />
+              </ToolbarButton>
+            );
+          })}
         </div>
       ) : showSelector ? cube : null}
     </div>

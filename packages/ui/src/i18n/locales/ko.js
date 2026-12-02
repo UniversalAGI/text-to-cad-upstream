@@ -585,6 +585,12 @@ export default {
   "viewCube.step.right": "뷰를 오른쪽으로 회전",
   "viewCube.step.clockwise": "뷰를 시계 방향으로 회전",
   "viewCube.step.anticlockwise": "뷰를 시계 반대 방향으로 회전",
+  "viewCube.step.clockwiseTip": "뷰를 시계 방향으로 회전 (위아래로 드래그하면 자유롭게 회전)",
+  "viewCube.step.anticlockwiseTip": "뷰를 시계 반대 방향으로 회전 (위아래로 드래그하면 자유롭게 회전)",
+  "viewCube.step.upTip": "뷰를 위로 회전 (위아래로 드래그하면 자유롭게 회전)",
+  "viewCube.step.downTip": "뷰를 아래로 회전 (위아래로 드래그하면 자유롭게 회전)",
+  "viewCube.step.leftTip": "뷰를 왼쪽으로 회전 (좌우로 드래그하면 자유롭게 회전)",
+  "viewCube.step.rightTip": "뷰를 오른쪽으로 회전 (좌우로 드래그하면 자유롭게 회전)",
 
   "quickEdit.title": "빠른 편집",
   "quickEdit.ref": "참조 {count}개",

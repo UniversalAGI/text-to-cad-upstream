@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { viewStep } from './turntable.js';
+import { viewDrag, viewPose, viewStep } from './turntable.js';
 
 // The view cube's arrows (`ViewPlaneControl.js`): where each quarter turn takes the camera, for a camera at `eye`
 // looking at the origin with `up` its screen's up.
@@ -95,4 +95,58 @@ it('a rolled view keeps its roll: the arrows turn about the screen as it is', ()
 it('knows no other step, and nothing turns a camera on its target', () => {
   expect(step(FRONT.eye, FRONT.up, 'sideways')).toBeNull();
   expect(step([0, 0, 0], FRONT.up, 'up')).toBeNull();
+});
+
+// A drag on an arrow (`viewDrag`), from a camera at `eye` with `up`, by `degrees` the arrow's way.
+const drag = (eye: number[], up: number[], name: string, degrees: number) =>
+  viewDrag(viewPose(camera(eye, up), ORIGIN), name, degrees * Math.PI / 180);
+const [cos30, sin30] = [Math.cos(Math.PI / 6), 0.5];
+
+it('a drag turns the view the arrow\'s way as far as it goes, about the axis its press turns about, and back', () => {
+  near(drag(FRONT.eye, FRONT.up, 'right', 30)?.back, [sin30, -cos30, 0]);
+  near(drag(FRONT.eye, FRONT.up, 'right', 30)?.up, [0, 0, 1]);
+  near(drag(FRONT.eye, FRONT.up, 'left', 30)?.back, [-sin30, -cos30, 0]);
+  near(drag(FRONT.eye, FRONT.up, 'right', -30)?.back, [-sin30, -cos30, 0]);
+  near(drag(FRONT.eye, FRONT.up, 'up', 30)?.back, [0, -cos30, sin30]);
+  near(drag(FRONT.eye, FRONT.up, 'up', 30)?.up, [0, sin30, cos30]);
+  near(drag(FRONT.eye, FRONT.up, 'down', 30)?.back, [0, -cos30, -sin30]);
+  near(drag(FRONT.eye, FRONT.up, 'anticlockwise', 30)?.up, [sin30, 0, cos30]);
+  near(drag(FRONT.eye, FRONT.up, 'clockwise', 30)?.up, [-sin30, 0, cos30]);
+  // Unlike a press, on over the top: the eye comes down the far side, the view upside down.
+  const over = drag(FRONT.eye, FRONT.up, 'up', 120)!;
+  near(over.back, [0, Math.cos(Math.PI / 3), Math.sin(Math.PI / 3)]);
+  expect(over.up[2]).toBeLessThan(0);
+});
+
+it('lands a drag within 4° of one of its arrow\'s stops on it: a level, a pole, a named bearing, upright', () => {
+  near(drag(FRONT.eye, FRONT.up, 'up', 87)?.back, [0, 0, 1]);
+  near(drag(FRONT.eye, FRONT.up, 'up', 87)?.up, [0, 1, 0]);
+  near(drag(FRONT.eye, FRONT.up, 'down', 3.5)?.back, [0, -1, 0]);
+  near(drag(FRONT.eye, FRONT.up, 'up', 5)?.back, [0, -Math.cos(Math.PI / 36), Math.sin(Math.PI / 36)]);
+  // From the right-front-top corner, 47° right comes within 2° of the right face's bearing.
+  const iso = [1, -1, 1].map((value) => value / Math.sqrt(3)), isoUp = [-1, 1, 2].map((value) => value / Math.sqrt(6));
+  near(drag(iso, isoUp, 'right', 47)?.back, [Math.sqrt(2 / 3), 0, 1 / Math.sqrt(3)]);
+  near(drag(iso, isoUp, 'right', 22.5)?.back, (() => {
+    const bearing = -Math.PI / 4 + Math.PI / 8;
+    return [Math.sqrt(2 / 3) * Math.cos(bearing), Math.sqrt(2 / 3) * Math.sin(bearing), 1 / Math.sqrt(3)];
+  })());
+  // A roll drag back to within 4° of upright lands exactly upright, where the arrows read the view upright again.
+  const rolled = drag(FRONT.eye, FRONT.up, 'clockwise', 37)!;
+  const back = drag(rolled.back, rolled.up, 'anticlockwise', 34.5)!;
+  expect(back.up).toEqual([0, 0, 1]);
+  near(drag(FRONT.eye, FRONT.up, 'clockwise', 88)?.up, [-1, 0, 0]);
+});
+
+it('a drag in a rolled view turns about the screen as it is, and keeps the roll', () => {
+  const rolled = step(FRONT.eye, FRONT.up, 'clockwise')!;
+  // Rolled clockwise, the screen's up is the world's -X: dragging up takes the eye that way.
+  const next = drag(rolled.back, rolled.up, 'up', 30)!;
+  near(next.back, [-sin30, -cos30, 0]);
+  near(next.up, [-cos30, sin30, 0]);
+});
+
+it('knows no other drag, and none of a camera on its target', () => {
+  expect(drag(FRONT.eye, FRONT.up, 'sideways', 10)).toBeNull();
+  expect(viewDrag(null, 'up', 0.2)).toBeNull();
+  expect(viewPose(camera([0, 0, 0], FRONT.up), ORIGIN)).toBeNull();
 });

@@ -1,5 +1,6 @@
 import { useCallback, useRef } from "react";
-import { applyPerspectiveSnapshot, cancelCameraTransition, readScopedPerspectiveSnapshot, recenterRuntimeTarget, setRuntimeZoomPercent, transitionCameraByStep, transitionCameraToViewPreset, zoomRuntimeToBounds } from "./runtimeCamera.js";
+import { applyPerspectiveSnapshot, beginCameraDrag, cancelCameraTransition, readScopedPerspectiveSnapshot, recenterRuntimeTarget, setRuntimeZoomPercent, transitionCameraByStep, transitionCameraToViewPreset, turnCameraTo, zoomRuntimeToBounds } from "./runtimeCamera.js";
+import { viewDrag } from "./turntable.js";
 import { runtimeModelKeyMatches } from "@cad/core/lib/viewer/modelRuntime.js";
 import { requestSceneFrame } from "../viewport/sceneFrames.js";
 import { CAMERA_TOUCH, fitCamera, touchCamera } from "./cameraTouch.js";
@@ -185,9 +186,34 @@ export function useViewportCamera({
     requestSceneFrame(runtime, false);
     return true;
   }, []);
+  // An arrow round the cube dragged turns the view the arrow's way with the pointer (`viewDrag`): `alongPx` from where
+  // the press began, at the cube drag's rate, from the view the drag started at (`starts`).
+  const viewCubeDragRef = useRef(null);
+  const dragViewFromCube = useCallback((step, alongPx, starts = false) => {
+    const runtime = runtimeRef.current;
+    if (!runtime) {
+      return false;
+    }
+    if (starts) viewCubeDragRef.current = beginCameraDrag(runtime);
+    if (!viewCubeDragRef.current) {
+      return false;
+    }
+    runtime.beginInteraction?.();
+    const turned = turnCameraTo(runtime, viewDrag(viewCubeDragRef.current, step, alongPx * VIEW_CUBE_DRAG_RAD_PER_PX));
+    runtime.scheduleIdleQuality?.();
+    if (!turned) {
+      return false;
+    }
+    touchCamera(runtime, CAMERA_TOUCH.VIEW_CUBE_DRAG);
+    emitPerspectiveChange(runtime);
+    syncViewPlaneOrientation(runtime);
+    requestSceneFrame(runtime, false);
+    return true;
+  }, []);
   return {
     activateViewPlaneFace,
     orbitFromViewCube,
+    dragViewFromCube,
     stepViewFromCube,
     applyInitialPerspective,
     emitPerspectiveChange,

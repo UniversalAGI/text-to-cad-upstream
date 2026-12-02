@@ -608,6 +608,12 @@ export default {
   "viewCube.step.right": "Turn the view right",
   "viewCube.step.clockwise": "Roll the view clockwise",
   "viewCube.step.anticlockwise": "Roll the view anticlockwise",
+  "viewCube.step.clockwiseTip": "Roll the view clockwise, or drag up or down to roll it freely",
+  "viewCube.step.anticlockwiseTip": "Roll the view anticlockwise, or drag up or down to roll it freely",
+  "viewCube.step.upTip": "Turn the view up, or drag up or down to turn it freely",
+  "viewCube.step.downTip": "Turn the view down, or drag up or down to turn it freely",
+  "viewCube.step.leftTip": "Turn the view left, or drag left or right to turn it freely",
+  "viewCube.step.rightTip": "Turn the view right, or drag left or right to turn it freely",
 
   // Quick Edit, its chips and cards, and Measure's readings.
   "quickEdit.title": "Quick Edit",

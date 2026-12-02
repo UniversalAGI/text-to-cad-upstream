@@ -26,8 +26,8 @@ export const VIEWPORT_TOP_BAR_PX = 48;
 // (`CORNER_INSET_PX`, 12px, from the right; 14px down).
 export const VIEWPORT_CUBE_SIZE = "6rem";
 // The corner's whole box: the cube's with its arrows round it (`ViewPlaneControl.js`'s ring), a small icon button's lane
-// each side; the ring's padding and the cube's reach into the lanes cancel out.
-export const VIEWPORT_CORNER_SIZE = `calc(${VIEWPORT_CUBE_SIZE} + 2 * var(--cad-icon-button))`;
+// each side, outside the cube's box, and the ring's 0.5rem padding round them.
+export const VIEWPORT_CORNER_SIZE = `calc(${VIEWPORT_CUBE_SIZE} + 2 * var(--cad-icon-button) + 1rem)`;
 export const VIEWPORT_CORNER_INSET_PX = 2;
 export const VIEWPORT_CUBE_TOP_PX = CHROME_INSET_PX;
 export const VIEWPORT_CUBE_TOP = `calc(${VIEWPORT_CUBE_TOP_PX}px + var(--cad-viewport-corner-top, 0px))`;
