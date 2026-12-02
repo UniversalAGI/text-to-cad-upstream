@@ -29,8 +29,6 @@ const PLAYBAR_CLEARANCE = "3rem";
 // bar's edge (its box's padding outside the bar's), and the one thing of its row that takes the pointer.
 const END_CLASS = "pointer-events-auto h-5 text-xs";
 const END_EDGE = ["-ml-1.5", "-mr-1.5"];
-// Its hints beside it, out of the bar, never over the field's dropdown under the bar nor Quick Edit under that.
-const END_HINT_SIDE = ["left", "right"];
 
 /**
  * What the colours of a GLB with an FEA result or a field result mean, at the foot of its viewport, as UniversalAGI's
@@ -40,9 +38,11 @@ const END_HINT_SIDE = ["left", "right"];
  * high one right. `ramp` is the colour map the part is drawn in.
  *
  * The two ends are typed: a click selects its number, Enter or leaving it applies it (`onRange([low, high])`, the number
- * as typed, however the end rounds it), Escape puts it back. An entry not applied says why beside that end, the bar as
- * it was: no number, an empty end, a decimal comma or another unit (the number field's own reasons), or an end that
- * would not leave the low end below the high one. Reset, beside the title, goes back to the field's own range
+ * as typed, however the end rounds it), Escape puts it back. What is wrong with an entry, as it is typed and after
+ * Enter where it is not applied, is said in the row of ends between them, toward its end: no number, an empty end, a
+ * decimal comma or another unit (the number field's own reasons), or an end that would not leave the low end below the
+ * high one ("Must be below 200", "Must be above −100"). The bar keeps its place and covers nothing: a tooltip at an end would cover the other end, the field's
+ * dropdown or Quick Edit. Reset, beside the title, goes back to the field's own range
  * (`onRange(null)`); it is off while that is the range shown (`typed` false).
  *
  * `scheme` and `picker`, each what goes there or null: the colour scheme's swatch at the title's right, and the field's
@@ -67,19 +67,21 @@ export default function FeaColourBar({ ramp, field, range, extent = range, typed
 function Bar({ ramp, field, range, extent, typed, onRange, scheme }) {
   const { t } = useI18n();
   const shown = colourBarText(field, range);
-  // Why an end's entry was not applied, said beside that end while the field, the range and the map are as they were
-  // then.
+  // What is wrong with an end's entry: as it is typed (`typing`), and after Enter where it was not applied, while the
+  // field, the range and the map are as they were then (`refused`).
+  const [typing, setTyping] = useState({ end: 0, hint: "" });
   const [refused, setRefused] = useState(null);
   const now = `${field.attribute}|${range.join()}|${feaRampGradient(ramp)}`;
   const refuse = (end) => (reason) => setRefused({ now, end, reason });
-  const reason = (end) => (refused?.now === now && refused.end === end ? refused.reason : "");
+  const said = typing.hint ? typing : refused?.now === now ? { end: refused.end, hint: refused.reason } : null;
   const apply = (end) => (text) => {
     const next = rangeWithEnd(range, end, numberValue(text));
     if (next) onRange(next);
-    else refuse(end)(t("fea.rangeOrder"));
+    else refuse(end)(end ? t("fea.rangeAboveLow", { value: shown.min }) : t("fea.rangeBelowHigh", { value: shown.max }));
   };
   const end = (index) => <SliderValueField text={index ? shown.max : shown.min} value={range[index]} onTextCommit={apply(index)}
-    onRefuse={refuse(index)} message={reason(index)} hintSide={END_HINT_SIDE[index]} onFocus={() => setRefused(null)}
+    onRefuse={refuse(index)} onHint={(hint) => setTyping((was) => (hint || was.end === index ? { end: index, hint } : was))}
+    onFocus={() => setRefused(null)}
     className={cn(END_CLASS, END_EDGE[index])} ariaLabel={t(index ? "fea.rangeHigh" : "fea.rangeLow", { field: field.name })}
     {...{ [index ? "data-fea-max" : "data-fea-min"]: "" }} />;
   const [low, high] = [along(range[0], extent), along(range[1], extent)];
@@ -104,6 +106,8 @@ function Bar({ ramp, field, range, extent, typed, onRange, scheme }) {
         </div>
         <div className="flex items-center justify-between gap-2 tabular-nums text-foreground">
           {end(0)}
+          <span role="status" className={cn("min-w-0 flex-1 truncate text-destructive", said?.end ? "text-right" : "text-left")}
+            title={said?.hint || undefined} data-fea-range-hint="">{said?.hint || ""}</span>
           {end(1)}
         </div>
       </div>

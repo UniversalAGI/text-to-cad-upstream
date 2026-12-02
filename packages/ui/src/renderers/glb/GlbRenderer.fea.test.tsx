@@ -197,8 +197,8 @@ it('a range typed on the colour bar recolours the part over it, is kept per fiel
   // Escape puts an end back. Every entry not applied says why where the end's hints are, the bar and the part as they
   // were: an end not leaving the low one below the high one, no number, an empty end, a decimal comma, another unit.
   typeEnd('von Mises stress low end', '10', 'Escape');
-  const refusal = () => document.querySelector('[data-slider-field-hint][data-hint-kind="refused"]')?.textContent;
-  for (const [text, reason] of [['30', 'The low end must be below the high end'], ['abc', 'Enter a number'], ['', 'Enter a number'],
+  const refusal = () => document.querySelector('[data-fea-range-hint]')?.textContent || undefined;
+  for (const [text, reason] of [['30', 'Must be below 25.0'], ['abc', 'Enter a number'], ['', 'Enter a number'],
     ['-20,5', 'Use a point for decimals'], ['5 kPa', 'Unknown unit: kPa']]) {
     typeEnd('von Mises stress low end', text);
     expect([text, refusal()]).toEqual([text, reason]);
