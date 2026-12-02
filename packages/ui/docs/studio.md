@@ -230,8 +230,10 @@ UniversalAGI's platform shows a result:
   update status if that takes a moment); the field, colours and surface view stay, and so does a bar range the person
   set (dragged or typed) until Reset; a range never set, or Reset's (the shown result's own data range), is that
   result's, and the next one opens on its own. What was picked, measured, probed or drawn on the one before goes with
-  it. A result that fails to load says so in the view's alert, its Model tab still there. A view that cannot open a file
-  in place (a file handler with no host to point it) has no Model tab.
+  it. A result that fails to load, opened fresh or pressed, says so in the view's alert, its Model tab still there. Model
+  is drawn by the FEA viewer's chunk, which a result's file loads by its name: its rows come with the chunk, whatever
+  arrives first of the chunk, the numbers and the picture (the CAD app inflates the chunk when it is first imported). A
+  view that cannot open a file in place (a file handler with no host to point it) has no Model tab.
 - **Colours.** Every vertex carries its value as its texture coordinate and the part is drawn through the colour
   scheme's ramp texture (`rampTexture`, `drawField`), read at each pixel from the value there; the bar's ends are the
   texture's transform alone. A field's colours are data (`userData.cadDataColors`, `userData.cadDataRamp`, core's

@@ -33,12 +33,12 @@ const NONE_HIDDEN = Object.freeze(new Set());
  * `showLayers(root)`, which hides the layers hidden in another copy of the scene (Preview's). `shellRef` is the
  * renderer's, filled once the shell exists: its frames and its view saves.
  *
- * A simulation result (`results`: `useCfdResults.js`'s, null for any other file) has **Model** after Scene, the
- * results beside it (`CfdResultsSection`), there even while no picture is (one that failed to load). A press on one of
- * its rows shows that result in this view, which takes it in place, going on as it was: the camera, the field, the
- * colours and the surface view, and a range the person set on the bar (dragged or typed: `choice.ranges`), until Reset;
- * a range never set, or Reset's (the result's own data range), is the result's, and the next one opens on its own. A
- * field the next result lacks falls back as a fresh open does.
+ * A simulation result (`results`: `useCfdResults.js`'s, null for any other file, handed only with `fv`) has **Model**
+ * after Scene, the results beside it (`CfdResultsSection`), there even while no picture is (one that failed to load,
+ * opened fresh or pressed). A press on one of its rows shows that result in this view, which takes it in place, going on
+ * as it was: the camera, the field, the colours and the surface view, and a range the person set on the bar (dragged or
+ * typed: `choice.ranges`), until Reset; a range never set, or Reset's (the result's own data range), is the result's,
+ * and the next one opens on its own. A field the next result lacks falls back as a fresh open does.
  */
 export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
   const read = useMemo(() => {

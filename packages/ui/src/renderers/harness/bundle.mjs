@@ -7,9 +7,12 @@ import { build } from 'esbuild';
 /** Where `buildHarness` writes the bundle for every browser spec of a run (`scripts/run-tests.mjs`). */
 export const HARNESS_DIR = 'CAD_UI_HARNESS_DIR';
 
-/** The renderer harness (`index.tsx`) bundled into `folder`: `harness.js`, and `harness.css` when it has styles. */
-export function buildHarness(folder) {
-  return build({ entryPoints: [fileURLToPath(new URL('./index.tsx', import.meta.url))], outfile: join(folder, 'harness.js'),
+/**
+ * The renderer harness (`index.tsx`) bundled into `folder`: `harness.js`, and `harness.css` when it has styles. `split`:
+ * each module it imports lazily its own file in `folder`, fetched once it is imported, as the apps' builds load them.
+ */
+export function buildHarness(folder, { split = false } = {}) {
+  return build({ entryPoints: { harness: fileURLToPath(new URL('./index.tsx', import.meta.url)) }, outdir: folder, splitting: split,
     bundle: true, format: 'esm', platform: 'browser', conditions: ['production'], jsx: 'automatic',
     loader: { '.webp': 'dataurl', '.avif': 'dataurl', '.woff2': 'dataurl', '.svg': 'dataurl' } });
 }

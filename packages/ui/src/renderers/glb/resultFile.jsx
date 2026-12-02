@@ -72,5 +72,7 @@ function CamResultSurface({ view, document, loaded, pending: feaPending, feaErro
     error: loaded.error || feaError || camFailed,
     busy: loaded.busy || pending
   };
-  return <Surface view={view} document={document} loaded={shown} cam={{ cv, job }} fields={fields} results={cfd.results} />;
+  // Model is drawn by the results viewer (`fields`, its chunk, loaded by the file's name): its results are handed with
+  // it, never before it, whichever comes first. A viewer that does not load is the file failing, with no Model.
+  return <Surface view={view} document={document} loaded={shown} cam={{ cv, job }} fields={fields} results={fields ? cfd.results : null} />;
 }

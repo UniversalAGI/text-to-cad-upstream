@@ -191,6 +191,7 @@ packages/ui/src/renderers/glb/GlbRenderer.jsx
 packages/ui/src/renderers/glb/index.ts
 packages/ui/src/renderers/glb/useGlbAnimation.js
 packages/ui/src/renderers/glb/useGlbAnimation.test.tsx
+packages/ui/src/renderers/harness/bundle.mjs
 packages/ui/src/renderers/harness/index.tsx
 packages/ui/src/renderers/harness/xbfScenario.mjs
 packages/ui/src/renderers/kit/camera/ViewPlaneControl.js

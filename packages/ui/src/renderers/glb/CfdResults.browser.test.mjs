@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { harnessBundle } from '../harness/bundle.mjs';
+import { tmpdir } from 'node:os';
+import { dirname, join, normalize } from 'node:path';
+import { buildHarness } from '../harness/bundle.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
@@ -114,16 +115,23 @@ const HARNESS_SIZE = width => `<style>#root > div { width: ${width}px !important
 let server, browser;
 // Every request the page made, by path: which pictures and numbers it fetched.
 const requests = [];
+// The harness as the apps load it (`split`): the results viewer (`feaView.js`) and every other module imported lazily
+// its own file, fetched when imported, so a spec can hold it back as a picture is held (`hold`).
+let harness;
 before(async () => {
-  const { bundle } = await harnessBundle();
+  harness = await mkdtemp(join(tmpdir(), 'cfd-results-harness-'));
+  await buildHarness(harness, { split: true });
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const root = url.pathname.split('/')[1];
-    const name = decodeURIComponent(url.pathname.split('/').pop());
+    // A file by its name; a script by its module's, less the hash in its file's (`feaView.js`).
+    const name = decodeURIComponent(url.pathname.split('/').pop()).replace(/-[A-Z0-9]{8}\.js$/, '.js');
     requests.push(name);
-    if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
-    else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
+    const script = url.pathname.endsWith('.js') ? join(harness, normalize(decodeURIComponent(url.pathname))) : null;
+    if (script?.startsWith(`${harness}/`) && existsSync(script)) {
+      Promise.resolve(HOLDS.get(name)).then(() => { response.setHeader('Content-Type', 'text/javascript'); response.end(readFileSync(script)); });
+    } else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
       response.setHeader('Content-Type', 'application/json');
       response.end(JSON.stringify({ documents: [...FILES].filter(([file]) => file.endsWith('.glb')).map(([file, { bytes, mtime }]) => (
@@ -156,6 +164,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   if (server) await new Promise(resolve => server.close(resolve));
+  if (harness) await rm(harness, { recursive: true, force: true });
 });
 
 // The two ways a view hears of its folder: `polled`, the web viewer's (its client reads it every so often); `told`, the
@@ -163,8 +172,10 @@ after(async () => {
 const FEEDS = { polled: '&poll=150', told: '' };
 // `follow`: whether the host shows the file a row opens at once (the web viewer), or leaves it to the spec, which
 // points the view at it a moment later as the CAD app does (`cadHarness.show`, its show on the view's sync).
-// `opening`: what the spec does while the file opens, before its picture is drawn (`prepare`: what it does first).
-async function open(t, file, { feed = 'polled', width = 1200, scheme = 'dark', told = true, follow = true, prepare = null, opening = null } = {}) {
+// `opening`: what the spec does while the file opens, before its picture is drawn (`prepare`: what it does first);
+// `opened`: what says it has (its picture drawn, or for one that fails, its alert).
+const drawn = pane => pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
+async function open(t, file, { feed = 'polled', width = 1200, scheme = 'dark', told = true, follow = true, prepare = null, opening = null, opened = drawn } = {}) {
   reset();
   prepare?.();
   requests.length = 0;
@@ -177,7 +188,7 @@ async function open(t, file, { feed = 'polled', width = 1200, scheme = 'dark', t
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&follow=${follow ? 1 : 0}&scheme=${scheme}&background=${scheme}&width=${width}${FEEDS[feed]}`);
   const pane = page.getByTestId('one');
   await opening?.(pane);
-  await pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
+  await opened(pane);
   const tell = () => page.evaluate((listed) => window.cadHarness.a.client.applyFolder('/models', listed), listing());
   if (feed === 'told' && told) await tell();
   return { page, errors, pane, tell: feed === 'told' ? tell : async () => {} };
@@ -503,6 +514,7 @@ test('a picture slow to come: the old one stays drawn under the same camera, the
   assert.ok(differing(before, mid) < 50, `the old picture is still drawn (${differing(before, mid)} pixels differ)`);
   sameCamera((await state(page)).camera, camera);
   assert.equal(await current(pane), next);
+  assert.equal(await pane.getByRole('alert').count(), 0);
   // The view is on the next file, still loading it: its live state says so.
   assert.deepEqual(await page.evaluate(() => { const { resource, loading } = window.cadHarness.a.controller.readState(); return { path: resource.path, loading }; }),
     { path: `/models/${next}`, loading: true });
@@ -539,14 +551,58 @@ test('rows pressed faster than their pictures come: the last press wins, each ma
   assert.deepEqual(errors, []);
 });
 
-test('the first open of a result still shows the opening indicator until its picture is in', async (t) => {
-  const first = `${ORDER[0].name}.cfd.glb`;
-  let release;
-  const { pane, errors } = await open(t, first, {
-    prepare: () => { release = hold(first); },
-    opening: async (shown) => { await shown.locator('[data-viewer-loading]').waitFor(); release(); },
+// A first open, its numbers (a few hundred bytes) read before the results viewer (its own file, `feaView.js`, which the
+// CAD app inflates when it is first imported) or before its picture (megabytes in the CAD app): either way, the opening
+// screen and nothing else until the picture is in, never an alert.
+for (const [late, held] of [['the results viewer', 'feaView.js'], ['its picture', `${ORDER[0].name}.cfd.glb`]]) {
+  test(`the first open, ${late} in a second after its numbers: the opening screen with no alert, then the picture, Scene and Model with every row`, async (t) => {
+    const first = `${ORDER[0].name}.cfd.glb`;
+    let release;
+    t.after(() => release?.());
+    const { page, pane, errors } = await open(t, first, {
+      prepare: () => { release = hold(held); },
+      opening: async (shown) => {
+        await shown.locator('[data-viewer-loading]').waitFor();
+        for (const until = Date.now() + 10000; !requests.includes(`${ORDER[0].name}.cfd.json`) || !requests.includes(held);) {
+          assert.ok(Date.now() < until, `its numbers and ${held} asked for (asked: ${[...new Set(requests)]})`);
+          await shown.page().waitForTimeout(20);
+        }
+        await shown.page().waitForTimeout(1000);
+        // Its numbers in a second ago, the one held still out: the opening screen, as it was.
+        await shown.locator('[data-viewer-loading]').waitFor();
+        assert.equal(await shown.getByRole('alert').count(), 0);
+        assert.equal(await shown.getByText('Could not display that file').count(), 0);
+        release();
+      },
+    });
+    await pane.locator('[data-viewer-loading]').waitFor({ state: 'detached' });
+    assert.equal(await pane.getByRole('alert').count(), 0);
+    assert.deepEqual(await tabs(pane), ['scene', 'tree']);
+    await pane.locator('[data-flat-panel-tab="tree"]').click();
+    await rowsAre(page, 30);
+    assert.deepEqual(await rows(pane), ORDER.map((run) => `${run.name}.cfd.glb`));
+    assert.equal(await current(pane), first);
+    assert.deepEqual(errors, []);
   });
-  await pane.locator('[data-viewer-loading]').waitFor({ state: 'detached' });
+}
+
+test('the first open of a result whose picture does not load: the kit\'s alert with Model beside it, every row there and its own marked, and a press on another row shows that one', async (t) => {
+  const broken = `${ORDER[0].name}.cfd.glb`;
+  const { page, pane, errors } = await open(t, broken, {
+    prepare: () => { FILES.get(broken).bytes = Buffer.from('not a GLB at all'); },
+    opened: (shown) => shown.getByRole('alert').waitFor(),
+  });
+  const alert = pane.getByRole('alert');
+  assert.match(await alert.innerText(), /Couldn’t load the model/);
+  await rowsAre(page, 30);
+  assert.deepEqual(await rows(pane), ORDER.map((run) => `${run.name}.cfd.glb`));
+  assert.equal(await current(pane), broken);
+  const next = `${ORDER[1].name}.cfd.glb`;
+  await row(pane, next).click();
+  await showing(page, next);
+  await alert.waitFor({ state: 'detached' });
+  assert.equal(await named(pane), next);
+  assert.equal(await current(pane), next);
   assert.deepEqual(errors, []);
 });
 
