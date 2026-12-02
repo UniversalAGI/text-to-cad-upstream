@@ -262,6 +262,8 @@ test('a colour scheme changed over a typed range recolours the part and the bar 
   await bar.waitFor();
   await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient low end' }), '-0.5');
   await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient high end' }), '0.5');
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient high end' }), '-0.6');
+  await first.page.locator('[data-slider-field-hint][data-hint-kind="refused"]').waitFor();
   await first.page.waitForTimeout(300);
   const jet = await capture(first.page);
   const gradient = () => bar.locator('[data-fea-ramp] > div').nth(1).evaluate((part) => getComputedStyle(part).backgroundImage);
@@ -270,6 +272,8 @@ test('a colour scheme changed over a typed range recolours the part and the bar 
   await first.page.getByRole('menuitemradio', { name: 'Seismic', exact: true }).click();
   await first.pane.locator('[data-colour-map-picker][aria-label="Colour scheme: Seismic"]').waitFor();
   const seismic = await changedFrom(first.page, jet);
+  // A reason said for an entry before the scheme changed is not said over the new one.
+  assert.equal(await first.page.locator('[data-slider-field-hint]').count(), 0);
   assert.ok(share(jet, seismic) > 0.02, 'the part recoloured in Seismic');
   assert.notEqual(await gradient(), jetGradient, 'the bar recoloured with it');
   // The range typed stays the range drawn, in the new scheme.
