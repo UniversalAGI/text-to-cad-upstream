@@ -7,6 +7,9 @@ import { buildGlbDocumentFromBuffer } from '@cad/core/lib/render/glbMeshData.js'
 import { carriesFeaResult, carriesFieldResult } from './fea/generator.js';
 import { fieldControl } from './fea/controls.js';
 import { feaRamp, fieldValues, rangeWithEnd, readFieldResult, recolorByField, shownRange, withRange } from './fieldResult.js';
+import { colourMap } from './colourMaps.js';
+
+const { ramp: JET } = colourMap('jet');
 
 /*
  * A real field result, not made by hand: `surface-fields.result.glb`, a simulation result converter's quick look
@@ -52,7 +55,6 @@ describe('a real field result', () => {
       ['_wallshearstress_z', 'Wall Shear Stress (z)', 'Pa'], ['_cf', 'Skin Friction Coefficient', '']]);
     expect(result.fields[0]).toMatchObject({ min: -306.25, component: null, noValue: null });
     expect(result.fields[0].max).toBeCloseTo(240.307, 3);
-    expect(result.ramp).toEqual(RAMP);
     // The picker lists them all, opening on the field the file was painted with.
     const control = fieldControl(result.fields);
     expect(control.options.map((option: any) => option.label)).toEqual(['Pressure', 'Pressure Coefficient', 'Wall Shear Stress',
@@ -60,28 +62,28 @@ describe('a real field result', () => {
     expect(control.defaultValue).toBe('_pressure');
   });
 
-  it('recolours from its texture to the field chosen: each field\'s lowest vertex blue and its highest red, a vector by its magnitude', async () => {
+  it('recolours from its texture to the field chosen: each field\'s lowest vertex in Jet\'s navy and its highest in its dark red, a vector by its magnitude', async () => {
     const document = await buildGlbDocumentFromBuffer(fixture('surface-fields.result.glb').buffer, {});
     const result = readFieldResult(document.scene)!;
     const [mesh] = result.meshes;
     expect(mesh.material.map).toBeTruthy();
-    expect(recolorByField(mesh, result.fields[0], result.ramp)).toBe(true);
+    expect(recolorByField(mesh, result.fields[0], JET)).toBe(true);
     // Its texture gives way to the colours written, in every look the viewer dresses it in (core's `surfaceLook.js`).
     expect([mesh.material.map, mesh.material.vertexColors, mesh.userData.cadVertexColors]).toEqual([null, true, true]);
     for (const field of [result.fields[0], result.fields[1], result.fields[2]]) {
-      recolorByField(mesh, field, result.ramp);
+      recolorByField(mesh, field, JET);
       const values = Array.from(fieldValues(mesh, field));
       expect(Math.min(...values)).toBeCloseTo(field.min, 3);
       expect(Math.max(...values)).toBeCloseTo(field.max, 3);
-      expect(colourAt(mesh, values.indexOf(Math.min(...values)))).toEqual(bytesOf(feaRamp(0, RAMP)));
-      expect(colourAt(mesh, values.indexOf(Math.max(...values)))).toEqual(bytesOf(feaRamp(1, RAMP)));
+      expect(colourAt(mesh, values.indexOf(Math.min(...values)))).toEqual(bytesOf(feaRamp(0, JET)));
+      expect(colourAt(mesh, values.indexOf(Math.max(...values)))).toEqual(bytesOf(feaRamp(1, JET)));
     }
     // Cp is Pressure over the dynamic pressure: the two draw the same colours, the wall shear stress others.
-    recolorByField(mesh, result.fields[0], result.ramp);
+    recolorByField(mesh, result.fields[0], JET);
     const pressure = Array.from(mesh.geometry.getAttribute('color').array as Uint8Array);
-    recolorByField(mesh, result.fields[1], result.ramp);
+    recolorByField(mesh, result.fields[1], JET);
     expect(Array.from(mesh.geometry.getAttribute('color').array as Uint8Array)).toEqual(pressure);
-    recolorByField(mesh, result.fields[2], result.ramp);
+    recolorByField(mesh, result.fields[2], JET);
     expect(Array.from(mesh.geometry.getAttribute('color').array as Uint8Array)).not.toEqual(pressure);
   });
 });
@@ -178,23 +180,25 @@ describe('a range typed on the colour bar', () => {
     expect(recolorByField(mesh, p, RAMP, null, null, null, { range: [-1000, -500] })).toBe(false);
   });
 
-  it('narrows a real result\'s Pressure: the vertices between the ends spread over the whole ramp, the rest take the end colours', async () => {
+  it('narrows a real result\'s Pressure: the vertices between the ends spread over the whole map, those below it Jet\'s navy and those above its dark red', async () => {
     const document = await buildGlbDocumentFromBuffer(fixture('surface-fields.result.glb').buffer, {});
     const result = readFieldResult(document.scene)!;
     const [mesh] = result.meshes;
     const [pressure] = result.fields;
     const values = Array.from(fieldValues(mesh, pressure));
-    recolorByField(mesh, pressure, result.ramp, null, null, null, { range: [-100, 100] });
+    recolorByField(mesh, pressure, JET, null, null, null, { range: [-100, 100] });
     const lowest = values.indexOf(Math.min(...values));
     const highest = values.indexOf(Math.max(...values));
     const middle = values.findIndex((value) => value > -50 && value < 50);
-    expect(colourAt(mesh, lowest)).toEqual(bytesOf(feaRamp(0, RAMP)));
-    expect(colourAt(mesh, highest)).toEqual(bytesOf(feaRamp(1, RAMP)));
-    expect(colourAt(mesh, middle)).toEqual(bytesOf(feaRamp(Math.round(((values[middle] + 100) / 200) * 255) / 255, RAMP)));
+    expect(colourAt(mesh, lowest)).toEqual(bytesOf(feaRamp(0, JET)));
+    expect(colourAt(mesh, highest)).toEqual(bytesOf(feaRamp(1, JET)));
+    expect(colourAt(mesh, middle)).toEqual(bytesOf(feaRamp(Math.round(((values[middle] + 100) / 200) * 255) / 255, JET)));
     expect(values.filter((value) => value < -100).length).toBeGreaterThan(0);
+    // Past the ends: the platform's navy below, its dark red above.
+    expect([feaRamp(0, JET), feaRamp(1, JET)]).toEqual([[0, 0, 0.5], [0.5, 0, 0]]);
     for (const [index, value] of values.entries()) {
-      if (value <= -100) expect(colourAt(mesh, index)).toEqual(bytesOf(feaRamp(0, RAMP)));
-      if (value >= 100) expect(colourAt(mesh, index)).toEqual(bytesOf(feaRamp(1, RAMP)));
+      if (value <= -100) expect(colourAt(mesh, index)).toEqual(bytesOf(feaRamp(0, JET)));
+      if (value >= 100) expect(colourAt(mesh, index)).toEqual(bytesOf(feaRamp(1, JET)));
     }
   });
 

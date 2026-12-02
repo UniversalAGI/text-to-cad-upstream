@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@cad/ui/i18n";
 import { readFileView } from "../kit/shell/fileView.js";
+import { DEFAULT_COLOUR_MAP, colourMap } from "./colourMaps.js";
 
 // The file's view of a field result: the field chosen (null: the one it was painted with) and, by attribute, the range
 // typed on the colour bar for each field that has one (`shownRange`).
@@ -41,24 +42,26 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   const rendererState = useMemo(() => (result ? { signatures: { field: signature }, read: () => ({ field: choiceRef.current }) } : null),
     [result, signature]);
 
-  // Every mesh of the file (the surface, each slice) in the field chosen over its range, in place on the loaded
-  // geometry, which Preview's scene shares.
+  // Every mesh of the file (the surface, each slice) in the field chosen over its range, in the platform's colour map
+  // (its first paint, the file's texture, only until then), in place on the loaded geometry, which Preview's scene shares.
+  const { ramp } = colourMap(DEFAULT_COLOUR_MAP);
   const [low, high] = shown?.range || [];
   useEffect(() => {
     if (!field) return;
     let changed = false;
-    for (const mesh of result.meshes) changed = fv.recolorByField(mesh, field, result.ramp, null, null, null, { range: [low, high] }) || changed;
+    for (const mesh of result.meshes) changed = fv.recolorByField(mesh, field, ramp, null, null, null, { range: [low, high] }) || changed;
     if (!changed) return;
     shellRef.current?.requestRender();
     shellRef.current?.frame.previewViewRef.current?.requestRender?.();
-  }, [fv, result, field, low, high, shellRef]);
+  }, [fv, result, field, ramp, low, high, shellRef]);
   const choose = useCallback((patch) => {
     setEdited({ ...choiceRef.current, ...patch, signature });
     shellRef.current?.scheduleStateSave();
   }, [signature, shellRef]);
   const typed = Boolean(shown?.typed);
-  const bar = useMemo(() => (field ? (raised) => <fv.FeaColourBar result={result} field={field} range={[low, high]} typed={typed} raised={raised}
-    onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) })} /> : null), [fv, result, field, low, high, typed, choose]);
+  const bar = useMemo(() => (field ? (raised) => <fv.FeaColourBar result={{ ramp }} field={field} range={[low, high]} typed={typed} raised={raised}
+    onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) })} /> : null),
+  [fv, ramp, field, low, high, typed, choose]);
 
   if (!field) return { error: read.error, rendererState: null, panel: null, overlay: null, previewOverlay: null };
   return {

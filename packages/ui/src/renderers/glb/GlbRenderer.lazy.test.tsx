@@ -94,7 +94,7 @@ it('a field result loads the results viewer, then shows its colour bar and Resul
   mount(FIELD_RESULT, FIELDS);
   const bar = await screen.findByRole('group', { name: 'Pressure colour bar' }, { timeout: 30000 });
   expect([bar.querySelector('[data-fea-field]')!.textContent, ...[...bar.querySelectorAll('input')].map((end) => end.value),
-    bar.querySelector('[data-slider-field-unit]')!.textContent]).toEqual(['Pressure', '-271', '388', 'Pa']);
+    bar.querySelector('[data-slider-field-unit]')!.textContent]).toEqual(['Pressure', '\u2212271', '388', 'Pa']);
   expect(screen.getByRole('combobox', { name: 'Result field' }).textContent).toBe('Pressure');
   expect(screen.getAllByRole('tab').map((tab) => tab.querySelector('[data-flat-panel-tab-name]')!.textContent)).toEqual(['Result', 'Model']);
   expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();
@@ -112,14 +112,14 @@ it('a field result keeps the range typed for each field with the file, and opens
   mount(FIELD_RESULT, FIELDS, { state: stored, save });
   const ends = (name: string) => [...screen.getByRole('group', { name }).querySelectorAll('input')].map((end) => end.value);
   await screen.findByRole('group', { name: 'Cp colour bar' }, { timeout: 30000 });
-  expect(ends('Cp colour bar')).toEqual(['0', '0.500']);
+  expect(ends('Cp colour bar')).toEqual(['0.000', '0.500']);
   vi.useFakeTimers();
   act(() => { fireEvent.click(screen.getByRole('combobox', { name: 'Result field' })); });
   act(() => { fireEvent.click(screen.getByRole('option', { name: 'Pressure' })); });
-  expect(ends('Pressure colour bar')).toEqual(['-100', '100']);
+  expect(ends('Pressure colour bar')).toEqual(['\u2212100', '100']);
   const low = screen.getByRole('textbox', { name: 'Pressure low end' });
   act(() => { fireEvent.focus(low); fireEvent.change(low, { target: { value: '-50' } }); fireEvent.keyDown(low, { key: 'Enter' }); });
-  expect(ends('Pressure colour bar')).toEqual(['-50.0', '100']);
+  expect(ends('Pressure colour bar')).toEqual(['\u221250', '100']);
   act(() => { vi.advanceTimersByTime(500); });
   vi.useRealTimers();
   expect(save.mock.calls.at(-1)![0].renderer.field.value).toEqual({ field: '_pressure', ranges: { _pressure: [-50, 100], _cp: [0, 0.5] } });

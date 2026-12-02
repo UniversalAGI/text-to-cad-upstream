@@ -111,7 +111,7 @@ test('a field result opens on the field it was painted with: its colour bar name
   const { page, errors, pane } = await open(t, 'fields.glb');
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
-  assert.deepEqual(await barText(bar), ['Pressure', '-306', '240 Pa']);
+  assert.deepEqual(await barText(bar), ['Pressure', '\u2212306', '240 Pa']);
   const result = pane.getByRole('tabpanel', { name: 'Result' });
   await result.waitFor();
   assert.equal(await result.getByRole('combobox', { name: 'Result field' }).innerText(), 'Pressure');
@@ -132,14 +132,14 @@ test('picking a field recolours the part and its colour bar; Pressure Coefficien
   await pick(page, pane, 'Wall Shear Stress');
   const shear = pane.getByRole('group', { name: 'Wall Shear Stress colour bar' });
   await shear.waitFor();
-  assert.deepEqual(await barText(shear), ['Wall Shear Stress', '0.0452', '3.54 Pa']);
+  assert.deepEqual(await barText(shear), ['Wall Shear Stress', '0.05', '3.54 Pa']);
   const drawn = await changedFrom(page, pressure);
   const share = differing(pressure, drawn) / (drawn.width * drawn.height);
   assert.ok(share > 0.02, `the part recoloured: ${(share * 100).toFixed(1)}% of the view changed`);
   await pick(page, pane, 'Pressure Coefficient');
   const cp = pane.getByRole('group', { name: 'Pressure Coefficient colour bar' });
   await cp.waitFor();
-  assert.deepEqual(await barText(cp), ['Pressure Coefficient', '-1.25', '0.981']);
+  assert.deepEqual(await barText(cp), ['Pressure Coefficient', '\u22121.25', '0.98']);
   assert.ok(differing(pressure, await changedFrom(page, drawn)) / (drawn.width * drawn.height) < 0.002, 'Cp draws as Pressure does');
   assert.deepEqual(errors, []);
 });
@@ -180,7 +180,7 @@ test('the colour bar\'s ends are typed: the part recolours over the range at onc
   const own = await capture(page);
   await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), '-100');
   await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure high end' }), '100');
-  assert.deepEqual(await barText(bar), ['Pressure', '-100', '100 Pa']);
+  assert.deepEqual(await barText(bar), ['Pressure', '\u2212100', '100 Pa']);
   const narrowed = await changedFrom(page, own);
   assert.ok(share(own, narrowed) > 0.02, `the part recoloured over the range typed: ${(share(own, narrowed) * 100).toFixed(1)}% of the view changed`);
   // Every entry not applied says why where the end's hints are, after Enter too; the bar and the part as they were.
@@ -193,13 +193,13 @@ test('the colour bar\'s ends are typed: the part recolours over the range at onc
     if (text) await page.keyboard.type(text);
     await page.keyboard.press('Enter');
     assert.deepEqual([text, await hint.innerText(), await hint.getAttribute('data-hint-kind')], [text, reason, 'refused']);
-    assert.deepEqual(await barText(bar), ['Pressure', '-100', '100 Pa']);
+    assert.deepEqual(await barText(bar), ['Pressure', '\u2212100', '100 Pa']);
   }
   await page.waitForTimeout(300);
   assert.ok(share(narrowed, await capture(page)) < 0.002, 'the part unchanged by what was refused');
   // Reset: the field's own range, its colours as they opened.
   await reset.click();
-  assert.deepEqual(await barText(bar), ['Pressure', '-306', '240 Pa']);
+  assert.deepEqual(await barText(bar), ['Pressure', '\u2212306', '240 Pa']);
   assert.equal(await hint.count(), 0);
   const back = await changedFrom(page, narrowed);
   assert.ok(share(own, back) < 0.002, `Reset draws the field's own colours: ${(share(own, back) * 100).toFixed(2)}% of the view differs`);
@@ -211,15 +211,16 @@ test('the range typed is the file\'s saved view, kept whole: a viewer opening th
   const first = await open(t, 'fields.glb');
   const bar = first.pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure low end' }), '0');
   await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure high end' }), '0.0123456');
-  await first.page.waitForFunction(() => JSON.stringify(window.cadHarness.tabStore.getSnapshot().files).includes('[-306.25,0.0123456]'));
+  await first.page.waitForFunction(() => JSON.stringify(window.cadHarness.tabStore.getSnapshot().files).includes('[0,0.0123456]'));
   const record = await first.page.evaluate(() => window.cadHarness.tabStore.getSnapshot());
   await first.page.close();
   const again = await open(t, 'fields.glb', record);
   const reopened = again.pane.getByRole('group', { name: 'Pressure colour bar' });
   await reopened.waitFor();
-  // The end shows it to three figures; the record and the colours hold it whole.
-  assert.deepEqual(await barText(reopened), ['Pressure', '-306', '0.0123 Pa']);
+  // The ends show it to the range's figures; the record and the colours hold it whole.
+  assert.deepEqual(await barText(reopened), ['Pressure', '0.0000', '0.0123 Pa']);
   assert.equal(await reopened.getByRole('button', { name: 'Reset range' }).isDisabled(), false);
   assert.deepEqual([...first.errors, ...again.errors], []);
 });
@@ -230,7 +231,7 @@ test('a stress result\'s colour bar takes a typed range too, through the same ba
   await bar.waitFor();
   const own = await capture(page);
   await typeEnd(page, bar.getByRole('textbox', { name: 'von Mises stress high end' }), '5');
-  assert.deepEqual(await barText(bar), ['Stress', '0', '5.00 MPa']);
+  assert.deepEqual(await barText(bar), ['Stress', '0.00', '5.00 MPa']);
   const narrowed = await changedFrom(page, own);
   assert.ok(share(own, narrowed) > 0.02, `the part recoloured: ${(share(own, narrowed) * 100).toFixed(1)}% of the view changed`);
   await bar.getByRole('button', { name: 'Reset range' }).click();

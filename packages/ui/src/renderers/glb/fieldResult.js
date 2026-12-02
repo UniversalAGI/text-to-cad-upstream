@@ -115,7 +115,7 @@ function readShown(raw, fields, mesh) {
 
 /**
  * The field result a loaded glTF scene root carries (`isFieldResultMesh`), or null for any other GLB:
- * `{ meshes, fields, ramp }`, its meshes in the file's order, its fields as the first mesh describes them
+ * `{ meshes, fields }`, its meshes in the file's order, its fields as the first mesh describes them
  * (`readFields`), the field shown first and drawn as it was painted (`shown`), every other over its own range.
  * Throws for a mesh without a field the first lists, or for a field or `shown` not as a writer gives them: the viewer
  * says so rather than show less than the file holds.
@@ -132,7 +132,7 @@ export function readFieldResult(root) {
     const missing = fields.find((field) => !mesh.geometry.getAttribute(field.attribute));
     if (missing) throw new Error(`${FIELD_RESULT}'s field ${missing.attribute.toUpperCase()} is not on its mesh ${mesh.name}.`);
   }
-  return { meshes, fields: readShown(first.userData.shown, fields, first), ramp: first.userData.ramp };
+  return { meshes, fields: readShown(first.userData.shown, fields, first) };
 }
 
 /**
@@ -283,13 +283,20 @@ export function rangeWithEnd(range, end, value) {
   return Number.isFinite(value) && next[0] < next[1] ? next : null;
 }
 
-/** A colour bar end's text: enough figures to tell the values apart, no more. */
-export function formatValue(value) {
-  const v = Number(value) || 0;
-  if (v === 0) return "0";
-  const magnitude = Math.abs(v);
-  if (magnitude >= 100) return v.toFixed(0);
-  if (magnitude >= 10) return v.toFixed(1);
-  if (magnitude >= 1) return v.toFixed(2);
-  return v.toPrecision(3);
+/**
+ * A value of a range `[low, high]` as the viewer writes every number of a field (the colour bar's ends, a typed end, a
+ * probe's reading), by UniversalAGI's platform's rule (its colour bar's `formatTickValue`): as many decimals as tell
+ * the range's ends apart, from its span (`2 - floor(log10(span))`: -270.46 to 388.12 reads "-270" and "388", -2.4 to
+ * 0.341 "-2.400" and "0.341"); in exponent form where the range is past a million or under a ten-thousandth; a range
+ * of one value as the value is. The minus is the real one.
+ */
+export function formatValue(value, low, high) {
+  const v = Number(value);
+  const span = high - low;
+  const magnitude = Math.max(Math.abs(low), Math.abs(high));
+  const text = !(span > 0) ? String(v)
+    : magnitude >= 1e6 || magnitude < 1e-4
+      ? v.toExponential(Math.max(2, Math.min(16, Math.ceil(Math.log10(magnitude) - Math.log10(span)) + 2)))
+      : v.toFixed(Math.max(0, Math.min(20, 2 - Math.floor(Math.log10(span)))));
+  return text.replaceAll("-", "\u2212");
 }
