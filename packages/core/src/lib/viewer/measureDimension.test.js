@@ -287,6 +287,12 @@ test("drawMeasureSnapChip keeps the caption inside the viewport", () => {
   const [leftX, , leftWidth] = context.calls.find((call) => call.name === "roundRect").args;
   assert.ok(leftX + leftWidth < 795, `left of a point at the right edge: ${leftX} + ${leftWidth}`);
 
+  // A second caption that would cover the first steps down below it.
+  const stacked = recordingContext();
+  const first = drawMeasureSnapChip(stacked, { x: 400, y: 300 }, "1", { bounds: { width: 800, height: 600 } });
+  const second = drawMeasureSnapChip(stacked, { x: 404, y: 302 }, "2", { bounds: { width: 800, height: 600 }, taken: [first] });
+  assert.ok(second.y >= first.y + first.height, `under the first: ${JSON.stringify([first, second])}`);
+
   const empty = recordingContext();
   drawMeasureSnapChip(empty, { x: 10, y: 10 }, "", { bounds: { width: 800, height: 600 } });
   assert.equal(empty.calls.length, 0);

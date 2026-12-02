@@ -497,15 +497,18 @@ export function drawMeasureSnapMarker(context, point, { snapKind = "free", now =
  * same words, but it is across the viewport from where the user is looking.
  * It stands level with the point, just right of the crosshair, so it reads as the point
  * under it; where that would run past the right edge it stands left of the point instead.
+ * `taken`: the boxes of captions already drawn this frame; one that would cover any of them steps
+ * down below it, so captions of points close together stand one under another. Returns its own box.
  */
 export function drawMeasureSnapChip(context, point, text, {
   bounds = null,
   color = MEASURE_SNAP_COLOR,
   background = MEASURE_DIMENSION_LABEL_BACKGROUND,
-  labelColor = "#f8fafc"
+  labelColor = "#f8fafc",
+  taken = []
 } = {}) {
   if (!context || !point || !text) {
-    return;
+    return null;
   }
   context.save();
   context.font = MEASURE_DIMENSION_LABEL_FONT;
@@ -518,6 +521,8 @@ export function drawMeasureSnapChip(context, point, text, {
     x = Math.min(Math.max(x, 4), Math.max(4, bounds.width - width - 4));
     y = Math.min(Math.max(y, 4), Math.max(4, bounds.height - height - 4));
   }
+  const covers = (box) => x < box.x + box.width && box.x < x + width && y < box.y + box.height && box.y < y + height;
+  for (let blocker = taken.find(covers); blocker; blocker = taken.find(covers)) y = blocker.y + blocker.height + 2;
   context.beginPath();
   if (typeof context.roundRect === "function") {
     context.roundRect(x, y, width, height, 5);
@@ -534,6 +539,7 @@ export function drawMeasureSnapChip(context, point, text, {
   context.textAlign = "left";
   context.fillText(text, x + 7, y + (height / 2));
   context.restore();
+  return { x, y, width, height };
 }
 
 

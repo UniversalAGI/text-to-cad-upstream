@@ -196,13 +196,13 @@ export function useMeasureOverlay({
           }
         }
 
-        for (const pin of pinsRef.current) {
-          const pinPoint = projectWorldPointToClient(pin.point, camera, localRect);
-          if (pinPoint) {
-            drawMeasureSnapMarker(context, pinPoint, { snapKind: "vertex", now });
-            drawMeasureSnapChip(context, pinPoint, pin.text, { bounds, color: MEASURE_DIMENSION_COMMITTED_COLOR });
-          }
-        }
+        // Each pin's marker, then its caption, clear of the captions drawn before it.
+        const pinPoints = pinsRef.current.map(pin => projectWorldPointToClient(pin.point, camera, localRect));
+        for (const pinPoint of pinPoints) if (pinPoint) drawMeasureSnapMarker(context, pinPoint, { snapKind: "vertex", now });
+        const taken = [];
+        pinsRef.current.forEach((pin, index) => {
+          if (pinPoints[index]) taken.push(drawMeasureSnapChip(context, pinPoints[index], pin.text, { bounds, color: MEASURE_DIMENSION_COMMITTED_COLOR, taken }));
+        });
 
         // The snap indicator is driven from a ref rather than from React state:
         // it has to follow the cursor every frame, and re-rendering the whole
