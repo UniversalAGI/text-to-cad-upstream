@@ -652,13 +652,17 @@ export function formatMeasurementDelta(measurement, { precision = 2 } = {}) {
   return `ΔX ${formatComponent(values[0])}  ΔY ${formatComponent(values[1])}  ΔZ ${formatComponent(values[2])}`;
 }
 
+/** The places a position or a length in `unit` is read to: as many finer than a millimetre as a two-pick measurement reads. */
+export function entityDigits(unit, { precision = 2 } = {}) {
+  return roundedPrecision(precision) + unitOf(unit).places - MM.places;
+}
+
 export function formatEntityMeasurement(entity, { precision = 2 } = {}) {
   if (!entity) {
     return "";
   }
   const unit = entity.unit || "mm";
-  // As many places finer than a millimetre as a two-pick measurement reads its unit to.
-  const digits = roundedPrecision(precision) + unitOf(unit).places - MM.places;
+  const digits = entityDigits(unit, { precision });
   if (Array.isArray(entity.point)) {
     // A vertex: where it is, as a position reads (no unit after each axis).
     return `${entity.point.map((value, axis) => `${"XYZ"[axis]} ${(Math.abs(value) < 0.5 * 10 ** -digits ? 0 : value).toFixed(digits)}`).join("  ")} ${unit}`;

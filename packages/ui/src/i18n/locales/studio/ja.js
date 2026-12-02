@@ -85,5 +85,5 @@ export default {
   "probe.chip": "読み取り {n}: {reading}",
   "probe.readings": "読み取り値",
   "probe.clear": "読み取り値をクリア",
-  "probe.position": "位置",
+  "probe.position": "位置 ({unit})",
 };

@@ -85,5 +85,5 @@ export default {
   "probe.chip": "讀數 {n}：{reading}",
   "probe.readings": "讀數",
   "probe.clear": "清除讀數",
-  "probe.position": "位置",
+  "probe.position": "位置 ({unit})",
 };

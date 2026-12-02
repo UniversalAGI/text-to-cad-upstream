@@ -199,7 +199,8 @@ test('one Escape closes one thing: a chip\'s open card first, then Probe, its ro
   await chip.hover();
   const card = page.locator('[data-quick-edit-ref-card="probe-1"]');
   await card.waitFor();
-  assert.match(await card.textContent(), /Position\s*X -?[\d.]+ {2}Y -?[\d.]+ {2}Z -?[\d.]+ m/, `the card says where, as the caption does: ${await card.textContent()}`);
+  // Where, to the places the caption gives.
+  assert.match(await card.textContent(), /Position \(m\)\s*X-?[\d.]+Y-?[\d.]+Z-?[\d.]+$/, `the card says where: ${await card.textContent()}`);
   await page.keyboard.press('Escape');
   await card.waitFor({ state: 'detached' });
   assert.equal(await pane.getByRole('button', { name: 'Probe', exact: true }).getAttribute('aria-pressed'), 'true', 'Probe stays in hand');

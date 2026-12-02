@@ -1,12 +1,14 @@
 import { useMemo } from "react";
+import { entityDigits } from "@cad/core/lib/viewer/measurement.js";
 import { useI18n } from "@cad/ui/i18n";
+import { CoordValue } from "../../inspector/referenceRows.jsx";
 import { TakenChipsBar } from "../measure/measurementChips.jsx";
-import { amountText, positionText, valueAt, valueText } from "./probeReading.js";
+import { amountText, valueAt, valueText } from "./probeReading.js";
 
 /**
  * Probe's pins as chips, Quick Edit's own (`ReferenceChips.jsx`), as Measure lists its measurements: each its number
  * and the field shown read there, with its units; resting on it draws its whole reading beside its mark; its X
- * unpins it; its card the value and where it is, as the caption beside the pointer says it. They are the person's
+ * unpins it; its card the value and where it is, to the places the caption beside the pointer gives. They are the person's
  * alone, as measurements are: nothing of them goes to the agent.
  *
  * @param {ReturnType<typeof import("./useProbeSession.js").useProbeSession>} session
@@ -24,7 +26,7 @@ export function useProbeChips(session, field, units) {
     return { key: `probe-${item.number}`, label, text: reading, glyph: "vertex",
       detail: { id: `probe-${item.number}`, pick: "", kind: "vertex", title: label, facts: [
         { label: field.name, value: amountText(field, value, noValue) },
-        { label: t("probe.position"), value: positionText(item, units) }
+        { label: t("probe.position", { unit: units.unit }), value: <CoordValue vector={item.at} digits={entityDigits(units.unit)} /> }
       ] },
       onRemove: () => remove(item.number), onHover: on => light(on ? item.number : 0) };
   }), [pins, field, remove, light, units, t]);

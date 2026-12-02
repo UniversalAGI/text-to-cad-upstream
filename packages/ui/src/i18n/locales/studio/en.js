@@ -92,5 +92,5 @@ export default {
   "probe.chip": "Reading {n}: {reading}",
   "probe.readings": "Readings",
   "probe.clear": "Clear readings",
-  "probe.position": "Position",
+  "probe.position": "Position ({unit})",
 };

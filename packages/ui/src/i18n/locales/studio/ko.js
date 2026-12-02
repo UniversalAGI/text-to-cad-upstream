@@ -85,5 +85,5 @@ export default {
   "probe.chip": "판독 {n}: {reading}",
   "probe.readings": "판독값",
   "probe.clear": "판독값 지우기",
-  "probe.position": "위치",
+  "probe.position": "위치 ({unit})",
 };
