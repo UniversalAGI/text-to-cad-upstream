@@ -3,6 +3,7 @@ import { createHttpPromptFiles, libraryRow, type CadClient } from '@cad/core/cli
 import { unavailablePromptContext } from '@cad/core/prompt';
 import { CadViewer, createCadFileActions, createCadFileSource, normalizePath } from '@cad/ui/cad-viewer';
 import type { AppSetting, ColorSchemeSetting, LanguageSetting } from '@cad/ui/file-viewer';
+import { parentFolder } from '@cad/ui/navigation';
 import type { ViewerHost, ViewerLinks } from '@cad/ui/host';
 import type { ModelLibrarySource } from '@cad/ui/library';
 import type { TabStore } from '@cad/ui/tab-store';
@@ -18,8 +19,6 @@ import { useStudioFiles } from './host/studioHost';
 
 // The most steps a view's history keeps: the oldest go first.
 const HISTORY_LIMIT = 100;
-/** The folder a file is in, by the file's absolute path; a document named by its id has none (its own id comes back). */
-const folderOf = (file: string) => normalizePath(file).replace(/\/[^/]*$/, '');
 
 export interface ViewReporter {
   /** This view now shows `model` (absolute), or nothing. */
@@ -128,8 +127,9 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   useEffect(() => sync.watch({
     file: () => showing.current || null, revision: () => client.getSnapshot().catalogRevision,
     refresh: next => client.refresh({ ...(next ? { file: next } : {}), markRefreshing: false }),
-    folder: () => client.getSnapshot().folders?.[folderOf(showing.current)]?.revision ?? null,
-    folderChanged: listing => client.applyFolder?.(folderOf(showing.current), listing),
+    folder: () => client.getSnapshot().folders[parentFolder(showing.current)]?.revision ?? null,
+    // Filed under the folder the server listed, which the view may have left while the sync was out.
+    folderChanged: listing => client.applyFolder(listing.path, listing),
   }), [sync, client]);
   useEffect(() => { reporter.showing(file || null); }, [reporter, file]);
 

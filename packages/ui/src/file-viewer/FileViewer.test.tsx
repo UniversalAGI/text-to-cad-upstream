@@ -796,3 +796,29 @@ it('keeps the view on screen, mounted, while a file its renderer takes in place 
   await screen.findByText('/other/c.glb as c.glb');
   expect(mounts).toBe(2);
 });
+
+it('keeps the view on screen when a file it would take in place cannot be read, the failure said over it; the next file it takes in place as before', async () => {
+  let mounts = 0;
+  const files = { ...host, files: { id: 'runs', stat: async (path: string) => {
+    if (path === '/runs/gone.glb') throw new Error('The file went away');
+    return { path, name: path.split('/').pop()!, kind: 'file', extension: 'glb', size: 1 };
+  } } };
+  const View = ({ file, data, notice }: { file: { path: string }; data: string; notice?: React.ReactNode }) => {
+    React.useEffect(() => { mounts += 1; }, []);
+    return <><p>{`${file.path} as ${data}`}</p>{notice}</>;
+  };
+  const run = defineFileRenderer({ id: 'run', priority: 1, matches: () => true, prepare: async ({ file }) => ({ data: file.name }),
+    continues: (from, to) => from.path.startsWith('/runs/') && to.startsWith('/runs/'), load: async () => ({ default: View }) });
+  const show = (file: string) => <FileViewer file={file} host={files as any} renderers={[run]} state={{}} onStateChange={() => {}} />;
+  const view = render(show('/runs/a.glb'));
+  await screen.findByText('/runs/a.glb as a.glb');
+  view.rerender(show('/runs/gone.glb'));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe('Could not open that fileThe file went away');
+  expect(screen.getByText('/runs/a.glb as a.glb')).toBeTruthy();
+  expect(screen.queryByText('Opening…')).toBeNull();
+  view.rerender(show('/runs/b.glb'));
+  await screen.findByText('/runs/b.glb as b.glb');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(mounts).toBe(1);
+});

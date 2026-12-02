@@ -1,32 +1,50 @@
 import { useEffect, useMemo, useReducer, useRef, useSyncExternalStore } from "react";
 import { useViewerHost } from "../../host/context.js";
 import { readBesideJson } from "./besideJson.js";
-import { cfdFolder, cfdNumbersName, cfdResultGroups, cfdStem, isCfdResult, readCfdNumbers } from "./cfdResults.js";
+import { parentFolder } from "../../file-viewer/navigation/FolderExplorer.jsx";
+import { cfdNumbersName, cfdResultGroups, cfdStem, isCfdResult, readCfdNumbers } from "./cfdResults.js";
 
 // Each result's numbers once read (null: the file is not there, or not a result's), by the workspace that read them,
-// then by the file and when it was written (`beside`): the rows of a folder are read once each, and again only once
-// rewritten, whichever result of the folder is open. A few hundred at most are kept. A read the way to the file failed
-// (the host, the connection: anything but an answer about the file) is `UNREAD`, never kept as an answer: the next
-// read of the folder's rows asks again.
+// then by its folder, then by the file and when it was written (`beside`): the rows of a folder are read once each, and
+// again only once rewritten, whichever result of the folder is open. A folder's reads are kept while a view lists it
+// (`holdFolder`), each one its listing names (however many: as many as a folder lists), and a read in flight until it
+// is answered; a folder no view lists is let go. A read the way to the file failed (the host, the connection: anything
+// but an answer about the file) is `UNREAD`, never kept as an answer: the next read of the folder's rows asks again.
 const READS = new WeakMap();
-const READ_LIMIT = 512;
 const UNREAD = Symbol("unread");
 const readKey = (entry) => `${cfdNumbersName(entry.name)}\u0000${entry.beside ?? ""}`;
-const peekNumbers = (resources, entry) => READS.get(resources)?.get(readKey(entry));
+const folderReads = (resources, folder) => READS.get(resources)?.get(folder)?.reads;
 // An answer about the file itself: it is not there, or it is not JSON.
 const answered = (error) => error?.status === 404 || error instanceof SyntaxError;
 
-function readNumbers(resources, url, entry) {
-  let reads = READS.get(resources);
-  if (!reads) READS.set(resources, reads = new Map());
+/** Keeps `folder`'s reads for as long as a view lists it: returns the release. */
+function holdFolder(resources, folder) {
+  let folders = READS.get(resources);
+  if (!folders) READS.set(resources, folders = new Map());
+  const held = folders.get(folder) ?? { views: 0, reads: new Map() };
+  folders.set(folder, held);
+  held.views += 1;
+  return () => {
+    held.views -= 1;
+    if (!held.views && folders.get(folder) === held) folders.delete(folder);
+  };
+}
+
+function readNumbers(reads, resources, url, entry) {
   const key = readKey(entry);
   if (!reads.has(key) || reads.get(key) === UNREAD) {
-    if (!reads.has(key) && reads.size >= READ_LIMIT) reads.delete(reads.keys().next().value);
-    reads.set(key, readBesideJson(resources, url, cfdNumbersName(entry.name), { version: entry.beside ?? null })
+    const read = readBesideJson(resources, url, cfdNumbersName(entry.name), { version: entry.beside ?? null })
       .then(readCfdNumbers, (error) => (answered(error) ? null : UNREAD))
-      .then((numbers) => { if (reads.get(key) instanceof Promise) reads.set(key, numbers); return numbers; }));
+      .then((numbers) => { if (reads.get(key) === read) reads.set(key, numbers); return numbers; });
+    reads.set(key, read);
   }
   return reads.get(key);
+}
+
+// The answers to what a listing no longer names (a result removed, or its numbers written again) let go.
+function forgetUnlisted(reads, listed) {
+  const named = new Set(listed.map(readKey));
+  for (const [key, numbers] of reads) if (!named.has(key) && !(numbers instanceof Promise)) reads.delete(key);
 }
 
 const NONE = Object.freeze({ pending: false, results: null });
@@ -59,10 +77,10 @@ export function useCfdResults({ path, client, url }) {
   const file = String(path || "").replace(/\\/g, "/");
   const resources = client?.resources || null;
   const wanted = isCfdResult(file) && Boolean(openFile && resources && url);
-  const folder = cfdFolder(file);
-  const name = file.slice(folder.length + 1);
+  const folder = parentFolder(file);
+  const name = file.slice(file.lastIndexOf("/") + 1);
   const snapshot = useSyncExternalStore(wanted ? client.subscribe : emptySubscribe, wanted ? client.getSnapshot : noSnapshot, wanted ? client.getSnapshot : noSnapshot);
-  const listing = snapshot?.folders?.[folder] || null;
+  const listing = snapshot?.folders[folder] || null;
   // The results the folder lists, the open one among them even before the folder has been read.
   const listed = useMemo(() => {
     if (!wanted) return EMPTY;
@@ -72,38 +90,42 @@ export function useCfdResults({ path, client, url }) {
     return entries.some((entry) => entry.name === name) ? entries : [...entries, { name, kind: "file" }];
   }, [wanted, listing, name]);
   const [read, settled] = useReducer((count) => count + 1, 0);
+  useEffect(() => (wanted ? holdFolder(resources, folder) : undefined), [wanted, resources, folder]);
   useEffect(() => {
     if (!wanted) return undefined;
     let live = true;
+    const reads = folderReads(resources, folder);
     for (const entry of listed) {
-      const numbers = readNumbers(resources, url, entry);
+      const numbers = readNumbers(reads, resources, url, entry);
       if (numbers instanceof Promise) numbers.then(() => { if (live) settled(); });
     }
+    forgetUnlisted(reads, listed);
     return () => { live = false; };
-  }, [wanted, resources, url, listed]);
+  }, [wanted, resources, folder, url, listed]);
 
   // Each listed result's numbers, as read. A result read again (its numbers rewritten, or a read that failed asked
   // again) keeps its row, and the open one its tab, until the new numbers are in; one never read is `UNREAD`.
   const last = useRef(new Map());
   const shown = useMemo(() => {
     const now = new Map();
+    const reads = folderReads(resources, folder);
     for (const entry of listed) {
-      const numbers = peekNumbers(resources, entry);
+      const numbers = reads?.get(readKey(entry));
       const kept = numbers === undefined || numbers instanceof Promise || numbers === UNREAD ? last.current.get(entry.name) ?? (numbers === UNREAD ? UNREAD : undefined) : numbers;
       if (kept !== undefined) now.set(entry.name, kept);
     }
     return (last.current = now);
-  }, [resources, listed, read]);
+  }, [resources, folder, listed, read]);
   const own = wanted ? shown.get(name) : null;
   // The folder is listed once the open file is a result: its own numbers read.
   const result = Boolean(own);
-  useEffect(() => (result && client.watchFolder ? client.watchFolder(folder) : undefined), [result, client, folder]);
+  useEffect(() => (result ? client.watchFolder(folder) : undefined), [result, client, folder]);
 
   return useMemo(() => {
     if (!wanted) return NONE;
     if (own === undefined) return PENDING;
     if (!own) return NONE;
-    const results = [...shown].filter(([, numbers]) => numbers).map(([entry, numbers]) => ({ path: `${folder}/${entry}`, name: entry, stem: cfdStem(entry),
+    const results = [...shown].filter(([, numbers]) => numbers).map(([entry, numbers]) => ({ path: `${folder.replace(/\/$/, "")}/${entry}`, name: entry, stem: cfdStem(entry),
       numbers: numbers === UNREAD ? null : numbers }));
     return { pending: false, results: {
       groups: cfdResultGroups(results), current: file,

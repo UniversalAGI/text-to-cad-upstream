@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cfdNumbersName, cfdPartName, cfdResultGroups, cfdRowTitle, cfdSiblings, cfdStem, isCfdResult, readCfdNumbers } from './cfdResults.js';
+import { cfdNumbersName, cfdResultGroups, cfdRowTitle, cfdSiblings, cfdStem, isCfdResult, readCfdNumbers } from './cfdResults.js';
 
 // A `.cfd.json` as CADx writes one (`blended_wing_drone-30mps-4deg-1km.cfd.json`, trimmed).
 const numbers = (velocity: number | string, angle: number, document = 'assemblies/blended_wing_drone.step', headline = 'Lift 65.06 N') => ({
@@ -20,6 +20,8 @@ describe('a simulation result by its name', () => {
   it('is one of a run with every other result in its folder, and with nothing else', () => {
     expect(cfdSiblings('/m/wing-30mps.cfd.glb', '/m/wing-40mps.cfd.glb')).toBe(true);
     expect(cfdSiblings('C:\\m\\wing-30mps.cfd.glb', 'C:/m/tail-5mps.cfd.glb')).toBe(true);
+    // At the top of a disk, its folder the top itself.
+    expect([cfdSiblings('/wing-30mps.cfd.glb', '/tail-5mps.cfd.glb'), cfdSiblings('/wing-30mps.cfd.glb', '/m/wing-30mps.cfd.glb')]).toEqual([true, false]);
     expect([cfdSiblings('/m/wing-30mps.cfd.glb', '/n/wing-30mps.cfd.glb'), cfdSiblings('/m/wing-30mps.cfd.glb', '/m/fields.glb'),
       cfdSiblings('/m/fields.glb', '/m/wing-30mps.cfd.glb')]).toEqual([false, false, false]);
   });
@@ -50,7 +52,6 @@ describe('its row', () => {
     unitless.measurements.conditions = [{ name: 'Case', value: 'cruise' as unknown as number, units: '' }];
     expect(cfdRowTitle(readCfdNumbers(unitless), 'wing')).toBe('cruise');
     expect(cfdRowTitle(readCfdNumbers({ generator: 'CADx simulation result' }), 'box-fixture-slice-demo')).toBe('box-fixture-slice-demo');
-    expect([cfdPartName(readCfdNumbers(numbers(30, 4))), cfdPartName(readCfdNumbers({ generator: 'CADx simulation result' }))]).toEqual(['blended_wing_drone.step', '']);
   });
 });
 

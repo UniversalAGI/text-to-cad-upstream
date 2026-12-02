@@ -2,6 +2,8 @@ import { TooltipHint } from "@cad/ui/primitives/tooltip";
 import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ErrorInfo, ReactNode, RefObject } from "react";
+import { CircleAlert } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "../primitives/alert.jsx";
 import { Button } from "../primitives/button.jsx";
 import LoadingStep from "../loading/LoadingStep.jsx";
 import { EmptyState, ViewerNavbar } from "./navigation/index.js";
@@ -44,14 +46,16 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const { loaded, key, path, reload } = useFileDocument(file, source, renderers);
   // The view on screen and the renderer's mount it is drawn by. A file whose view the one on screen takes in place (its
   // renderer's `continues`) keeps that view, mounted, while it is read, then hands it this file: the same mount, never a
-  // file opening over an empty page. Any other file opens a view of its own.
+  // file opening over an empty page; one that cannot be read leaves that view as it was, its failure said over it
+  // (`failedNext`). Any other file opens a view of its own.
   const onScreen = useRef<{ key: string; path: string; mount: string; document: Extract<LoadedDocument, { status: "ready" }> } | null>(null);
   const held = onScreen.current;
   const readDocument = loaded.status === "ready" ? loaded : null;
   const continued = held !== null && path !== null && held.path !== path && held.document.renderer.continues?.(held.document.file, path) === true
-    && (readDocument ? readDocument.renderer === held.document.renderer : loaded.status === "loading");
+    && (readDocument ? readDocument.renderer === held.document.renderer : loaded.status === "loading" || loaded.status === "error");
   const shown = readDocument ?? (continued ? held.document : null);
   const mount = held && (continued || held.key === key) ? held.mount : key;
+  const failedNext = continued && loaded.status === "error" ? loaded : null;
   useLayoutEffect(() => {
     if (readDocument && path !== null) onScreen.current = { key, path, mount, document: readDocument };
     else if (!continued) onScreen.current = null;
@@ -142,11 +146,14 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const rendererBody = useMemo(() => {
     if (!shown) return null;
     const Renderer = shown.prepared.Component;
-    return <RenderBoundary key={mount} file={shown.file.path} title={t("file.displayFailed")} onError={onError}><PanelTogglesContext.Provider value={setPanelToggles}><PanelFrameContext.Provider value={frameSaid}><FilePanelContext.Provider value={filePanel}><Renderer notice={notice} key={mount} file={shown.file} data={shown.prepared.data} source={source}
+    const said = failedNext ? <>{notice}<Alert variant="destructive" className="w-72 max-w-full bg-popover shadow-md" data-file-failed={path ?? ""}>
+      <CircleAlert aria-hidden="true" /><AlertTitle className="font-medium">{t("file.openFailed")}</AlertTitle>
+      <AlertDescription className="break-words text-muted-foreground">{failedNext.message}</AlertDescription></Alert></> : notice;
+    return <RenderBoundary key={mount} file={shown.file.path} title={t("file.displayFailed")} onError={onError}><PanelTogglesContext.Provider value={setPanelToggles}><PanelFrameContext.Provider value={frameSaid}><FilePanelContext.Provider value={filePanel}><Renderer notice={said} key={mount} file={shown.file} data={shown.prepared.data} source={source}
       onPreviewChange={onPreviewChange} onReady={onReady} onNavigationActionsChange={onNavigationActionsChange}
       onOpenFile={onOpenFile} appearance={appearance}
       state={rendererState} onStateChange={setRendererState} reload={reload} /></FilePanelContext.Provider></PanelFrameContext.Provider></PanelTogglesContext.Provider></RenderBoundary>;
-  }, [shown, mount, onError, notice, source, onPreviewChange, onReady,
+  }, [shown, mount, failedNext, path, onError, notice, source, onPreviewChange, onReady,
     onNavigationActionsChange, onOpenFile, appearance, rendererState, setRendererState, filePanel, reload, t, setPanelToggles, frameSaid]);
 
   // The panel before the view is up — the file read, or the view's chunk loading, or the view mounted but its toggle not
@@ -253,7 +260,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       </aside>
     </div> : loading;
   }
-  else if (loaded.status === "error") body = presentation?.error?.({ message: loaded.message, missing: loaded.missing, error: loaded.error, reload: reloadCurrent }) ?? <EmptyState title={t("file.openFailed")} description={loaded.message} />;
+  else if (loaded.status === "error" && !shown) body = presentation?.error?.({ message: loaded.message, missing: loaded.missing, error: loaded.error, reload: reloadCurrent }) ?? <EmptyState title={t("file.openFailed")} description={loaded.message} />;
   else body = rendererBody;
   const shownActions = navActions?.key === mount && ready ? navActions.actions : [];
   const trailing = shownActions.length ? <>

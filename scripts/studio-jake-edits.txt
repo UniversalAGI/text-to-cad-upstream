@@ -121,6 +121,7 @@ packages/core/src/common/viewSettings.js
 packages/core/src/common/viewSettings.test.js
 packages/core/src/lib/documentTypes.generated.js
 packages/core/src/lib/render/glbMeshData.js
+packages/core/src/lib/render/glbMeshData.test.js
 packages/core/src/lib/render/glbScene.js
 packages/core/src/lib/render/glbScene.test.js
 packages/core/src/lib/themeSettings.test.js
@@ -202,6 +203,7 @@ packages/ui/src/renderers/kit/camera/viewportCameraFit.test.js
 packages/ui/src/renderers/kit/inspector/FileSheet.js
 packages/ui/src/renderers/kit/inspector/SceneTreeSection.jsx
 packages/ui/src/renderers/kit/inspector/SliderField.jsx
+packages/ui/src/renderers/kit/inspector/panelRows.jsx
 packages/ui/src/renderers/kit/inspector/referenceRows.jsx
 packages/ui/src/renderers/kit/shell/DisplaySettings.jsx
 packages/ui/src/renderers/kit/shell/FlatPanel.jsx

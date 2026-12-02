@@ -172,6 +172,11 @@ describe('a field result as a writer gives it', () => {
       [{ attribute: '_P', component: null, range: [2, 1] }, /no range for it/],
     ] as const) expect(() => readFieldResult(rootOf(layer({ ...EXTRAS, shown }, ATTRIBUTES)))).toThrow(message);
     expect(() => readFieldResult(rootOf(layer({ ...EXTRAS, fields: [{ ...P, no_value: 'none' }] }, ATTRIBUTES)))).toThrow(/field _P has no name, units, range or scale/);
+    // A range that is no number (JSON writes NaN as null) never reaches the colours: the field, or what it shows, does not read.
+    for (const ends of [{ min: null }, { max: Number.NaN }]) {
+      expect(() => readFieldResult(rootOf(layer({ ...EXTRAS, fields: [{ ...P, ...ends }] }, ATTRIBUTES)))).toThrow(/field _P has no name, units, range or scale/);
+    }
+    expect(() => readFieldResult(rootOf(layer({ ...EXTRAS, shown: { attribute: '_P', component: null, range: [null, 1] } }, ATTRIBUTES)))).toThrow(/no range for it/);
     expect(() => readFieldResult(rootOf(layer(EXTRAS, { _p: ATTRIBUTES._p })))).toThrow(/field _U is not on its geometry/);
   });
 });

@@ -115,7 +115,7 @@ export interface CadCatalogSnapshot {
   /** The server's digest of the last catalog applied ('' before one is): what a change watcher compares. */
   catalogRevision: string;
   /** Each folder a view lists or listed (`watchFolder`), by path: its last listing, `entries` null until it has been read. */
-  folders?: Record<string, Omit<CadFolder, 'entries'> & { entries: CadFolder['entries'] | null }>;
+  folders: Record<string, Omit<CadFolder, 'entries'> & { entries: CadFolder['entries'] | null }>;
 }
 export interface CadRequestOptions { signal?: AbortSignal }
 /**
@@ -254,9 +254,9 @@ export interface CadWorkspaceService {
    * screen are: on each poll, or, where the host polls nothing, when it says so (`applyFolder`). Returns the release;
    * a folder let go keeps its last listing, unread.
    */
-  watchFolder?(path: string): () => void;
+  watchFolder(path: string): () => void;
   /** A host's word of a listed folder's listing (the CAD app's sync): kept when its revision moved. */
-  applyFolder?(path: string, listing: CadFolder): void;
+  applyFolder(path: string, listing: CadFolder): void;
   search(path: string, query: string, options?: CadRequestOptions): Promise<CadSearch>;
   /** The home's library, newest first. */
   recents(options?: CadRequestOptions): Promise<CadRecent[]>;

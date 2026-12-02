@@ -4,10 +4,11 @@
  * headline, the part it was run on). A folder of them is a run's results, which the Model tab lists
  * (`CfdResultsSection.jsx`), one row a result. Pure: the names, the reading, the rows' words and their order.
  */
+import { parentFolder } from "../../file-viewer/navigation/FolderExplorer.jsx";
 
-export const CFD_RESULT_GLB = ".cfd.glb";
-export const CFD_RESULT_JSON = ".cfd.json";
-export const CFD_GENERATOR = "CADx simulation result";
+const CFD_RESULT_GLB = ".cfd.glb";
+const CFD_RESULT_JSON = ".cfd.json";
+const CFD_GENERATOR = "CADx simulation result";
 
 const plainObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const baseName = (path) => String(path || "").split(/[\\/]/).pop() || "";
@@ -18,10 +19,8 @@ export const isCfdResult = (path) => baseName(path).endsWith(CFD_RESULT_GLB) && 
 export const cfdStem = (path) => baseName(path).slice(0, -CFD_RESULT_GLB.length);
 /** The name of a result's numbers, beside its picture. */
 export const cfdNumbersName = (path) => `${cfdStem(path)}${CFD_RESULT_JSON}`;
-/** The folder a file is in, its separators forward slashes. */
-export const cfdFolder = (path) => String(path || "").replace(/\\/g, "/").replace(/\/[^/]*$/, "");
 /** Whether two files are results of one run, two pictures in one folder: a view of either shows the other in place. */
-export const cfdSiblings = (from, to) => isCfdResult(from) && isCfdResult(to) && cfdFolder(from) === cfdFolder(to);
+export const cfdSiblings = (from, to) => isCfdResult(from) && isCfdResult(to) && parentFolder(from) === parentFolder(to);
 
 /**
  * A result's numbers, from its `.cfd.json`, or null where it is not one (another generator, not an object):
@@ -49,20 +48,16 @@ export function cfdRowTitle(numbers, stem) {
   return words.length ? words.join(" · ") : stem;
 }
 
-/** The part a result was run on, by name ("blended_wing_drone.step"); "" for none. */
-export const cfdPartName = (numbers) => baseName(numbers?.document);
+// The part a result was run on, by name ("blended_wing_drone.step"); "" for none.
+const cfdPartName = (numbers) => baseName(numbers?.document);
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const compareValue = (left, right) => (typeof left === "number" && typeof right === "number" ? left - right
   : typeof left === "number" ? -1 : typeof right === "number" ? 1 : collator.compare(left, right));
 
-/**
- * The one order of a folder's results: by part (a result run on none last), then by its conditions' values, compared
- * numerically, in the order the file lists them (the first first), then by name.
- * @param {{ stem: string, numbers: ReturnType<typeof readCfdNumbers> }} left
- * @param {{ stem: string, numbers: ReturnType<typeof readCfdNumbers> }} right
- */
-export function compareCfdResults(left, right) {
+// The one order of a folder's results: by part (a result run on none last), then by its conditions' values, compared
+// numerically, in the order the file lists them (the first first), then by name.
+function compareCfdResults(left, right) {
   const [a, b] = [left.numbers?.document || "", right.numbers?.document || ""];
   if (a !== b) return !a ? 1 : !b ? -1 : collator.compare(cfdPartName(left.numbers), cfdPartName(right.numbers)) || collator.compare(a, b);
   const [first, second] = [left.numbers?.conditions || [], right.numbers?.conditions || []];

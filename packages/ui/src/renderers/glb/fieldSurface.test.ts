@@ -122,6 +122,17 @@ describe('drawing a field', () => {
     expect([mesh.userData.cadDataRamp, mesh.userData.cadDataColors]).toEqual([undefined, false]);
   });
 
+  it('draws a field of one value (its min its max) in the low end\'s colour, every number finite', () => {
+    const flat = { ...field, min: 5, max: 5 };
+    const mesh = facets(FLAT, [5, 5]);
+    const texture = rampTexture(JET);
+    drawField([mesh], flat, 'computed', [5, 5], texture);
+    expect([...(mesh.geometry.getAttribute('uv').array as Float32Array)].filter((_, i) => i % 2 === 0)).toEqual([0, 0, 0, 0, 0, 0]);
+    const { repeat, offset } = rampTransform([5, 5], [5, 5]);
+    expect([repeat, offset]).toEqual([0, 0.5 / 256]);
+    expect([texture.repeat.x, texture.offset.x]).toEqual([0, 0.5 / 256]);
+  });
+
   it('opens in one view, set in one place', () => {
     expect(surfaceView(null)).toBe(DEFAULT_SURFACE_VIEW);
     expect(surfaceView('computed')).toBe('computed');

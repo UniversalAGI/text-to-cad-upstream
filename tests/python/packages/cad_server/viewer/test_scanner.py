@@ -246,6 +246,15 @@ class ServedAssetGate(unittest.TestCase):
                 handle.write(b"glTF")
             self.assertTrue(is_served_cad_asset(numbers))
             self.assertFalse(is_served_cad_asset(os.path.join(folder, "wing-30mps-4deg.json")))
+            # Any other JSON stays home, beside a picture of its name or not: ``notes.json`` beside ``notes.glb``,
+            # and a ``.cfd.json`` whose picture is a plain ``.glb``.
+            for name, picture in (("notes.json", "notes.glb"), ("tail.cfd.json", "tail.glb")):
+                other = os.path.join(folder, name)
+                with open(other, "w", encoding="utf-8") as handle:
+                    handle.write("{}")
+                with open(os.path.join(folder, picture), "wb") as handle:
+                    handle.write(b"glTF")
+                self.assertFalse(is_served_cad_asset(other), name)
 
     def test_the_gate(self):
         self.assertFalse(is_served_cad_asset("/root/.secret.step"))
