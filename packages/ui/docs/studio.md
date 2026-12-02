@@ -39,10 +39,11 @@ kept apart so Jake's pages merge as he writes them.
   paths up to the moment and rides a tool along them (`glb/cam/playback.js`,
   `glb/cam/tool.js`), a readout at the view's foot. Preview shows the part as the view had
   it, without the paths, and has no CAM routine.
-- **State.** An FEA result keeps one renderer slice, `fea` (the field, the deformation, the load and
-  the markers' gate), against its fields and scale; a field result one, `field` (the field shown), against
-  its fields; a CAM result one, `cam` (the Show rows and the hidden operations). Any other GLB keeps none
-  (`cad-renderer.md`, the `renderer` row).
+- **State.** An FEA result keeps one renderer slice, `fea` (the field, the deformation, the load,
+  the markers' gate and the range typed for each field), against its fields and scale; a field result one,
+  `field` (the field shown and the range typed for each field), against its fields; a CAM result one,
+  `cam` (the Show rows and the hidden operations). Any other GLB keeps none (`cad-renderer.md`, the
+  `renderer` row).
 - **Tools.** A CAM result's strip is a GLB's without Explode.
 
 ## In the view's chrome
@@ -110,10 +111,17 @@ displacement), per field one of `fields.js`, Study's setup in `setup.js`, What y
   'post'", "Tip sag fails: moves 0.62 mm, limit 0.5 mm (OK only to 0.8× this load)"). One face's chip
   has a card: what the study does to it and, in an assembly, its part.
 - **A load other than the solved one** (the Load slider, k; the study is linear, so it scales exactly):
-  the colour bar's range, every check's value and the displacement drawn are k times the solved ones,
+  the colour bar's range (unless one is typed), every check's value and the displacement drawn are k times the solved ones,
   every "holds" is divided by k, and the verdict can change its word.
 - **A colour bar** at bottom-centre, just above Quick Edit's bar (`glb/FeaColourBar.jsx`, `glb/feaChrome.js`):
-  the field and its range, no controls. **Findings** stay in the file for the agent: the viewer raises no alert for them.
+  the field and the range it is drawn over. **Its ends are typed** (the slider control's number field,
+  `kit/inspector/SliderValueField.jsx`): Enter or leaving one applies it and the part recolours over the
+  range at once, a value past an end taking that end's colour (`shownRange`, `recolorByField`'s `range`);
+  Escape puts it back. The number typed is applied whole, however the end rounds it. An entry not applied
+  says why where the end's hints are, the bar as it was: no number, an empty end, a decimal comma ("Use a
+  point for decimals"), another unit, or an end that would not leave the low end below the high one. Reset
+  goes back to the field's own range (at the load shown). The range is kept per field in the file's view.
+  **Findings** stay in the file for the agent: the viewer raises no alert for them.
 - **Loads and fixtures on the model** (`glb/feaMarkers.js`, one row of `MARKER_KINDS` per kind): arrows
   on each loaded face (one through the middle for a body load) labelled with the amount at the load shown,
   never on or inside the part (`glb/FeaLoadLabels.jsx`); grey cones into each fixed face, on a plate for a
@@ -125,12 +133,15 @@ displacement), per field one of `fields.js`, Study's setup in `setup.js`, What y
   `glb/fieldResult.js`): with it in hand, the pointer resting on the model reads the field there, interpolated
   across the triangle under it from its corners' values by the point's barycentric weights (the platform's probe's
   reading), with its units and the point's X, Y and Z in the file's own coordinates and unit (as Measure reads
-  them), beside the pointer in Measure's caption and in words for a screen reader. Its X, Y and Z are where the
-  point is on the part as solved (`restPositions`), not where the drawn deformation moved it; its value is at the
-  load shown. A press pins the reading: a chip in Probe's row under the strip (Quick Edit's chip, as Measure lists
-  its measurements; its card the value and the place) and a numbered mark on the model, which stays when the tool
-  goes down until its X or Clear readings. A pin keeps what it read when the field changes, and goes with the
-  file. Readings, like measurements, never go to the agent.
+  them), beside the pointer in Measure's caption (level with the point, left of it at the view's right edge) and in
+  words for a screen reader; the value in the colour bar's own number format. Its X, Y and Z are where the point is
+  on the part as solved (`restPositions`), not where the drawn deformation moved it; its value is at the load shown.
+  A press pins the place: a chip in Probe's row under the strip (Quick Edit's chip, as Measure lists its
+  measurements; its card the value and the place, as the caption says them) and a mark on the model with its
+  number, the whole reading beside it while the pointer rests on its chip. A pin keeps its number until its X or
+  Clear readings; it reads the field shown, whichever that is now. The row and the marks show while Probe is in hand
+  and come back with it; one Escape closes an open chip card, the next puts Probe down. Pins go with the file.
+  Readings, like measurements, never go to the agent.
 - **Framing.** The camera frames a result right of the view's panel and above the colour bar
   (`runtime.framingInset`, `framingInset` in `glb/feaChrome.js`, `insetLeft` and `insetBottom` in
   `kit/camera/viewportCameraFit.js`); Preview frames in the whole width.
@@ -153,7 +164,8 @@ are the FEA viewer's own, shared (`fieldResult.js`); nothing of a study is read 
 - **Result**, the first tab of the view's panel (`glb/FieldPanel.jsx`): What you see's field select
   (`fieldControl`), over every field the file holds, opening on the field shown.
 - **The colour bar** is a stress result's (`FeaColourBar.jsx`): the field as the file names it, its range and
-  units; in Preview too. It opens on the range painted, and every other field on its own range.
+  units, its ends typed and its Reset as a stress result's; in Preview too. It opens on the range painted, and
+  every other field on its own range; a range typed for a field is kept for it.
 - **Recolouring.** The field chosen recolours every mesh of the file; a vertex without a value is grey.
 - **Probe** is a stress result's (above), on every mesh, reading the field chosen; a point beside a vertex without
   a value reads "no value".
