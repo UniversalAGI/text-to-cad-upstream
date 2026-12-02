@@ -44,6 +44,8 @@ export default {
   "fea.surfaceView": "표면 표시",
   "fea.surfaceSmooth": "부드럽게",
   "fea.surfaceComputed": "계산된 그대로",
+  "fea.surfaceSmoothHint": "부드럽게: 삼각형이 만나는 점에서 값을 평균(날카로운 모서리는 넘지 않음)",
+  "fea.surfaceComputedHint": "계산된 그대로: 솔버가 저장한 삼각형별 값",
   "fea.parts": "부품",
   "fea.part": "부품",
   "fea.whatYouSee": "표시 내용",

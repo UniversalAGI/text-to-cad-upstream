@@ -99,21 +99,31 @@ export function ColourMapPicker({ value, onChange }) {
   </DropdownMenu>;
 }
 
-// The two surface views' glyphs, in the swatch's size: a smooth sweep of colour, and a square cut into the triangles a
-// result's mesh is made of.
+// The two surface views' glyphs: one rounded square, the same ramp left to right in both, as the bar runs. Smooth
+// carries it without a step; As computed steps it over four flat triangles, as the mesh's facets lay a field. Only the fill
+// differs, so the pair reads as one diagram at 12px.
+const GLYPH_SQUARE = { x: 0.5, y: 0.5, width: 11, height: 11, rx: 2.5 };
+
 function SmoothGlyph() {
   const id = useId();
-  return <svg viewBox="0 0 14 14" className="size-3.5" aria-hidden="true">
-    <defs><linearGradient id={id} x1="0" x2="1" y1="1" y2="0"><stop offset="0" stopColor="currentColor" stopOpacity="0.15" />
-      <stop offset="1" stopColor="currentColor" stopOpacity="0.95" /></linearGradient></defs>
-    <rect x="1.5" y="1.5" width="11" height="11" rx="2" fill={`url(#${id})`} stroke="currentColor" strokeWidth="1" />
+  return <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
+    <defs><linearGradient id={id}><stop offset="0" stopColor="currentColor" stopOpacity="0.15" />
+      <stop offset="1" stopColor="currentColor" stopOpacity="1" /></linearGradient></defs>
+    <rect {...GLYPH_SQUARE} fill={`url(#${id})`} stroke="currentColor" strokeWidth="1" />
   </svg>;
 }
 
 function ComputedGlyph() {
-  return <svg viewBox="0 0 14 14" className="size-3.5" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1" strokeLinejoin="round">
-    <rect x="1.5" y="1.5" width="11" height="11" rx="2" />
-    <path d="M1.5 7h11M7 1.5v11M1.5 1.5l11 11M7 1.5l5.5 5.5M1.5 7l5.5 5.5" />
+  const id = useId();
+  return <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
+    <defs><clipPath id={id}><rect {...GLYPH_SQUARE} /></clipPath></defs>
+    <g clipPath={`url(#${id})`} fill="currentColor">
+      <path d="M0 0V12H6Z" fillOpacity="0.15" />
+      <path d="M0 0H6V12Z" fillOpacity="0.4" />
+      <path d="M6 0V12H12Z" fillOpacity="0.7" />
+      <path d="M6 0H12V12Z" fillOpacity="1" />
+    </g>
+    <rect {...GLYPH_SQUARE} fill="none" stroke="currentColor" strokeWidth="1" />
   </svg>;
 }
 
@@ -126,15 +136,18 @@ const SURFACE_VIEW_GLYPHS = Object.freeze({ smooth: SmoothGlyph, computed: Compu
  */
 export function SurfaceViewPicker({ value, onChange }) {
   const { t } = useI18n();
+  // The row's height (20px, Reset's), its pieces a coarse pointer's size where one is all there is.
   return <div role="group" aria-label={t("fea.surfaceView")} data-surface-view={value}
-    className="pointer-events-auto flex shrink-0 items-center rounded-md bg-foreground/5 p-0.5">
+    className="pointer-events-auto mr-0.5 flex shrink-0 items-center rounded-[6px] bg-foreground/6 p-0.5">
     {Object.entries(SURFACE_VIEW_GLYPHS).map(([id, Glyph]) => {
-      const name = t(id === "smooth" ? "fea.surfaceSmooth" : "fea.surfaceComputed");
-      return <button key={id} type="button" aria-pressed={value === id} aria-label={name} title={name} onClick={() => onChange(id)}
+      const chosen = value === id;
+      return <button key={id} type="button" aria-pressed={chosen} aria-label={t(id === "smooth" ? "fea.surfaceSmooth" : "fea.surfaceComputed")}
+        title={t(id === "smooth" ? "fea.surfaceSmoothHint" : "fea.surfaceComputedHint")} onClick={() => onChange(id)}
         data-surface-view-option={id}
-        className={cn("flex size-5 items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors",
-          "hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45",
-          value === id && "bg-background text-foreground shadow-[0_0_0_1px_var(--border)]")}>
+        className={cn("flex size-4 items-center justify-center rounded-[4px] outline-none transition-colors pointer-coarse:size-7",
+          "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+          chosen ? "bg-background text-foreground/80 shadow-[0_0_0_1px_var(--border)] dark:bg-foreground/16 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]"
+            : "text-foreground/45 hover:bg-foreground/8 hover:text-foreground/80")}>
         <Glyph />
       </button>;
     })}

@@ -44,6 +44,8 @@ export default {
   "fea.surfaceView": "サーフェス表示",
   "fea.surfaceSmooth": "スムーズ",
   "fea.surfaceComputed": "計算どおり",
+  "fea.surfaceSmoothHint": "スムーズ: 三角形が接する点で値を平均（鋭い稜線は越えない）",
+  "fea.surfaceComputedHint": "計算どおり: 三角形ごとにソルバーが保存した値",
   "fea.parts": "部品",
   "fea.part": "部品",
   "fea.whatYouSee": "表示内容",

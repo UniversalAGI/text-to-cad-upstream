@@ -44,6 +44,8 @@ export default {
   "fea.surfaceView": "表面显示",
   "fea.surfaceSmooth": "平滑",
   "fea.surfaceComputed": "按计算值",
+  "fea.surfaceSmoothHint": "平滑：在三角形相接处取平均（不跨越锐边）",
+  "fea.surfaceComputedHint": "按计算值：每个三角形一个值，即求解器保存的值",
   "fea.parts": "零件",
   "fea.part": "零件",
   "fea.whatYouSee": "显示内容",

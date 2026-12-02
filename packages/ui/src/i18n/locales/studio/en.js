@@ -51,6 +51,8 @@ export default {
   "fea.surfaceView": "Surface view",
   "fea.surfaceSmooth": "Smooth",
   "fea.surfaceComputed": "As computed",
+  "fea.surfaceSmoothHint": "Smooth: values averaged where triangles meet, not across sharp edges",
+  "fea.surfaceComputedHint": "As computed: one value per triangle, as the solver stored it",
   "fea.parts": "Parts",
   "fea.part": "Part",
   "fea.whatYouSee": "What you see",
