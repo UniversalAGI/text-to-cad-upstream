@@ -718,3 +718,22 @@ test("native GLB materials keep authored Standard and Physical finishes in edit 
   scene.object3D.traverse(object => { if (object.isMesh) assert.deepEqual([object.material.roughness, object.material.metalness], [0.58, 0.02]); });
   scene.dispose();
 });
+
+test("a sibling's meshes keep a viewer's own marks as the objects they are: a field's ramp texture is its map too", async () => {
+  const document = await buildGlbDocumentFromBuffer(makeOccurrenceGlb());
+  const scene = createGlbScene(THREE, document);
+  const ramp = new THREE.DataTexture(new Uint8Array(4 * 2), 2, 1);
+  scene.object3D.traverse(object => { if (object.isMesh) Object.assign(object.userData, { cadDataRamp: ramp, cadDataColors: true }); });
+  const sibling = scene.createSibling();
+  sibling.setSurfaceLook({ authored: false, surface: { style: "shaded", opacity: 1 }, materialSettings: { roughness: 0.58, metalness: 0.02 } });
+  let meshes = 0;
+  sibling.object3D.traverse(object => {
+    if (!object.isMesh) return;
+    meshes += 1;
+    assert.equal(object.userData.cadDataRamp, ramp);
+    assert.equal(object.material.map, ramp);
+  });
+  assert.ok(meshes > 0);
+  sibling.dispose();
+  scene.dispose();
+});
