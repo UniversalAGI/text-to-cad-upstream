@@ -43,7 +43,7 @@ import {
   annotatePerspectiveSnapshot
 } from "@cad/core/lib/perspective.js";
 import { requestSceneFrame } from "../viewport/sceneFrames.js";
-import { levelCamera } from "./turntable.js";
+import { levelCamera, viewPose, viewStep } from "./turntable.js";
 
 export const DEFAULT_DAMPING_FACTOR = 0.14;
 
@@ -901,18 +901,75 @@ export function transitionCameraToViewPreset(runtime, preset) {
     return false;
   }
   const nextDirection = new runtime.THREE.Vector3(...basis.direction);
-  const nextUp = new runtime.THREE.Vector3(...basis.up);
   const endPosition = currentTarget.clone().add(nextDirection.multiplyScalar(distance));
+  return beginViewTurn(runtime, endPosition, currentTarget, new runtime.THREE.Vector3(...basis.up));
+}
+
+/**
+ * Turns the view by one of the view cube's arrows (`turntable.js`'s `viewStep`), eased as a face's jump is,
+ * about the orbit target at the same distance. A step pressed while another turn is still easing goes on
+ * from where that one is headed, so two quick presses make a half turn, never one from wherever the first
+ * had got to. A view locked against rotation does not step, as it does not orbit (`applyOrbitDelta`).
+ * @param {"up" | "down" | "left" | "right" | "clockwise" | "anticlockwise"} step
+ */
+export function transitionCameraByStep(runtime, step) {
+  if (!runtime?.THREE || !runtime?.camera || !runtime?.controls || runtime.controls.enableRotate === false) {
+    return false;
+  }
+  const heading = runtime.cameraTransition;
+  const from = heading
+    ? { position: heading.endPosition, up: heading.endUp, target: heading.endTarget }
+    : { position: runtime.camera.position, up: runtime.camera.up, target: runtime.controls.target };
+  const next = viewStep({ position: from.position, up: from.up }, from.target, step);
+  if (!next) {
+    return false;
+  }
+  const endTarget = from.target.clone();
+  const endPosition = endTarget.clone().addScaledVector(new runtime.THREE.Vector3(...next.back), from.position.distanceTo(from.target));
+  return beginViewTurn(runtime, endPosition, endTarget, new runtime.THREE.Vector3(...next.up));
+}
+
+/**
+ * The view a drag on one of the cube's arrows starts from (`turntable.js`'s `viewPose`), for the drag to turn on from
+ * (`viewDrag`, `turnCameraTo`). A turn still easing lands first, so a drag begun just after a press goes on from where
+ * that press was headed; cut short, it would be levelled (`cancelCameraTransition`). Null where the view does not
+ * turn: locked against rotation, as it does not orbit, or a camera on its target.
+ */
+export function beginCameraDrag(runtime) {
+  if (!runtime?.camera || !runtime?.controls || runtime.controls.enableRotate === false) {
+    return null;
+  }
+  if (runtime.cameraTransition) {
+    stepCameraTransition(runtime, Infinity);
+  }
+  return viewPose(runtime.camera, runtime.controls.target);
+}
+
+/** Turns the camera at once to look from `pose.back` with `pose.up` about its target, at the distance it stands. */
+export function turnCameraTo(runtime, pose) {
+  if (!runtime?.camera || !runtime?.controls || runtime.controls.enableRotate === false || !pose) {
+    return false;
+  }
+  const { camera, controls } = runtime;
+  const distance = camera.position.distanceTo(controls.target);
+  camera.position.copy(controls.target).add(new runtime.THREE.Vector3(...pose.back).multiplyScalar(distance));
+  camera.up.set(...pose.up);
+  camera.lookAt(controls.target);
+  return true;
+}
+
+/** Eases the camera round its target to look from `endPosition` with `endUp` (`cameraTurn`), as every view-cube move does. */
+function beginViewTurn(runtime, endPosition, endTarget, endUp) {
   runtime.cameraTransition = {
     startTime: performance.now(),
     durationMs: VIEW_PLANE_TRANSITION_MS,
     startPosition: runtime.camera.position.clone(),
     endPosition,
-    startTarget: currentTarget.clone(),
-    endTarget: currentTarget.clone(),
+    startTarget: runtime.controls.target.clone(),
+    endTarget: endTarget.clone(),
     startUp: runtime.camera.up.clone(),
-    endUp: nextUp,
-    turn: cameraTurn(runtime, endPosition, currentTarget, nextUp)
+    endUp,
+    turn: cameraTurn(runtime, endPosition, endTarget, endUp)
   };
   runtime.controls.enableDamping = false;
   runtime.beginInteraction?.();

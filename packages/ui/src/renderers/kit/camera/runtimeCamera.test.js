@@ -3,14 +3,18 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import {
+  beginCameraDrag,
   cancelCameraTransition,
   captureRuntimeViewportFitScale,
   stepCameraTransition,
   syncRuntimeViewportFraming,
+  transitionCameraByStep,
   transitionCameraToPerspectiveSnapshot,
+  turnCameraTo,
   zoomRuntimeToBounds,
 } from './runtimeCamera.js';
 import { viewPlaneCameraBasis, WORLD_UP } from './viewportCameraKit.js';
+import { viewDrag } from './turntable.js';
 
 /**
  * An eased camera move turns the camera about its target: its eye goes round, never through it. A camera
@@ -116,6 +120,56 @@ test('a turn cut short leaves the camera where it is, level, as the orbit keeps 
   assert.ok(runtime.camera.position.equals(eye), 'where it is');
   assert.ok(Math.abs(axis(1, 0, 0).z) < 1e-9, 'level');
   assert.ok(axis(0, 1, 0).z < 0, 'upside down, as it was nearest: not snapped to the world\'s up');
+});
+
+test("the cube's arrows turn the view about its target, eased, and a press while one eases goes on from where it is headed", () => {
+  const runtime = runtimeAt([0, -1, 0]);
+  const target = new THREE.Vector3(...TARGET);
+  const way = position => position.clone().sub(target).normalize();
+  assert.equal(transitionCameraByStep(runtime, 'right'), true);
+  const first = runtime.cameraTransition;
+  assert.ok(way(first.endPosition).distanceTo(new THREE.Vector3(1, 0, 0)) < 1e-9, 'the right comes round');
+  stepCameraTransition(runtime, first.startTime + 100);
+  assert.equal(transitionCameraByStep(runtime, 'right'), true, 'pressed again before the first has landed');
+  assert.ok(way(runtime.cameraTransition.endPosition).distanceTo(new THREE.Vector3(0, 1, 0)) < 1e-9, 'a half turn in all: the back');
+  const frames = [];
+  for (let at = 0, moving = true; moving; at += 1000 / 60) {
+    moving = stepCameraTransition(runtime, runtime.cameraTransition.startTime + at);
+    runtime.camera.updateMatrixWorld();
+    frames.push({ eye: runtime.camera.position.clone(), look: runtime.camera.getWorldDirection(new THREE.Vector3()),
+      up: new THREE.Vector3(0, 1, 0).applyQuaternion(runtime.camera.quaternion) });
+  }
+  assertTurns(frames, 'two quick presses');
+  assert.ok(way(runtime.camera.position).distanceTo(new THREE.Vector3(0, 1, 0)) < 1e-9, 'it lands on the back');
+  assert.ok(runtime.camera.up.distanceTo(new THREE.Vector3(...WORLD_UP)) < 1e-9, 'upright');
+
+  const locked = runtimeAt([0, -1, 0]);
+  locked.controls.enableRotate = false;
+  assert.equal(transitionCameraByStep(locked, 'up'), false, 'a view locked against rotation does not step');
+  assert.equal(locked.cameraTransition ?? null, null);
+});
+
+test("an arrow dragged turns the view at once about its target, on from a press still easing, at the distance it stands", () => {
+  const runtime = runtimeAt([0, -1, 0]);
+  const target = new THREE.Vector3(...TARGET);
+  assert.equal(transitionCameraByStep(runtime, 'clockwise'), true);
+  stepCameraTransition(runtime, runtime.cameraTransition.startTime + 100);
+  const from = beginCameraDrag(runtime);
+  assert.equal(runtime.cameraTransition, null, 'the quarter roll has landed');
+  assert.ok(new THREE.Vector3(...from.up).distanceTo(new THREE.Vector3(-1, 0, 0)) < 1e-9, `on from where it was headed, not levelled: ${from.up}`);
+  // Rolled clockwise, the screen's right is the world's up: the right arrow dragged a sixth of a turn takes the eye up.
+  assert.equal(turnCameraTo(runtime, viewDrag(from, 'right', Math.PI / 6)), true);
+  const way = runtime.camera.position.clone().sub(target);
+  assert.ok(Math.abs(way.length() - 150) < 1e-9, 'at the distance it stood');
+  assert.ok(way.normalize().distanceTo(new THREE.Vector3(0, -Math.cos(Math.PI / 6), 0.5)) < 1e-9, `${way.toArray()}`);
+  assert.ok(runtime.controls.target.equals(target), 'its target kept');
+  assert.equal(turnCameraTo(runtime, viewDrag(from, 'right', 0.01)), true);
+  assert.ok(runtime.camera.position.clone().sub(target).normalize().distanceTo(new THREE.Vector3(0, -1, 0)) < 1e-12, 'back where it began, exactly');
+
+  const locked = runtimeAt([0, -1, 0]);
+  locked.controls.enableRotate = false;
+  assert.equal(beginCameraDrag(locked), null, 'a view locked against rotation does not turn');
+  assert.equal(turnCameraTo(locked, from), false);
 });
 
 // readStripClearance reads the strip's reach off the frame's computed style.

@@ -20,10 +20,14 @@ export const VIEWPORT_TOP_BAR_PX = 48;
 // also choose the left corner with `--cad-viewport-corner-left` and `--cad-viewport-corner-right` (ViewPlaneControl),
 // and a flat view's zoom follows it (`viewCornerLayout`); the default is the right.
 // The cube's box is 6rem, the whole drawing (`ViewPlaneControl.js`'s 0–100 view box: the cube, its axes outside it and
-// their letters, which never leave the box): it hugs the right edge (the host's corner variable, 2px unset), its top on
-// the strip's, 8px down. The cube itself stands well inside its box: at rest its right edge is 22px from the view's and
-// the Z letter's top 16px down, a little inside a flat view's zoom (`CORNER_INSET_PX`, 12px, from the right; 14px down).
+// their letters, which never leave the box). Its arrows stand round it (`VIEWPORT_CORNER_SIZE`), and that whole box hugs
+// the right edge (the host's corner variable, 2px unset), its top on the strip's, 8px down: the top arrows stand on the
+// strip's middle line, and the right arrow's outer edge 10px in from the view's, near a flat view's zoom
+// (`CORNER_INSET_PX`, 12px, from the right; 14px down).
 export const VIEWPORT_CUBE_SIZE = "6rem";
+// The corner's whole box: the cube's with its arrows round it (`ViewPlaneControl.js`'s ring), a small icon button's lane
+// each side, outside the cube's box, and the ring's 0.5rem padding round them.
+export const VIEWPORT_CORNER_SIZE = `calc(${VIEWPORT_CUBE_SIZE} + 2 * var(--cad-icon-button) + 1rem)`;
 export const VIEWPORT_CORNER_INSET_PX = 2;
 export const VIEWPORT_CUBE_TOP_PX = CHROME_INSET_PX;
 export const VIEWPORT_CUBE_TOP = `calc(${VIEWPORT_CUBE_TOP_PX}px + var(--cad-viewport-corner-top, 0px))`;

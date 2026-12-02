@@ -334,7 +334,7 @@ const ShellViewport = forwardRef(function ShellViewport({
     return live ? live.shownBounds?.() || live.bounds || null : null;
   }, []);
   const {
-    activateViewPlaneFace, orbitFromViewCube, applyInitialPerspective, emitPerspectiveChange,
+    activateViewPlaneFace, orbitFromViewCube, stepViewFromCube, dragViewFromCube, applyInitialPerspective, emitPerspectiveChange,
     resetZoomAndPan, syncViewPlaneOrientation
   } = useViewportCamera({
     coordinateSystemFor, activeViewPlaneFaceRef,
@@ -1323,6 +1323,8 @@ const ShellViewport = forwardRef(function ShellViewport({
         scheme={appearance}
         activateViewPlaneFace={activateViewPlaneFace}
         orbitViewCube={orbitFromViewCube}
+        stepView={stepViewFromCube}
+        dragView={dragViewFromCube}
       />
       </div>}
       <ViewportError message={error} />

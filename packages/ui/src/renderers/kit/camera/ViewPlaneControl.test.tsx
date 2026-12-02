@@ -124,3 +124,84 @@ it('keeps every axis label inside its own box, however the cube is turned, so a 
     }
   }
 });
+it('rings the cube with six arrows that each turn the view one step, named in words and counted as the cube\'s use', () => {
+  const stepView = vi.fn();
+  const { parentPointer } = cube({ stepView });
+  const names = {
+    up: 'Turn the view up', down: 'Turn the view down', left: 'Turn the view left', right: 'Turn the view right',
+    clockwise: 'Roll the view clockwise', anticlockwise: 'Roll the view anticlockwise',
+  };
+  for (const [step, name] of Object.entries(names)) {
+    const arrow = screen.getByRole('button', { name });
+    fireEvent.pointerDown(arrow, { button: 0 });
+    fireEvent.click(arrow);
+    expect(stepView).toHaveBeenLastCalledWith(step);
+  }
+  expect(stepView).toHaveBeenCalledTimes(6);
+  // A press on an arrow is the arrow's, never an orbit or a pick of the view under it.
+  expect(parentPointer).not.toHaveBeenCalled();
+  // The cube itself is unchanged inside the ring: its faces still jump.
+  expect(screen.getByRole('button', { name: 'Jump to top view' })).toBeTruthy();
+});
+it('draws no arrows without a step to take, nor in a compact cube, and disables them with the cube', () => {
+  cube();
+  expect(screen.queryByRole('button', { name: /^(Turn|Roll) the view/ })).toBeNull();
+  cleanup();
+  cube({ stepView: vi.fn(), compact: true });
+  expect(screen.queryByRole('button', { name: /^(Turn|Roll) the view/ })).toBeNull();
+  cleanup();
+  const stepView = vi.fn();
+  cube({ stepView, disabled: true });
+  const arrows = screen.getAllByRole('button', { name: /^(Turn|Roll) the view/ });
+  expect(arrows).toHaveLength(6);
+  for (const arrow of arrows) {
+    expect((arrow as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(arrow);
+  }
+  expect(stepView).not.toHaveBeenCalled();
+});
+it('turns the view as an arrow is dragged its own way, from the press, and swallows the click a drag ends in', () => {
+  const stepView = vi.fn(), dragView = vi.fn();
+  const { parentPointer } = cube({ stepView, dragView });
+  const clockwise = screen.getByRole('button', { name: 'Roll the view clockwise' });
+  // Down on the right-hand roll arrow is clockwise; the first move past the slop starts the drag, the rest go on from the press.
+  fireEvent.pointerDown(clockwise, { button: 0, clientX: 100, clientY: 50 });
+  fireEvent.pointerMove(window, { clientX: 100, clientY: 52 });
+  expect(dragView).not.toHaveBeenCalled();
+  fireEvent.pointerMove(window, { clientX: 101, clientY: 60 });
+  fireEvent.pointerMove(window, { clientX: 101, clientY: 30 });
+  expect(dragView.mock.calls).toEqual([['clockwise', 10, true], ['clockwise', -20, false]]);
+  fireEvent.pointerUp(window);
+  fireEvent.click(clockwise, { detail: 1 });
+  expect(stepView).not.toHaveBeenCalled();
+  // Down on the left-hand roll arrow is anticlockwise.
+  const anticlockwise = screen.getByRole('button', { name: 'Roll the view anticlockwise' });
+  fireEvent.pointerDown(anticlockwise, { button: 0, clientX: 20, clientY: 50 });
+  fireEvent.pointerMove(window, { clientX: 20, clientY: 62 });
+  expect(dragView).toHaveBeenLastCalledWith('anticlockwise', 12, true);
+  fireEvent.pointerUp(window);
+  // Each straight arrow drags the way it points, and only that way: the up arrow up, the right arrow right.
+  const drags = { up: [0, -12, 12], down: [5, 12, 12], left: [-12, 30, 12], right: [12, -30, 12] };
+  for (const [step, [dx, dy, along]] of Object.entries(drags)) {
+    const arrow = screen.getByRole('button', { name: `Turn the view ${step}` });
+    fireEvent.pointerDown(arrow, { button: 0, clientX: 60, clientY: 60 });
+    fireEvent.pointerMove(window, { clientX: 60 + dx, clientY: 60 + dy });
+    expect(dragView).toHaveBeenLastCalledWith(step, along, true);
+    fireEvent.pointerUp(window);
+    fireEvent.click(arrow, { detail: 1 });
+  }
+  expect(stepView).not.toHaveBeenCalled();
+  // A press that does not move is a click, a quarter turn; and a key is always one, even after a drag.
+  fireEvent.pointerDown(clockwise, { button: 0, clientX: 100, clientY: 50 });
+  fireEvent.pointerUp(window);
+  fireEvent.click(clockwise, { detail: 1 });
+  expect(stepView).toHaveBeenLastCalledWith('clockwise');
+  const right = screen.getByRole('button', { name: 'Turn the view right' });
+  fireEvent.pointerDown(right, { button: 0, clientX: 60, clientY: 60 });
+  fireEvent.pointerMove(window, { clientX: 80, clientY: 60 });
+  fireEvent.pointerUp(window);
+  fireEvent.click(right, { detail: 0 });
+  expect(stepView).toHaveBeenLastCalledWith('right');
+  expect(dragView).toHaveBeenCalledTimes(8);
+  expect(parentPointer).not.toHaveBeenCalled();
+});

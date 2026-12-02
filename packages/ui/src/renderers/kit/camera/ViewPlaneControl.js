@@ -1,6 +1,9 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCcw, RotateCw } from "lucide-react";
+import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { VIEW_CUBE_CORNERS, VIEW_CUBE_EDGES, viewPlaneTitle } from "./viewportCameraKit.js";
 import { axisColors } from "@cad/core/lib/viewportTheme.js";
+import { QUIET_CHROME_SURFACE_CLASS } from "../../../lib/floatingSurface.js";
 import { useI18n } from "../../../i18n/react.js";
 import { useControlUsage } from "../../../usage/controls.js";
 
@@ -31,6 +34,27 @@ const SCALE = 23;
 const CENTER = 50;
 // An axis label's centre, kept inside the 0–100 view box by more than half its 10-unit glyph.
 const inBox = value => Math.min(94, Math.max(6, value));
+// The arrows round the cube (`stepView`), each a quarter turn of the view (`turntable.js`'s `viewStep`): a lane a small
+// icon button wide on each side of its box, the straight arrows mid-side and the roll arrows over its top corners, where
+// FreeCAD's and Fusion's view cubes put them. Each takes the grid cell `area` names (row / column), and its tooltip the
+// side away from the corner's edges. Dragged (`dragView`), each turns the view on with the pointer: `way` is the
+// screen's way that drives it the arrow's way, back the other. A straight arrow's is where it points; a curved
+// arrow's is down, its rim's way where it stands on a wheel round the cube (clockwise at the top right).
+const ARROWS = Object.freeze([
+  { step: "anticlockwise", Icon: RotateCcw, area: "1 / 1", side: "left", way: [0, 1] },
+  { step: "up", Icon: ChevronUp, area: "1 / 2", side: "left", way: [0, -1] },
+  { step: "clockwise", Icon: RotateCw, area: "1 / 3", side: "bottom", way: [0, 1] },
+  { step: "left", Icon: ChevronLeft, area: "2 / 1", side: "left", way: [-1, 0] },
+  { step: "right", Icon: ChevronRight, area: "2 / 3", side: "bottom", way: [1, 0] },
+  { step: "down", Icon: ChevronDown, area: "3 / 2", side: "left", way: [0, 1] }
+]);
+// The arrows stand outside the cube's box, which holds all it draws (its axes and their letters too), so no turn of the
+// cube runs under one; the ring's padding stands the top arrow on the tool strip's middle line (`viewportLayout.js`).
+// Each arrow is on the quiet chrome's surface, legible over the grid and the model, its glyph at full strength.
+const ARROW_RING_CLASS = "pointer-events-auto grid grid-cols-[var(--cad-icon-button)_auto_var(--cad-icon-button)] grid-rows-[var(--cad-icon-button)_auto_var(--cad-icon-button)] place-items-center p-2";
+const ARROW_BUTTON_CLASS = `${QUIET_CHROME_SURFACE_CLASS} rounded-full text-foreground active:scale-90`;
+// A draggable arrow says which way it drags, and a touch drag turns the view rather than scrolling the page.
+const DRAG_BUTTON_CLASS = { across: `${ARROW_BUTTON_CLASS} touch-none cursor-ew-resize`, along: `${ARROW_BUTTON_CLASS} touch-none cursor-ns-resize` };
 
 function normalizeCssLength(value, fallback = "") {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return `${value}px`;
@@ -161,6 +185,10 @@ function ViewPlaneControl({
   viewPlaneHeader = null,
   activateViewPlaneFace,
   orbitViewCube,
+  // Turns the view a quarter turn for an arrow round the cube (`ARROWS`); without it the cube has no arrows.
+  stepView,
+  // Turns the view as an arrow is dragged: `(step, alongPx, starts)`, the pixels from the press the arrow's way (`way`).
+  dragView,
   // The viewport's light or dark (`lib/viewportTheme.js`): the axes in the one XYZ palette, as the grid's.
   scheme = "light"
 }) {
@@ -173,7 +201,9 @@ function ViewPlaneControl({
   const { t } = useI18n();
   const [hoveredId, setHoveredId] = useState("");
   const [dragging, setDragging] = useState(false);
-  // A press that moves more than a few pixels is a drag that orbits, not a click on a face.
+  // The arrow being dragged, its tooltip kept out of the way.
+  const [draggingArrow, setDraggingArrow] = useState("");
+  // A press that moves more than a few pixels is a drag that orbits or rolls, not a click on a face or an arrow.
   const draggedRef = useRef(false);
   const dragCleanupRef = useRef(null);
   useEffect(() => () => dragCleanupRef.current?.(), []);
@@ -242,32 +272,24 @@ function ViewPlaneControl({
     width: normalizeCssLength(viewPlaneSize, DEFAULT_VIEW_PLANE_SIZE),
     height: normalizeCssLength(viewPlaneSize, DEFAULT_VIEW_PLANE_SIZE)
   };
-  const startDrag = (event) => {
-    if (disabled || event.button !== 0 || typeof orbitViewCube !== "function") return;
+  // A press followed to its release: once it has moved a few pixels it is a drag, and `drag(moveEvent, starts)` hears
+  // every move from there, `starts` on the first; `done` when it is let go.
+  const follow = (event, drag, done) => {
     dragCleanupRef.current?.();
     draggedRef.current = false;
-    let lastX = event.clientX;
-    let lastY = event.clientY;
-    const startX = lastX;
-    const startY = lastY;
+    const startX = event.clientX;
+    const startY = event.clientY;
     const move = (moveEvent) => {
       if (!draggedRef.current && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 3) return;
-      // The drag's first turn says so: the orbit holds its sideways sense from there to the drag's end.
       const starts = !draggedRef.current;
-      if (starts) {
-        draggedRef.current = true;
-        setDragging(true);
-        usage.used("view_cube_drag");
-      }
-      orbitViewCube(moveEvent.clientX - lastX, moveEvent.clientY - lastY, starts);
-      lastX = moveEvent.clientX;
-      lastY = moveEvent.clientY;
+      draggedRef.current = true;
+      drag(moveEvent, starts);
     };
     const end = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
-      setDragging(false);
+      done();
       dragCleanupRef.current = null;
       // Keep the drag flag through the click; the next press clears it.
     };
@@ -275,6 +297,36 @@ function ViewPlaneControl({
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
+  };
+  const startDrag = (event) => {
+    if (disabled || event.button !== 0 || typeof orbitViewCube !== "function") return;
+    let lastX = event.clientX;
+    let lastY = event.clientY;
+    follow(event, (moveEvent, starts) => {
+      // The drag's first turn says so: the orbit holds its sideways sense from there to the drag's end.
+      if (starts) {
+        setDragging(true);
+        usage.used("view_cube_drag");
+      }
+      orbitViewCube(moveEvent.clientX - lastX, moveEvent.clientY - lastY, starts);
+      lastX = moveEvent.clientX;
+      lastY = moveEvent.clientY;
+    }, () => setDragging(false));
+  };
+  // An arrow pressed and moved turns the view with the pointer, as far as it has gone its `way`; let go where it moved,
+  // its click is no quarter turn.
+  const startArrowDrag = (event, { step, way: [wayX, wayY] }) => {
+    draggedRef.current = false;
+    if (disabled || event.button !== 0 || typeof dragView !== "function") return;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    follow(event, (moveEvent, starts) => {
+      if (starts) {
+        setDraggingArrow(step);
+        usage.used("view_cube_drag");
+      }
+      dragView(step, (moveEvent.clientX - startX) * wayX + (moveEvent.clientY - startY) * wayY, starts);
+    }, () => setDraggingArrow(""));
   };
   const bottom = typeof viewPlaneOffsetBottom === "number" ? `${viewPlaneOffsetBottom}px` : viewPlaneOffsetBottom;
   const hoverProps = (id) => disabled ? {} : ({
@@ -300,6 +352,85 @@ function ViewPlaneControl({
     ...hoverProps(id)
   });
 
+  // The cube's own box: the drawing, which a drag on it orbits.
+  const cube = (
+    <div
+      data-cad-view-cube=""
+      className={`pointer-events-auto relative touch-none select-none text-foreground ${CUBE_GREYS_CLASS} ${compact ? "h-20 w-20" : ""} ${dragging ? "cursor-grabbing" : ""}`}
+      style={sizeStyle}
+      onPointerDown={(event) => { event.stopPropagation(); startDrag(event); }}
+    >
+      <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" aria-label={t("viewCube.label")}>
+        {faces.map((face) => {
+          const active = activeViewPlaneFace === face.id;
+          const hovered = hoveredId === face.id;
+          // Each face shaded by how far it turns from the camera, so the cube reads as solid.
+          const shade = `calc(var(--cube-base) + ${face.facing.toFixed(2)} * var(--cube-turn))`;
+          // Hovered, a face lights plainly (the patch colour an edge or corner lights with), its
+          // label at full strength; the view on screen a little less.
+          const fill = hovered
+            ? HOVER_FILL
+            : active
+              ? "color-mix(in oklch, var(--background) var(--cube-active), var(--foreground))"
+              : `color-mix(in oklch, var(--background) ${shade}, var(--foreground))`;
+          return (
+            <g key={face.id} {...pickProps(face.id, viewPlaneTitle(face, t), () => activateViewPlaneFace?.(face.id))}>
+              <polygon points={face.points.map((point) => point.join(",")).join(" ")}
+                fill="color-mix(in oklch, var(--background) var(--cube-bevel), var(--foreground))" stroke="var(--background)" strokeWidth="0.6" strokeLinejoin="round" />
+              <path d={roundedInsetFace(face.points)} fill={fill} pointerEvents="none" style={HOVER_TRANSITION} />
+              {/* A face's name: 0.5 of the face's half-size, 10px on a face seen square-on in the 96px cube
+                  (the type scale's floor for text drawn into the viewport), foreshortened with its face. */}
+              {face.facing > 0.25 ? (
+                <text x="0" y="0" transform={face.labelTransform} textAnchor="middle" dominantBaseline="central"
+                  fontSize="0.5" fontWeight={hovered || active ? 600 : 500} fill={hovered || active ? "var(--foreground)" : "color-mix(in oklch, var(--foreground) 90%, transparent)"}
+                  opacity={Math.min(1, face.facing * 1.6)} pointerEvents="none" aria-hidden="true">
+                  {face.label}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+        {/* The hovered edge's or corner's patches, on the faces, under the pickers. */}
+        {hoveredPatches.map((points, index) => <polygon key={index} points={points} fill={HOVER_FILL}
+          stroke="var(--background)" strokeWidth="0.6" strokeLinejoin="round" pointerEvents="none" data-view-cube-hover="" />)}
+        {edges.map((edge) => {
+          // An edge is a view too: hovered (or the view on screen) it shows as a bar along the
+          // cube's edge, where nothing marked it before.
+          return (
+            <g key={edge.id} {...pickProps(edge.id, viewPlaneTitle(edge, t), () => activateViewPlaneFace?.(edge.id))}>
+              <line x1={edge.ends[0][0]} y1={edge.ends[0][1]} x2={edge.ends[1][0]} y2={edge.ends[1][1]}
+                stroke="transparent" strokeWidth="8" />
+            </g>
+          );
+        })}
+        {corners.map((corner) => {
+          // Every corner is an isometric view and shows a dot; the right-front-top one, the
+          // usual isometric view, is darker so it is the one to aim for.
+          const home = corner.id === HOME_CORNER_ID;
+          const tone = home ? 55 : 25;
+          return (
+            <g key={corner.id} {...pickProps(corner.id, viewPlaneTitle(corner, t), () => activateViewPlaneFace?.(corner.id))}>
+              <circle cx={corner.x} cy={corner.y} r="6" fill="transparent" />
+              <circle cx={corner.x} cy={corner.y} r={home ? 2.4 : 1.8} pointerEvents="none"
+                fill={`color-mix(in oklch, var(--foreground) ${tone}%, var(--background))`}
+                stroke="var(--background)" strokeWidth="0.8" />
+            </g>
+          );
+        })}
+        <g aria-hidden="true" pointerEvents="none">
+          {triad.map(({ axis, x, y, lx, ly, visible }) => (
+            <g key={axis} opacity={visible ? 1 : 0.4}>
+              <line x1={axisX} y1={axisY} x2={x} y2={y} stroke={AXIS_COLORS[axis]} strokeWidth="1.7" strokeLinecap="round" />
+              <text x={lx} y={ly} textAnchor="middle" dominantBaseline="central" fontSize="10" fontWeight="600" fill={AXIS_COLORS[axis]}>
+                {axis.toUpperCase()}
+              </text>
+            </g>
+          ))}
+        </g>
+      </svg>
+    </div>
+  );
+
   return (
     <div
       className="pointer-events-none absolute z-30 flex flex-col items-center gap-0" data-view-cube=""
@@ -312,81 +443,29 @@ function ViewPlaneControl({
           {viewPlaneHeader}
         </div>
       ) : null}
-      {showSelector ? <div
-        data-cad-view-cube=""
-        className={`pointer-events-auto relative touch-none select-none text-foreground ${CUBE_GREYS_CLASS} ${compact ? "h-20 w-20" : ""} ${dragging ? "cursor-grabbing" : ""}`}
-        style={sizeStyle}
-        onPointerDown={(event) => { event.stopPropagation(); startDrag(event); }}
-      >
-        <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" aria-label={t("viewCube.label")}>
-          {faces.map((face) => {
-            const active = activeViewPlaneFace === face.id;
-            const hovered = hoveredId === face.id;
-            // Each face shaded by how far it turns from the camera, so the cube reads as solid.
-            const shade = `calc(var(--cube-base) + ${face.facing.toFixed(2)} * var(--cube-turn))`;
-            // Hovered, a face lights plainly (the patch colour an edge or corner lights with), its
-            // label at full strength; the view on screen a little less.
-            const fill = hovered
-              ? HOVER_FILL
-              : active
-                ? "color-mix(in oklch, var(--background) var(--cube-active), var(--foreground))"
-                : `color-mix(in oklch, var(--background) ${shade}, var(--foreground))`;
+      {showSelector && typeof stepView === "function" && !compact ? (
+        <div className={ARROW_RING_CLASS} data-view-cube-steps="" onPointerDown={(event) => event.stopPropagation()}>
+          <div style={{ gridArea: "2 / 2" }}>{cube}</div>
+          {ARROWS.map((arrow) => {
+            const { step, Icon, area, side, way } = arrow;
+            const drags = typeof dragView === "function";
             return (
-              <g key={face.id} {...pickProps(face.id, viewPlaneTitle(face, t), () => activateViewPlaneFace?.(face.id))}>
-                <polygon points={face.points.map((point) => point.join(",")).join(" ")}
-                  fill="color-mix(in oklch, var(--background) var(--cube-bevel), var(--foreground))" stroke="var(--background)" strokeWidth="0.6" strokeLinejoin="round" />
-                <path d={roundedInsetFace(face.points)} fill={fill} pointerEvents="none" style={HOVER_TRANSITION} />
-                {/* A face's name: 0.5 of the face's half-size, 10px on a face seen square-on in the 96px cube
-                    (the type scale's floor for text drawn into the viewport), foreshortened with its face. */}
-                {face.facing > 0.25 ? (
-                  <text x="0" y="0" transform={face.labelTransform} textAnchor="middle" dominantBaseline="central"
-                    fontSize="0.5" fontWeight={hovered || active ? 600 : 500} fill={hovered || active ? "var(--foreground)" : "color-mix(in oklch, var(--foreground) 90%, transparent)"}
-                    opacity={Math.min(1, face.facing * 1.6)} pointerEvents="none" aria-hidden="true">
-                    {face.label}
-                  </text>
-                ) : null}
-              </g>
+              <ToolbarButton key={step} label={t(`viewCube.step.${step}`)} tooltipSide={side} disabled={disabled}
+                tooltip={drags ? t(`viewCube.step.${step}Tip`) : true} tooltipHidden={draggingArrow === step}
+                className={drags ? DRAG_BUTTON_CLASS[way[0] ? "across" : "along"] : ARROW_BUTTON_CLASS} style={{ gridArea: area }}
+                data-view-cube-step={step} onPointerDown={drags ? (event) => startArrowDrag(event, arrow) : undefined}
+                onClick={(event) => {
+                  // The pointer's click that ends a drag has turned the view already; a key's (`detail` 0) never ends one.
+                  if (drags && event.detail > 0 && draggedRef.current) return;
+                  usage.used("view_cube");
+                  stepView(step);
+                }}>
+                <Icon className="size-glyph-sm" />
+              </ToolbarButton>
             );
           })}
-          {/* The hovered edge's or corner's patches, on the faces, under the pickers. */}
-          {hoveredPatches.map((points, index) => <polygon key={index} points={points} fill={HOVER_FILL}
-            stroke="var(--background)" strokeWidth="0.6" strokeLinejoin="round" pointerEvents="none" data-view-cube-hover="" />)}
-          {edges.map((edge) => {
-            // An edge is a view too: hovered (or the view on screen) it shows as a bar along the
-            // cube's edge, where nothing marked it before.
-            return (
-              <g key={edge.id} {...pickProps(edge.id, viewPlaneTitle(edge, t), () => activateViewPlaneFace?.(edge.id))}>
-                <line x1={edge.ends[0][0]} y1={edge.ends[0][1]} x2={edge.ends[1][0]} y2={edge.ends[1][1]}
-                  stroke="transparent" strokeWidth="8" />
-              </g>
-            );
-          })}
-          {corners.map((corner) => {
-            // Every corner is an isometric view and shows a dot; the right-front-top one, the
-            // usual isometric view, is darker so it is the one to aim for.
-            const home = corner.id === HOME_CORNER_ID;
-            const tone = home ? 55 : 25;
-            return (
-              <g key={corner.id} {...pickProps(corner.id, viewPlaneTitle(corner, t), () => activateViewPlaneFace?.(corner.id))}>
-                <circle cx={corner.x} cy={corner.y} r="6" fill="transparent" />
-                <circle cx={corner.x} cy={corner.y} r={home ? 2.4 : 1.8} pointerEvents="none"
-                  fill={`color-mix(in oklch, var(--foreground) ${tone}%, var(--background))`}
-                  stroke="var(--background)" strokeWidth="0.8" />
-              </g>
-            );
-          })}
-          <g aria-hidden="true" pointerEvents="none">
-            {triad.map(({ axis, x, y, lx, ly, visible }) => (
-              <g key={axis} opacity={visible ? 1 : 0.4}>
-                <line x1={axisX} y1={axisY} x2={x} y2={y} stroke={AXIS_COLORS[axis]} strokeWidth="1.7" strokeLinecap="round" />
-                <text x={lx} y={ly} textAnchor="middle" dominantBaseline="central" fontSize="10" fontWeight="600" fill={AXIS_COLORS[axis]}>
-                  {axis.toUpperCase()}
-                </text>
-              </g>
-            ))}
-          </g>
-        </svg>
-      </div> : null}
+        </div>
+      ) : showSelector ? cube : null}
     </div>
   );
 }
