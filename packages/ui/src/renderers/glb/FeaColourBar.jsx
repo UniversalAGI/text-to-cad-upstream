@@ -10,10 +10,14 @@ import { FEA_BOTTOM_LINE } from "./feaChrome.js";
 import { fieldWord } from "./fea/fields.js";
 import { feaRampGradient, formatValue, rangeWithEnd } from "./fieldResult.js";
 
-/** The bar's two ends and its word for a field drawn over `range` (`[low, high]`): the ends, the high one with the field's units. */
+/**
+ * The bar's two ends and its word for a field drawn over `range` (`[low, high]`), each end as every number of the range
+ * is written (`formatValue`), the high one with the field's units.
+ */
 export function colourBarText(field, range) {
   const units = String(field.units || "");
-  return { word: fieldWord(field), min: formatValue(range[0]), max: `${formatValue(range[1])}${units ? ` ${units}` : ""}` };
+  const [low, high] = range;
+  return { word: fieldWord(field), min: formatValue(low, low, high), max: `${formatValue(high, low, high)}${units ? ` ${units}` : ""}` };
 }
 
 // A result that is also animated has a playbar on that line in preview: the bar steps up above it.

@@ -12,16 +12,17 @@ import FeaVerdict from "./FeaVerdict.jsx";
 import { STUDY_GLYPHS } from "./feaGlyphs.jsx";
 
 /** A multiple on its slider's steps, to the step: the Load's 0.1 as "0.5", a deformation's 0.5 as "12.0", its 1 as
- * "6000"; one typed between them keeps its own figures ("0.55"), never shown as a value it is not. */
-const stepped = (value, step) => {
+ * "6000"; one typed between them as any value of the slider's range is written (`formatValue`), never as a value it is not. */
+const stepped = (value, control) => {
   const v = Number(value) || 0;
-  if (!(step > 0) || Math.abs(v / step - Math.round(v / step)) > 1e-6) return formatValue(v);
+  const step = control.step;
+  if (!(step > 0) || Math.abs(v / step - Math.round(v / step)) > 1e-6) return formatValue(v, control.min, control.max);
   return v.toFixed(step >= 1 ? 0 : Math.ceil(-Math.log10(step) - 1e-9));
 };
 
-/** A control's number as its value field shows it: a multiple to its step ("×12.0", "×0.5"), others with their unit after ("138 MPa"). */
-const controlText = (value, control) => (control.unit === "×" ? `×${stepped(value, control.step)}`
-  : `${formatValue(value)}${control.unit ? ` ${control.unit}` : ""}`);
+/** A control's number as its value field shows it: a multiple to its step ("×12.0", "×0.5"), others over its range with their unit after ("138 MPa"). */
+const controlText = (value, control) => (control.unit === "×" ? `×${stepped(value, control)}`
+  : `${formatValue(value, control.min, control.max)}${control.unit ? ` ${control.unit}` : ""}`);
 
 /**
  * Study's What you see: the field, the deformation and the load (`feaControls`), each a settings row

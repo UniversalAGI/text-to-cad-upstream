@@ -317,8 +317,8 @@ export default function FeaSurface({ view, document, loaded, fv }) {
   } : null, [scene, loaded.revision, document.modelKey, host.environment.compact, view.file.path, view.file.name]);
   useExportView(exportView);
   // What Probe reads: the field shown, at the load shown.
-  const probe = useMemo(() => (fea ? fv.probedField([fea.mesh], activeField, { valueScale: loadScale, rest: () => fv.restPositions(fea) }) : null),
-    [fea, activeField, loadScale]);
+  const probe = useMemo(() => (fea ? fv.probedField([fea.mesh], activeField, { valueScale: loadScale, rest: () => fv.restPositions(fea), range: [low, high] }) : null),
+    [fea, activeField, loadScale, low, high]);
   const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable: true, clearParts: clearChoice, probe });
   const strip = [shell.tools.own({ id: GLB_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON }), ...sceneTools.tools];
   const handlePick = useCallback((hit, modifiers) => {

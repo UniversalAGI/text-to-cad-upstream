@@ -52,7 +52,7 @@ async function opened() {
   return { scene, result: readFeaResult(root)! };
 }
 const stressOf = (result: any, loadScale: number) => probedField([result.mesh], result.fields.find((field: { attribute: string }) => field.attribute === '_von_mises'),
-  { valueScale: loadScale, rest: () => restPositions(result) });
+  { valueScale: loadScale, rest: () => restPositions(result), range: [0, 1] });
 
 // The file's vertex at the corner, found from its own attributes: its position less the deformation baked into it is
 // the corner, written in glTF's axes, (x, y, z) of the source as (x, z, -y).
@@ -127,7 +127,7 @@ it('a probe at a simulation result\'s known vertex reads its place in the source
   const { scene, result, vertex, source, ray, pressure } = await stagnation();
   const shown = result.fields[0];
   expect([shown.attribute, shown.units]).toEqual(['_pressure', 'Pa']);
-  const probed = probedField(result.meshes, shown, { valueScale: 1, rest: ownPositions });
+  const probed = probedField(result.meshes, shown, { valueScale: 1, rest: ownPositions, range: [shown.min, shown.max] });
   const reading = probeAt(probed, ray, [], UNITS)!;
   expect(reading).not.toBeNull();
   reading.at.forEach((value: number, axis: number) => expect(Math.abs(value - source[axis])).toBeLessThan(1e-6));
@@ -135,7 +135,7 @@ it('a probe at a simulation result\'s known vertex reads its place in the source
   expect(positionText(reading, UNITS)).toBe('X 0.9957  Y 0.0000  Z 0.0461 m');
   expect(Math.abs(reading.value - pressure[vertex])).toBeLessThan(1e-2);
   // In the colour bar's own format (`formatValue`): the bar's top end reads "240 Pa", and so does the most pressure.
-  expect(valueText(probed, reading.value, 'no value')).toBe(`Pressure ${formatValue(shown.max)} Pa`);
+  expect(valueText(probed, reading.value, 'no value')).toBe(`Pressure ${formatValue(shown.max, shown.min, shown.max)} Pa`);
   expect(valueText(probed, reading.value, 'no value')).toBe('Pressure 240 Pa');
   expect(shown.max).toBeCloseTo(240.307, 3);
   scene.dispose();
@@ -147,7 +147,7 @@ it('a probe where the file holds no value reads no value, never a blend of its s
   const NO_VALUE = -3.4028234663852886e38;
   (mesh.geometry.getAttribute('_cp').array as Float32Array)[vertex] = NO_VALUE;
   const cp = { ...result.fields.find((field: { attribute: string }) => field.attribute === '_cp'), noValue: NO_VALUE };
-  const probed = probedField(result.meshes, cp, { valueScale: 1, rest: ownPositions });
+  const probed = probedField(result.meshes, cp, { valueScale: 1, rest: ownPositions, range: [cp.min, cp.max] });
   const reading = probeAt(probed, ray, [], UNITS)!;
   expect(reading.value).toBeNull();
   expect(valueText(probed, reading.value, 'no value')).toBe('Pressure Coefficient no value');

@@ -120,7 +120,7 @@ it('puts the field and deformation in Study, the view panel\'s, and on the view 
   const bar = container.querySelector('[role="group"][aria-label="von Mises stress colour bar"]')!;
   // The field in Show's words and its range; what it means for the part is the verdict's.
   expect(bar.querySelector('[data-fea-field]')!.textContent).toBe('Stress');
-  expect(barEnds(bar)).toEqual(['0', '47.3']);
+  expect(barEnds(bar)).toEqual(['0.0', '47.3']);
   expect(bar.querySelector('[data-fea-max] [data-slider-field-unit]')!.textContent).toBe('MPa');
   // On it, only its two ends and Reset (off: the range is the field's own); no slider, no field select.
   expect(Array.from(bar.querySelectorAll('input, button')).map(element => element.getAttribute('aria-label'))).toEqual(['von Mises stress low end', 'von Mises stress high end', 'Reset range']);
@@ -147,7 +147,7 @@ it('the field switch recolours the mesh and changes the bar\'s field and range',
   expect(colourBytes(mesh)).not.toEqual(stress);
   const bar = container.querySelector('[role="group"][aria-label="displacement colour bar"]')!;
   expect(bar.querySelector('[data-fea-field]')!.textContent).toBe('Displacement');
-  expect(barEnds(bar)).toEqual(['0', '0.0288']);
+  expect(barEnds(bar)).toEqual(['0.0000', '0.0288']);
 });
 
 it('the deformation value rescales the drawn displacement from the file\'s positions, and the choice is saved with the file', () => {
@@ -187,7 +187,7 @@ it('a range typed on the colour bar recolours the part over it, is kept per fiel
   const own = colourBytes(mesh);
   typeEnd('von Mises stress high end', '25');
   const bar = () => document.querySelector('[aria-label$="colour bar"]')!;
-  expect(barEnds(bar())).toEqual(['0', '25.0']);
+  expect(barEnds(bar())).toEqual(['0.0', '25.0']);
   // 25 of 0..25 is red, as 100 (past it) is: vertex 3, at 25, was about halfway up 0..47.3; vertex 1, at 50, red already.
   const typed = colourBytes(mesh);
   expect(typed).not.toEqual(own);
@@ -201,26 +201,26 @@ it('a range typed on the colour bar recolours the part over it, is kept per fiel
     ['-20,5', 'Use a point for decimals'], ['5 kPa', 'Unknown unit: kPa']]) {
     typeEnd('von Mises stress low end', text);
     expect([text, refusal()]).toEqual([text, reason]);
-    expect(barEnds(bar())).toEqual(['0', '25.0']);
+    expect(barEnds(bar())).toEqual(['0.0', '25.0']);
     expect(colourBytes(mesh)).toEqual(typed);
   }
   // Another field keeps its own range; back on stress, the range typed for it.
   act(() => { fireEvent.click(screen.getByRole('combobox', { name: 'Result field' })); });
   act(() => { fireEvent.click(screen.getByRole('option', { name: 'Displacement' })); });
-  expect(barEnds(bar())).toEqual(['0', '0.0288']);
+  expect(barEnds(bar())).toEqual(['0.0000', '0.0288']);
   expect(refusal()).toBeUndefined();
   // The number typed is the range, whole, however the end rounds it.
   typeEnd('displacement high end', '0.0123456');
-  expect(barEnds(bar())).toEqual(['0', '0.0123']);
+  expect(barEnds(bar())).toEqual(['0.0000', '0.0123']);
   act(() => { fireEvent.click(screen.getByRole('combobox', { name: 'Result field' })); });
   act(() => { fireEvent.click(screen.getByRole('option', { name: 'Stress' })); });
-  expect(barEnds(bar())).toEqual(['0', '25.0']);
+  expect(barEnds(bar())).toEqual(['0.0', '25.0']);
   expect(colourBytes(mesh)).toEqual(typed);
   act(() => { vi.advanceTimersByTime(500); });
   expect(save.mock.calls.at(-1)![0].renderer.fea.value.ranges).toEqual({ _von_mises: [0, 25], _displacement: [0, 0.0123456] });
   // Reset: the field's own range and colours, the other field's range kept.
   act(() => { fireEvent.click(screen.getByRole('button', { name: 'Reset range' })); });
-  expect(barEnds(bar())).toEqual(['0', '47.3']);
+  expect(barEnds(bar())).toEqual(['0.0', '47.3']);
   expect(colourBytes(mesh)).toEqual(own);
   act(() => { vi.advanceTimersByTime(500); });
   vi.useRealTimers();
@@ -230,7 +230,7 @@ it('a range typed on the colour bar recolours the part over it, is kept per fiel
 it('opens with the range kept for each field, a typed one over any load', () => {
   const stored = writeFileView({ renderer: { fea: { field: null, ranges: { _von_mises: [0, 25] }, loadScale: 2 } }, signatures: { fea: '_von_mises,_displacement:10' } });
   mount(RESULT, stored);
-  expect(barEnds(document.querySelector('[aria-label$="colour bar"]')!)).toEqual(['0', '25.0']);
+  expect(barEnds(document.querySelector('[aria-label$="colour bar"]')!)).toEqual(['0.0', '25.0']);
   expect(screen.getByRole('button', { name: 'Reset range' }).hasAttribute('disabled')).toBe(false);
 });
 
@@ -566,9 +566,9 @@ it('shows each multiple to its slider\'s step, in boxes of one width that keep i
   setValue('Deformation scale value', '2.5');
   expect(box('Deformation scale').getAttribute('value')).toBe('×2.5');
   expect([width('Load'), width('Deformation scale')]).toEqual(before);
-  // A value typed between the steps keeps its own figures: the box never shows a load that is not drawn.
+  // A value typed between the steps is written as the slider's range writes its values (`formatValue`).
   setValue('Load value', '0.55');
-  expect(box('Load').getAttribute('value')).toBe('×0.550');
+  expect(box('Load').getAttribute('value')).toBe('×0.55');
 });
 
 it('sizes What you see\'s value boxes to hold the whole value, its padding and its borders: a large exaggeration is never cut off', () => {
@@ -614,7 +614,7 @@ it('at twice the load, the bar and the deformation are twice the solved ones, wh
   // The load is Study's, under its tab.
   openTab('Study');
   setValue('Load value', '2');
-  expect(barEnds(container.querySelector('[aria-label$="colour bar"]')!)).toEqual(['0', '94.6']);
+  expect(barEnds(container.querySelector('[aria-label$="colour bar"]')!)).toEqual(['0.0', '94.6']);
   expect(partDetails()).toEqual(['Steel · holds 2.9×', 'Steel · yields']);
   // The colours keep their place on a bar that now reads twice as high; the displacement is drawn twice as far.
   expect(colourBytes(mesh)).toEqual(colours);

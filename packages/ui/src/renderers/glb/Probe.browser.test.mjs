@@ -97,7 +97,9 @@ const inkNear = (pane, [x, y], radius = 40) => pane.locator('[data-scene-probe]'
   return count;
 }, [x, y, radius]);
 // A reading in words: the field's word, its value and units, then where it is in metres.
-const readingOf = (word, units) => new RegExp(`^${word} (-?[\\d.]+(?:e-?\\d+)?)${units ? ` ${units}` : ''} {2}X (-?[\\d.]+) {2}Y (-?[\\d.]+) {2}Z (-?[\\d.]+) m$`);
+// The value as the colour bar writes it (its minus the real one, U+2212), the place as Measure reads a vertex.
+const readingOf = (word, units) => new RegExp(`^${word} (\u2212?[\\d.]+(?:e[-+]?\\d+)?)${units ? ` ${units}` : ''} {2}X (-?[\\d.]+) {2}Y (-?[\\d.]+) {2}Z (-?[\\d.]+) m$`);
+const numbers = (pattern, text) => pattern.exec(text).map(each => Number(String(each).replace('\u2212', '-')));
 const READING = readingOf('Stress', 'MPa');
 
 test('Probe stands beside Measure on a result\'s strip; resting on the bar reads the stress with its units and where it is, in the file\'s metres', async (t) => {
@@ -113,7 +115,7 @@ test('Probe stands beside Measure on a result\'s strip; resting on the bar reads
   await page.mouse.move(...at);
   const said = pane.locator('[data-probe-reading]');
   await assert.doesNotReject(said.filter({ hasText: READING }).waitFor({ state: 'attached' }), 'a reading in words');
-  const [, value, x, y, z] = READING.exec(await said.textContent()).map(Number);
+  const [, value, x, y, z] = numbers(READING, await said.textContent());
   // The bar's stress runs 0 to 29.38 MPa; its top face is z = 5 mm, x 0 to 100 mm, y -5 to 5 mm (the source's metres).
   assert.ok(value >= 0 && value <= 29.39, `the stress there: ${value}`);
   assert.ok(x > 0 && x < 0.1 && Math.abs(y) <= 0.005 && Math.abs(z - 0.005) < 1e-4, `where it is: ${[x, y, z]}`);
@@ -223,19 +225,19 @@ test('on a simulation result, Probe reads the field shown, pressure in pascals, 
   const said = pane.locator('[data-probe-reading]');
   const pressure = readingOf('Pressure', 'Pa');
   await assert.doesNotReject(said.filter({ hasText: pressure }).waitFor({ state: 'attached' }), 'a reading of the pressure in words');
-  const [, value, x, y, z] = pressure.exec(await said.textContent()).map(Number);
+  const [, value, x, y, z] = numbers(pressure, await said.textContent());
   // The file's pressure runs -306.25 to 240.31 Pa; the body is 2 x 1 x 1 m about the origin, read at its top.
   assert.ok(value >= -306.25 && value <= 240.31, `the pressure there: ${value}`);
   assert.ok(Math.abs(x) <= 1 && Math.abs(y) <= 0.5 && z > 0 && z <= 0.5, `where it is: ${[x, y, z]}`);
   await page.mouse.click(...at);
   const row = pane.locator('[data-probe-readings]');
-  await row.getByText(/^Pressure -?[\d.]+ Pa$/).waitFor();
+  await row.getByText(/^Pressure \u2212?[\d.]+ Pa$/).waitFor();
   // Result's field picked: Probe reads Pressure Coefficient, which has no units, and the pin, a place, reads it there too.
   await pane.getByRole('combobox', { name: 'Result field' }).click();
   await page.getByRole('option', { name: 'Pressure Coefficient', exact: true }).click();
   await page.mouse.move(at[0] - 3, at[1]);
   await page.mouse.move(...at);
   await assert.doesNotReject(said.filter({ hasText: readingOf('Pressure Coefficient', '') }).waitFor({ state: 'attached' }), 'a reading of Pressure Coefficient');
-  await assert.doesNotReject(row.getByText(/^Pressure Coefficient -?[\d.]+$/).waitFor(), `the pin reads the field shown: ${await row.textContent()}`);
+  await assert.doesNotReject(row.getByText(/^Pressure Coefficient \u2212?[\d.]+$/).waitFor(), `the pin reads the field shown: ${await row.textContent()}`);
   assert.deepEqual(errors, []);
 });
