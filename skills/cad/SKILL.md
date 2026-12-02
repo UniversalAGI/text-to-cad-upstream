@@ -1,6 +1,6 @@
 ---
 name: cad
-description: Designs and edits 3D CAD - parametric parts, assemblies, mechanisms and 2D cut profiles, written as build123d Python and shown live in the text-to-cad viewer. Use for any request to model, change, measure, inspect, animate, export or convert a part or a CAD file (STEP, STL, 3MF, GLB, DXF, xbf), for references and Quick Edit prompts copied from the viewer, and to check whether a part can be machined, cut and bent, molded or printed. Not for robot descriptions, which the robot-simulation skill writes.
+description: Designs and edits 3D CAD - parametric parts, assemblies, mechanisms and 2D cut profiles, written as build123d Python and shown live in the text-to-cad viewer. Use for any request to model, change, measure, inspect, animate, export or convert a part or a CAD file (STEP, STL, 3MF, GLB, DXF, xbf), and for references and Quick Edit prompts copied from the viewer. Not for robot descriptions, which the robot-simulation skill writes.
 license: MIT
 metadata:
   repository: earthtojake/text-to-cad
@@ -31,7 +31,6 @@ Files are exports, written when asked.
 | See a model, a view or a pose | `cad model snapshot <id> out.png` | [Snapshots](references/snapshot-review.md) |
 | Articulate a mechanism, find joint limits | build123d joints in the body; `cad model ranges <id>` | [Kinematics](references/kinematics.md) |
 | Explode, reveal or showcase a model | `animation()` in the body | [Animation](references/animation.md) |
-| Can it be machined, bent, molded or printed? | `cad model dfm <id> --process ...` | [Can it be made?](#can-it-be-made) |
 | Open an existing CAD file | Show it | [Show the model](#show-the-model) |
 
 Whether a part holds under load is the fea skill's; a robot description, the robot-simulation skill's.
@@ -118,10 +117,9 @@ every command, and give the person the page once ([Show the model](#show-the-mod
 - **A body is a function of its code and its inputs**: `step.read`, `xbf.read`, `stl.read` and any
   file it opens are tracked; the clock, environment variables and randomness are not. Compose project
   models by calling them, never by reading a file the project exported.
-- **A new part's edges get the fillets and chamfers its process and use call for**,
-  not every edge left sharp; an edit treats only the edges it makes. The process is
-  the request's or the project's; one inferred from the part is an assumption the
-  reply names ([fillets and chamfers](references/build123d-modeling.md#fillets-and-chamfers)).
+- **A new part's edges get the fillets and chamfers its use calls for**,
+  not every edge left sharp; an edit treats only the edges it makes
+  ([fillets and chamfers](references/build123d-modeling.md#fillets-and-chamfers)).
 - Units are millimetres, +Z up. A part designed in centimetres, inches, metres, kilometres or feet
   names its unit and multiplies its sizes by it (`CM = 10`, `INCH = 25.4`, `M = 1000`, `KM = 1000000`, `FT = 304.8`).
 
@@ -136,7 +134,6 @@ operations its own type lists (`cad step|xbf|stl|threemf|glb|dxf --help`).
 | `cad model snapshot "$ID" out.png` | A picture, drawn as the viewer draws it: `--camera top`, `--display hidden-line`, `--pose open`, `--preview` (lit, for a person) |
 | `cad model export "$ID" a.step b.stl c.glb` | Files, by suffix; nothing rebuilds ([exports](references/exports.md)) |
 | `cad model interference "$ID" [--pose P]` | Every pair of parts that shares volume, exactly, as built and at each pose |
-| `cad model dfm "$ID" --process ...` | A manufacturing check ([Can it be made?](#can-it-be-made)) |
 | `cad model ranges "$ID"` | Each joint's stops, swept from the parts ([joint stops](references/kinematics.md#joint-stops)) |
 | `cad step export vendor.step vendor.xbf` | A vendor STEP as an xbf, which `xbf.read` loads many times faster |
 
@@ -169,7 +166,6 @@ first thing to fix. Then check the change the way it can be checked:
 | An assembly's parts or a joint's travel | `cad model interference "$ID"`, with a `--pose` for each mechanism state |
 | Shape, placement, colour, a mechanism | The snapshots it takes to judge it, posed where it moves |
 | A 2D profile or DXF | The export, which runs the drawing checks, then `cad dxf snapshot` of the file |
-| A part made by a named process | Its manufacturing check ([below](#can-it-be-made)) |
 
 - A snapshot shows arrangement and appearance; a number comes from the geometry, never from a picture.
 - Review an assembly from the inside out: a part alone before it is placed, then the parts that move
@@ -188,11 +184,8 @@ first thing to fix. Then check the change the way it can be checked:
 
 ## Can it be made?
 
-`cad model dfm` says whether a part can be made by a process and what to change where it cannot. Run
-it when the request names or implies a process (machined, sheet metal or laser cut, injection molded,
-3D printed, or a printer, resin, filament or cutting service named), or the person asks. A material
-alone names no process, but a thickness with a metal ("2 mm steel") is sheet. With none, build what was asked: no check, and no draft, reliefs or tool radii
-added.
+Only when the person asks whether a part can be made by a process, check it with `cad model dfm`.
+Never run a manufacturing check, or add draft, reliefs or tool radii, unasked.
 
 | Process | Check | Reference |
 | --- | --- | --- |
@@ -200,24 +193,6 @@ added.
 | Sheet cutting and bending | `--process sheet --material M --thickness T` (`--bend-radius`, `--k-factor`); a cut file, `cad dxf dfm` | [Sheet metal](references/manufacturing-sheet-metal.md) |
 | Injection molding | `--process molding --pull z --material M` (`--cavities`) | [Injection molding](references/manufacturing-injection-molding.md) |
 | 3D printing | `--process printing --technology T` (`--material`, `--build-volume`, `--layer-height`) | [3D printing](references/manufacturing-printing.md) |
-
-```bash
-cad model dfm "$ID" --process cnc --material aluminum --tools 3,6,10
-```
-
-A named process is part of the design, not a review at the end:
-
-1. Read the process reference's *Design it* before modelling, and build its limits in.
-2. Record the process in the model, so every later check is the same one: the material with its
-   process on each part (`part.material = metals.aluminum(process=machined())`, with `machined` from
-   `bd_materials.processes`), and the shop's flags in the module docstring
-   (`Check: cad model dfm "$ID" --tools 3,6,10`).
-3. Run that check after every run. The last line and the exit status are the result: `OK` (0, though
-   warnings may remain), `FAILED` (1: the part cannot be made as drawn), `NOT CHECKED` (3: something
-   was not judged, never a pass) and 2 for a refused command. Fix errors from each finding's `refs`,
-   `value` and `limit` (`--json`); fix a warning when that leaves the request intact, else report it.
-4. In the hand-off, say the process, the material the check judged with, the findings left, and that
-   the rules are general practice rather than a shop's own limits.
 
 A STEP or mesh file is checked by its own type (`cad step dfm part.step --process ...`); a mesh, for
 printing only. For a review, a shop's own limits or the result in full, read
