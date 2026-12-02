@@ -139,8 +139,8 @@ displacement), per field one of `fields.js`, Study's setup in `setup.js`, What y
 ## A field result
 
 A GLB whose meshes carry fields as a solve writes them (each a float attribute `_NAME`, and in the mesh extras
-`fields`, each `attribute`, `name`, `units`, `min`, `max`, `attribute_scale`, `no_value` where a vertex holds none and
-`parent` where the field is listed under another), under a generator that is no solve's, is a field result
+`fields`, each `attribute`, `name`, `units`, `min`, `max`, `attribute_scale` and `no_value` where a vertex holds none),
+under a generator that is no solve's, is a field result
 (`glb/fieldResult.js`, `isFieldResultMesh` in `glb/fea/generator.js`): a simulation result's surface and slices, one
 mesh each, every mesh with every field. `shown` in its extras says what its colours were painted with. Reading the
 fields, their values and recolouring by one are the FEA viewer's own, shared (`fieldResult.js`). It is shown as
@@ -154,19 +154,26 @@ UniversalAGI's platform shows a result:
 - **The colour bar** at the view's foot, just above Quick Edit's bar (`glb/FeaColourBar.jsx`): the field's name with
   its units in brackets, the colour map's swatch at its right (its list opens upward, `ColourMapPicker`), the map from
   the low end of the data to the high end with a mark where the range drawn ends inside it, and the range's two ends
-  under it, each typed (as a stress result's, above), Reset beside the title. A stress result's bar is the same, in
+  under it, each typed (as a stress result's, above) and standing under its mark, Reset beside the title; a reason an
+  entry was refused stands just over the bar. A stress result's bar is the same, in
   its own ramp, with no swatch. A range typed inside the field's own stands between two marks on the data's range.
-- **The field's dropdown** directly under the bar (`glb/FieldPicker.jsx`): it reads the field shown; its list opens
-  upward over the view and above the bar: Geometry (the part plain, no bar), then each field with the fields listed
-  under it (`fieldGroups`: a vector's parts by their axis, a coefficient by its name), the group of the field shown
-  open, a chevron opening or shutting any.
+- **The field's dropdown**, a small button centred directly under the bar (`glb/FieldPicker.jsx`): it reads the field
+  shown; its list opens upward over the view and above the bar: Geometry (the part plain and lit, no bar), then each
+  field with the fields listed under it, the group of the field shown open, a chevron opening or shutting any, the
+  chosen row tinted and marked at its left.
+- **Names and groups** are the viewer's (`glb/fea/fields.js`): the platform's names for its CFD fields and how its list
+  groups them, by the attribute a file holds each field in (`_CP` is Pressure Coefficient, under Pressure; the wall
+  shear stress's x, y, z and Cf under it), so a file written before and after read alike; any other field keeps the
+  name its file gives it.
 - **Numbers** (`formatValue` in `fieldResult.js`): the platform's rule, as many decimals as tell the range's ends
   apart, from its span, with the real minus; the bar, a typed end and the probe all use it.
 - A vertex without a value is grey. The field, the map and each field's typed range are the file's view (the
   `field` slice).
 - **Colours.** A file painted through its ramp's texture is drawn in vertex colours from its first recolouring (a
   stress result's too), its texture given way in every look and in Preview (`userData.cadVertexColors`, core's
-  `viewer/surfaceLook.js`); the maps' colours are the colours seen, so they are written linear, as vertex colours are.
+  `viewer/surfaceLook.js`); a field's colours are data (`userData.cadDataColors`), drawn unlit and not tone mapped, so
+  the colour on the part at a value is the bar's colour there; the maps' colours are written linear, as vertex colours
+  are.
 - A file whose fields or `shown` do not read is the load's alert, never a plain GLB.
 
 ## CAM results
