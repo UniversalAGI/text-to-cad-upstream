@@ -133,14 +133,17 @@ displacement), per field one of `fields.js`, Study's setup in `setup.js`, What y
   `glb/fieldResult.js`): with it in hand, the pointer resting on the model reads the field there, interpolated
   across the triangle under it from its corners' values by the point's barycentric weights (the platform's probe's
   reading), with its units and the point's X, Y and Z in the file's own coordinates and unit (as Measure reads
-  them), beside the pointer in Measure's caption (level with the point, left of it at the view's right edge) and in
-  words for a screen reader; the value in the colour bar's own number format. Its X, Y and Z are where the point is
-  on the part as solved (`restPositions`), not where the drawn deformation moved it; its value is at the load shown.
+  them), beside the pointer in Measure's caption (level with the point, left of it at the view's right edge or where
+  its right side would cover a pin's mark) and in words for a screen reader; the value in the colour bar's own number
+  format. Its X, Y and Z are where the point is on the part as solved (`restPositions`), not where the drawn
+  deformation moved it; its value is at the load shown.
   A press pins the place: a chip in Probe's row under the strip (Quick Edit's chip, as Measure lists its
-  measurements; its card the value and the place, as the caption says them) and a mark on the model with its
-  number, the whole reading beside it while the pointer rests on its chip. A pin keeps its number until its X or
-  Clear readings; it reads the field shown, whichever that is now. The row and the marks show while Probe is in hand
-  and come back with it; one Escape closes an open chip card, the next puts Probe down. Pins go with the file.
+  measurements, led by the pin's number as its mark draws it; its card the value and the place, as the caption says
+  them) and a mark on the model with its number, the whole reading beside it while the pointer is on the mark or the
+  chip, or the chip's card is open. A pin keeps its number until its X or Clear readings; after an X the keyboard is on
+  the next chip and nothing opens by itself. It reads the field shown, whichever that is now. The row and the marks
+  show while Probe is in hand and come back with it, nothing lit; one Escape closes an open chip card, the next puts
+  Probe down. Pins go with the file.
   Readings, like measurements, never go to the agent.
 - **Framing.** The camera frames a result right of the view's panel and above the colour bar
   (`runtime.framingInset`, `framingInset` in `glb/feaChrome.js`, `insetLeft` and `insetBottom` in

@@ -5,6 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
 import { chromium } from 'playwright';
+import { PNG } from 'pngjs';
+import { COLOUR_MAPS } from './colourMaps.js';
 
 // Probe on a result, end to end in a real browser: `cantilever.result.glb` (`feaRealGlb.test.ts`), a real `cad solve`
 // result, a bar 100 mm long, and `surface-fields.result.glb` (`fieldResult.test.ts`), a simulation result converter's
@@ -86,16 +88,23 @@ async function onTheBar(page, pane, along = 0.5) {
   const point = bounds.min.map((min, axis) => (axis === 2 ? bounds.max[2] : axis === 0 ? min + along * (bounds.max[0] - min) : (min + bounds.max[axis]) / 2));
   return projector(camera, box)(point);
 }
-// Probe's own layer's ink within `radius` px of a page point: what it draws beside the pointer or at a pin.
-const inkNear = (pane, [x, y], radius = 40) => pane.locator('[data-scene-probe]').evaluate((canvas, [px, py, r]) => {
+// Probe's own layer's pixels within `radius` px of a page point (RGBA, row by row): what it draws there.
+const pixelsNear = (pane, [x, y], radius) => pane.locator('[data-scene-probe]').evaluate((canvas, [px, py, r]) => {
   const rect = canvas.getBoundingClientRect();
   const scale = canvas.width / rect.width;
   const left = Math.max(0, Math.round((px - rect.left - r) * scale)), top = Math.max(0, Math.round((py - rect.top - r) * scale));
-  const data = canvas.getContext('2d').getImageData(left, top, Math.round(2 * r * scale), Math.round(2 * r * scale)).data;
-  let count = 0;
-  for (let at = 3; at < data.length; at += 4) if (data[at] > 0) count += 1;
-  return count;
+  return Array.from(canvas.getContext('2d').getImageData(left, top, Math.round(2 * r * scale), Math.round(2 * r * scale)).data);
 }, [x, y, radius]);
+// How many of those pixels have ink: what it draws beside the pointer or at a pin.
+const inkNear = async (pane, at, radius = 40) => (await pixelsNear(pane, at, radius)).filter((value, index) => index % 4 === 3 && value > 0).length;
+// Whether the pin at `at` shows its whole reading (lit), not its number alone: its words reach 80 px from the point, on
+// whichever side they stand.
+const showsWhole = async (pane, [x, y]) => await inkNear(pane, [x + 90, y], 6) + await inkNear(pane, [x - 90, y], 6) > 10;
+// Away from the part, the strip, the row and the bar: the view's bottom-left corner.
+const away = async pane => {
+  const box = await pane.locator('[aria-busy="false"] > div > canvas').first().boundingBox();
+  return [box.x + 6, box.y + box.height - 6];
+};
 // A reading in words: the field's word, its value and units, then where it is in metres.
 // The value as the colour bar writes it (its minus the real one, U+2212), the place as Measure reads a vertex.
 const readingOf = (word, units) => new RegExp(`^${word} (\u2212?[\\d.]+(?:e[-+]?\\d+)?)${units ? ` ${units}` : ''} {2}X (-?[\\d.]+) {2}Y (-?[\\d.]+) {2}Z (-?[\\d.]+) m$`);
@@ -147,7 +156,7 @@ test('a press pins the reading as a chip in Probe\'s row and a mark on the bar; 
   const row = pane.locator('[data-probe-readings]');
   await row.waitFor();
   assert.equal(await row.locator(`[aria-label="Reading 1: ${reading}"]`).count(), 1, `the chip names the reading: ${await row.textContent()}`);
-  assert.equal(await row.textContent(), reading, 'and shows it');
+  assert.equal(await row.textContent(), `1${reading}`, 'and shows it, after its number');
   await page.mouse.move(at[0], 20);
   await settle(page);
   assert.ok(await inkNear(pane, at, 12) > 20, 'the pin is drawn where it was read');
@@ -185,11 +194,157 @@ test('a pin keeps its number for its life: removing pin 2 leaves pins 1 and 3, o
   await row.locator('[aria-label^="Reading 2: "]').waitFor({ state: 'detached' });
   assert.deepEqual(await row.locator('[aria-label^="Reading "]').evaluateAll(chips => chips.map(chip => chip.getAttribute('aria-label').split(':')[0])),
     ['Reading 1', 'Reading 3'], 'pin 3 is still 3');
-  // A new pin takes a number not given before (the pointer first off the chips, so no chip's card stands over the bar).
-  await page.mouse.move(1, 1);
+  // Each chip shows its pin's number, as its mark does.
+  assert.deepEqual(await row.locator('[data-probe-number]').allTextContents(), ['1', '3'], 'the chips say 1 and 3');
+  // Pin 3's chip slid under the resting pointer: nothing opens or lights by itself. The keyboard is on chip 3, whose card
+  // opens on a press of Enter, not on focus.
+  await page.waitForTimeout(700);
+  assert.equal(await page.locator('[data-quick-edit-ref-card]').count(), 0, 'no card opened by itself');
+  assert.equal(await showsWhole(pane, pins[2].at), false, 'mark 3 shows its number alone');
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), `Reading 3: ${pins[2].reading}`, 'the keyboard on chip 3');
+  await page.keyboard.press('Enter');
+  await page.locator('[data-quick-edit-ref-card="probe-3"]').waitFor();
+  await page.keyboard.press('Escape');
   await page.locator('[data-quick-edit-ref-card]').waitFor({ state: 'detached' });
+  // A new pin takes a number not given before.
   await pinAt(page, pane, 0.35);
   await row.locator('[aria-label^="Reading 4: "]').waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test('a pin shows its whole reading while its chip is under the pointer or its card is open, or the pointer is on its mark; nothing is left lit once Probe is put down', async (t) => {
+  const { page, pane, errors } = await open(t, 'cantilever.result.glb', 1000);
+  await pane.getByRole('button', { name: 'Probe', exact: true }).click();
+  await settle(page);
+  const { at, reading } = await pinAt(page, pane, 0.5);
+  const row = pane.locator('[data-probe-readings]');
+  const chip = row.locator(`[aria-label="Reading 1: ${reading}"]`);
+  // The pointer on the chip: its card opens and its pin is lit. Two Escapes with the pointer still there: the card, then
+  // Probe. Probe again, the pointer away: pin 1 shows its number alone.
+  await chip.hover();
+  await page.locator('[data-quick-edit-ref-card="probe-1"]').waitFor();
+  assert.equal(await showsWhole(pane, at), true, 'lit with its chip under the pointer');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-quick-edit-ref-card]').waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape');
+  await row.waitFor({ state: 'detached' });
+  await page.mouse.move(...await away(pane));
+  await pane.getByRole('button', { name: 'Probe', exact: true }).click();
+  await row.waitFor();
+  await settle(page);
+  assert.equal(await showsWhole(pane, at), false, 'nothing left lit after Probe was put down');
+  // The pointer on the mark: the pin's whole reading, shown by it and said, and no caption beside the pointer.
+  await page.mouse.move(at[0] - 3, at[1]);
+  await page.mouse.move(...at);
+  const said = pane.locator('[data-probe-reading]');
+  await said.filter({ hasText: `1  ${reading}` }).waitFor({ state: 'attached' });
+  await settle(page);
+  assert.equal(await showsWhole(pane, at), true, 'lit with the pointer on its mark');
+  await page.mouse.move(...await away(pane));
+  await settle(page);
+  assert.equal(await showsWhole(pane, at), false, 'not once the pointer left it');
+  // Its card opened from the keyboard: lit while it is open.
+  await chip.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[data-quick-edit-ref-card="probe-1"]').waitFor();
+  await settle(page);
+  assert.equal(await showsWhole(pane, at), true, 'lit with its card open');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-quick-edit-ref-card]').waitFor({ state: 'detached' });
+  await settle(page);
+  assert.equal(await showsWhole(pane, at), false, 'not once it closed');
+  assert.deepEqual(errors, []);
+});
+
+test('the caption beside the pointer never covers a pinned mark: where its side would, it stands on the other', async (t) => {
+  const { page, pane, errors } = await open(t);
+  await pane.getByRole('button', { name: 'Probe', exact: true }).click();
+  await settle(page);
+  const { at } = await pinAt(page, pane, 0.6);
+  // The pointer a little left of the pin, on the bar: the caption's own side, the right, would cover the mark.
+  const near = await onTheBar(page, pane, 0.55);
+  assert.ok(at[0] - near[0] > 20 && at[0] - near[0] < 60, `the pointer ${at[0] - near[0]} px left of the pin`);
+  await page.mouse.move(near[0] - 3, near[1]);
+  await page.mouse.move(...near);
+  await pane.locator('[data-probe-reading]').filter({ hasText: READING }).waitFor({ state: 'attached' });
+  await settle(page);
+  assert.ok(await inkNear(pane, [near[0] - 60, near[1]], 6) > 10, 'the caption stands left of the pointer');
+  // Over the mark's crosshair, only its own amber: none of a caption's dark ground or its light words.
+  const pixels = await pixelsNear(pane, at, 9);
+  const caption = pixels.filter((value, index) => index % 4 === 3 && value > 150
+    && (pixels[index - 3] + pixels[index - 2] + pixels[index - 1] < 200 || Math.min(pixels[index - 3], pixels[index - 2], pixels[index - 1]) > 220)).length;
+  assert.equal(caption, 0, 'the mark uncovered');
+  assert.deepEqual(errors, []);
+});
+
+test('a pin read above the typed range says its own value, over the part drawn in the range\'s top colour there', async (t) => {
+  const { page, pane, errors } = await open(t, 'surface-fields.result.glb', 1000);
+  const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
+  for (const [end, text] of [['low', '-100'], ['high', '200']]) {
+    await bar.getByRole('textbox', { name: `Pressure ${end} end` }).click();
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  }
+  // From the nose: the stagnation point, the file's most pressure (240.31 Pa at X 0.9957 Y 0 Z 0.0461 m), faces the eye.
+  await page.evaluate(() => window.cadHarness.a.controller.setCamera({ position: [5000, 0, 0], target: [0, 0, 0], up: [0, 0, 1] }));
+  await page.waitForFunction(() => window.__cadCamera()?.settling === false);
+  await pane.getByRole('button', { name: 'Probe', exact: true }).click();
+  await settle(page);
+  const box = await pane.locator('[aria-busy="false"] > div > canvas').first().boundingBox();
+  const nose = projector(await page.evaluate(() => window.__cadCamera()), box)([995.7, 0, 46.1]);
+  await page.mouse.move(nose[0] - 3, nose[1]);
+  await page.mouse.move(...nose);
+  await page.mouse.click(...nose);
+  const row = pane.locator('[data-probe-readings]');
+  await row.waitFor();
+  const [, value] = /^Pressure (\u2212?[\d.]+) Pa$/.exec(await row.locator('[aria-label^="Reading 1: "]').evaluate(chip => chip.getAttribute('aria-label').split(': ')[1]));
+  assert.ok(Number(value) > 200, `the pin says its own value, above the range's 200: ${value}`);
+  await page.mouse.move(...await away(pane));
+  const encoded = await page.evaluate(async () => {
+    const data = new Uint8Array(await (await window.cadHarness.a.controller.capture()).arrayBuffer());
+    let binary = ''; for (const byte of data) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  });
+  const shot = PNG.sync.read(Buffer.from(encoded, 'base64'));
+  const [px, py] = [Math.round((nose[0] - box.x) * shot.width / box.width), Math.round((nose[1] - box.y) * shot.height / box.height)];
+  const drawn = [...shot.data.subarray((py * shot.width + px) * 4, (py * shot.width + px) * 4 + 3)];
+  const top = COLOUR_MAPS.find(map => map.id === 'jet').ramp.at(-1)[1].map(channel => Math.round(channel * 255));
+  assert.ok(drawn.every((channel, k) => Math.abs(channel - top[k]) <= 24), `the part there is drawn ${drawn}, the range's top colour ${top}`);
+  assert.deepEqual(errors, []);
+});
+
+test('at 420 px wide, presses on the part pin readings: three chips, each with its number, and three marks', async (t) => {
+  const { page, pane, errors } = await open(t, 'surface-fields.result.glb', 420);
+  await pane.getByRole('button', { name: 'Probe', exact: true }).click();
+  await settle(page);
+  const marks = [];
+  // Points on the body's top close together (its top is rounded: farther out the press would miss it).
+  for (const along of [0.4, 0.55, 0.7]) {
+    const at = await onTheBar(page, pane, along);
+    await page.mouse.move(at[0] - 3, at[1]);
+    await page.mouse.move(...at);
+    await pane.locator('[data-probe-reading]').filter({ hasText: readingOf('Pressure', 'Pa') }).waitFor({ state: 'attached' });
+    await page.mouse.click(...at);
+    marks.push(at);
+  }
+  const row = pane.locator('[data-probe-readings]');
+  await page.waitForFunction(() => {
+    const row = document.querySelector('[data-probe-readings]');
+    const more = row?.querySelector('[data-quick-edit-ref-more]')?.textContent.match(/\d+/)?.[0];
+    return Boolean(row) && row.querySelectorAll('[data-probe-number]').length + Number(more ?? 0) === 3;
+  });
+  // The row within the view; what it has no room for under "+N more", each with its number there too.
+  const view = await pane.boundingBox();
+  const room = await row.boundingBox();
+  assert.ok(room.x >= view.x && room.x + room.width <= view.x + view.width, 'the row within the view');
+  const more = row.locator('[data-quick-edit-ref-more]');
+  if (await more.count()) await more.click();
+  assert.deepEqual(await page.locator('[data-probe-number]').allTextContents(), ['1', '2', '3']);
+  if (await more.count()) await page.keyboard.press('Escape');
+  await page.mouse.move(...await away(pane));
+  await settle(page);
+  for (const at of marks) assert.ok(await inkNear(pane, at, 8) > 20, `a mark at ${at}`);
   assert.deepEqual(errors, []);
 });
 
@@ -238,8 +393,10 @@ test('on a simulation result, Probe reads the field shown, pressure in pascals, 
   // a place, reads it there too.
   await pane.locator('[data-field-picker]').click();
   await page.getByRole('menuitemradio', { name: 'Pressure Coefficient', exact: true }).click();
-  await page.mouse.move(at[0] - 3, at[1]);
-  await page.mouse.move(...at);
+  // Beside the pin: on its mark the pointer reads the pin.
+  const beside = await onTheBar(page, pane, 0.45);
+  await page.mouse.move(beside[0] - 3, beside[1]);
+  await page.mouse.move(...beside);
   await assert.doesNotReject(said.filter({ hasText: readingOf('Pressure Coefficient', '') }).waitFor({ state: 'attached' }), 'a reading of Pressure Coefficient');
   await assert.doesNotReject(row.getByText(/^Pressure Coefficient \u2212?[\d.]+$/).waitFor(), `the pin reads the field shown: ${await row.textContent()}`);
   assert.deepEqual(errors, []);
