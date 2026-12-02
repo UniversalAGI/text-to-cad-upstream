@@ -46,6 +46,7 @@ export default {
   "cam.realTime": "Real time",
   "cam.stepPerSecond": "One operation a second",
   "fea.study": "Study",
+  "fea.result": "Result",
   "fea.parts": "Parts",
   "fea.part": "Part",
   "fea.whatYouSee": "What you see",

@@ -134,7 +134,7 @@ it('puts the field and deformation in Study, the view panel\'s, and on the view 
 it('the field switch recolours the mesh and changes the bar\'s field and range', () => {
   const { mesh, container } = mount(RESULT);
   const stress = colourBytes(mesh);
-  expect(stress.slice(0, 4)).toEqual([13, 26, 230, 255]);
+  expect(stress.slice(0, 4)).toEqual([1, 3, 201, 255]);
   act(() => { fireEvent.click(screen.getByRole('combobox', { name: 'Result field' })); });
   act(() => { fireEvent.click(screen.getByRole('option', { name: 'Displacement' })); });
   expect(colourBytes(mesh)).not.toEqual(stress);
@@ -174,10 +174,10 @@ it('a GLB that is not a result has no colour bar, no Study and its colours untou
   expect(colourBytes(mesh).every(byte => byte === 7)).toBe(true);
 });
 
-it('the colour bar stands on Preview\'s playbar line, and a stored scale is held to the slider\'s range', () => {
+it('the colour bar stands just above Quick Edit\'s bar (on Preview\'s playbar line without one), and a stored scale is held to the slider\'s range', () => {
   const stored = writeFileView({ renderer: { fea: { field: null, scale: 9999 } }, signatures: { fea: '_von_mises,_displacement:10' } });
   const { container, mesh } = mount(RESULT, stored);
-  expect((container.querySelector('[aria-label$="colour bar"]')!.parentElement as HTMLElement).style.bottom).toBe('1rem');
+  expect((container.querySelector('[aria-label$="colour bar"]')!.parentElement as HTMLElement).style.bottom).toBe('var(--cad-quick-edit-reserve, 1rem)');
   // The slider tops out at four times the file's own 10x.
   expect(mesh.geometry.getAttribute('position').getZ(2)).toBeCloseTo(0.06, 6);
 });

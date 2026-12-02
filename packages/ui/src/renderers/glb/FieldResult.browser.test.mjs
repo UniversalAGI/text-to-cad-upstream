@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { harnessBundle } from '../harness/bundle.mjs';
+import { chromium } from 'playwright';
+import { PNG } from 'pngjs';
+
+// A field result end to end in a real browser (`fieldResult.js`, `useFieldResult.jsx`): a simulation result
+// converter's real quick look of a body's surface fields (`surface-fields.result.glb`, `fieldResult.test.ts` says
+// what it holds) opens with the colour bar a stress result has, naming the field shown, its range and units, and
+// Result, whose field select lists every field the file holds; picking one recolours the part and its bar. A real
+// stress result (`cantilever.result.glb`) is drawn by the FEA viewer as it was, its bar just above Quick Edit's.
+const FIXTURES = new URL('./__tests__/', import.meta.url);
+const FILES = {
+  'fields.glb': readFileSync(new URL('surface-fields.result.glb', FIXTURES)),
+  'stress.glb': readFileSync(new URL('cantilever.result.glb', FIXTURES)),
+};
+const FIELDS = ['Pressure', 'Cp', 'WallShearStress', 'WallShearStress_X', 'WallShearStress_Y', 'WallShearStress_Z', 'Cf'];
+
+// The panel opens by itself from 872px of view (`viewer-ux.md`, The panel): 1000 wide, so a field result opens on Result.
+const HARNESS_SIZE = '<style>#root > div { width: 1000px !important; height: 560px !important; }</style>';
+let server, browser;
+before(async () => {
+  const { bundle } = await harnessBundle();
+  const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
+  server = createServer((request, response) => {
+    const url = new URL(request.url, 'http://test');
+    const root = url.pathname.split('/')[1];
+    const name = url.pathname.split('/').pop();
+    if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
+    else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
+    else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({ documents: Object.entries(FILES).map(([file, data]) => (
+        { kind: 'glb', file: `/models/${file}`, url: `/${file}`, hash: `${root}-${file}`, bytes: data.length })).map(entry => ({ entry, revision: entry.hash })) }));
+    } else if (url.pathname.endsWith('/api/v1/server')) {
+      response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' }));
+    } else if (FILES[name]) {
+      response.setHeader('Content-Type', 'model/gltf-binary'); response.end(FILES[name]);
+    } else {
+      response.setHeader('Content-Type', 'text/html');
+      response.end(`<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`);
+    }
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  browser = await chromium.launch({ headless: true, args: (process.platform === 'darwin' && process.env.CAD_TEST_SWIFTSHADER !== '1')
+    ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+});
+after(async () => {
+  await browser?.close();
+  if (server) await new Promise(resolve => server.close(resolve));
+});
+
+async function open(t, file) {
+  const page = await browser.newPage({ viewport: { width: 1000, height: 560 }, deviceScaleFactor: 1 });
+  t.after(() => page.close());
+  page.setDefaultTimeout(20000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => { window.Worker = undefined; });
+  await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&scheme=light&background=light`);
+  const pane = page.getByTestId('one');
+  await pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
+  return { page, errors, pane };
+}
+
+// The bar's words: the field, its low end, its high end with its units.
+const barText = bar => bar.locator('span').allInnerTexts();
+// The viewport's own pixels, without any chrome over them.
+async function capture(page) {
+  const encoded = await page.evaluate(async () => {
+    const blob = await window.cadHarness.a.controller.capture();
+    const data = new Uint8Array(await blob.arrayBuffer());
+    let binary = ''; for (const byte of data) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  });
+  return PNG.sync.read(Buffer.from(encoded, 'base64'));
+}
+const differing = (a, b) => {
+  let count = 0;
+  for (let at = 0; at < a.data.length; at += 4) if (Math.abs(a.data[at] - b.data[at]) + Math.abs(a.data[at + 1] - b.data[at + 1]) + Math.abs(a.data[at + 2] - b.data[at + 2]) > 24) count += 1;
+  return count;
+};
+// A frame drawn since the last one read: the capture changes once the view has drawn the field chosen.
+async function changedFrom(page, before) {
+  for (let tries = 0; tries < 50; tries += 1) {
+    const now = await capture(page);
+    if (differing(before, now) > 0) return now;
+    await page.waitForTimeout(100);
+  }
+  return capture(page);
+}
+async function pick(page, pane, field) {
+  await pane.getByRole('combobox', { name: 'Result field' }).click();
+  await page.getByRole('option', { name: field, exact: true }).click();
+}
+
+test('a field result opens on the field it was painted with: its colour bar names it with its range and units, and Result lists every field', async (t) => {
+  const { page, errors, pane } = await open(t, 'fields.glb');
+  const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
+  await bar.waitFor();
+  assert.deepEqual(await barText(bar), ['Pressure', '-306', '240 Pa']);
+  const result = pane.getByRole('tabpanel', { name: 'Result' });
+  await result.waitFor();
+  assert.equal(await result.getByRole('combobox', { name: 'Result field' }).innerText(), 'Pressure');
+  await result.getByRole('combobox', { name: 'Result field' }).click();
+  assert.deepEqual(await page.getByRole('option').allInnerTexts(), FIELDS);
+  await page.keyboard.press('Escape');
+  // No Study: a field result has no study. Quick Edit's bar covers none of the colour bar.
+  assert.equal(await pane.getByRole('tabpanel', { name: 'Study' }).count(), 0);
+  const [box, quickEdit] = [await bar.boundingBox(), await pane.locator('[data-quick-edit]').boundingBox()];
+  assert.ok(box.y + box.height <= quickEdit.y, 'above Quick Edit');
+  assert.deepEqual(errors, []);
+});
+
+test('picking a field recolours the part and its colour bar; Cp, Pressure over the dynamic pressure, draws Pressure\'s colours', async (t) => {
+  const { page, errors, pane } = await open(t, 'fields.glb');
+  await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
+  const pressure = await capture(page);
+  await pick(page, pane, 'WallShearStress');
+  const shear = pane.getByRole('group', { name: 'WallShearStress colour bar' });
+  await shear.waitFor();
+  assert.deepEqual(await barText(shear), ['WallShearStress', '0.0452', '3.54 Pa']);
+  const drawn = await changedFrom(page, pressure);
+  const share = differing(pressure, drawn) / (drawn.width * drawn.height);
+  assert.ok(share > 0.02, `the part recoloured: ${(share * 100).toFixed(1)}% of the view changed`);
+  await pick(page, pane, 'Cp');
+  const cp = pane.getByRole('group', { name: 'Cp colour bar' });
+  await cp.waitFor();
+  assert.deepEqual(await barText(cp), ['Cp', '-1.25', '0.981']);
+  assert.ok(differing(pressure, await changedFrom(page, drawn)) / (drawn.width * drawn.height) < 0.002, 'Cp draws as Pressure does');
+  assert.deepEqual(errors, []);
+});
+
+test('a stress result is the FEA viewer\'s: Study, Stress on its colour bar just above Quick Edit, no Result; its field select recolours it', async (t) => {
+  const { page, errors, pane } = await open(t, 'stress.glb');
+  const bar = pane.getByRole('group', { name: 'von Mises stress colour bar' });
+  await bar.waitFor();
+  assert.equal(await bar.locator('[data-fea-field]').innerText(), 'Stress');
+  await pane.getByRole('tabpanel', { name: 'Study' }).waitFor();
+  assert.equal(await pane.getByRole('tabpanel', { name: 'Result' }).count(), 0);
+  const [box, quickEdit] = [await bar.boundingBox(), await pane.locator('[data-quick-edit]').boundingBox()];
+  assert.ok(box.y + box.height <= quickEdit.y, 'above Quick Edit');
+  // Its file paints stress through its ramp's texture: Displacement is drawn in its own colours, red at the free end.
+  const stress = await capture(page);
+  await pick(page, pane, 'Displacement');
+  await pane.getByRole('group', { name: 'displacement colour bar' }).waitFor();
+  const drawn = await changedFrom(page, stress);
+  const share = differing(stress, drawn) / (drawn.width * drawn.height);
+  assert.ok(share > 0.02, `the part recoloured: ${(share * 100).toFixed(1)}% of the view changed`);
+  assert.deepEqual(errors, []);
+});

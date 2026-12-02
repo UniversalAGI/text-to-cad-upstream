@@ -42,6 +42,9 @@ import { resolveMaterialFillBaseColor, shapeSourceColor } from "./surfaceMateria
 // reflecting the scene's environment; in every other look (a fill, X-ray, Flat) it wears the
 // look's finish like any other surface.
 //
+// A mesh marked `userData.cadVertexColors` is drawn in the vertex colours a renderer writes over it from then on (a
+// results viewer recolouring a field its file painted through a ramp texture), its texture given way, in every look.
+//
 // Colour modes are the material settings' own: `overrideSourceColors` paints every
 // part with a fill (one colour, or the palette cycled per mesh: in traversal
 // order, or at the place a mesh names in `userData.cadFillIndex`); otherwise a
@@ -175,11 +178,13 @@ export function createSurfaceLook(THREE, root) {
     const finishes = look?.finishes !== false;
     for (const entry of slots) {
       const { lit, authored } = entry;
+      const ownColors = entry.mesh.userData?.cadVertexColors === true;
+      const vertexColors = ownColors || authored.vertexColors;
       const sourceColored = lit.userData?.cadSourceColor !== false;
       const filled = forceFill || (!authoredLook && !sourceColored);
       const fillIndex = settings.cycleColors === true ? entry.fillIndex : 0;
       let color = filled ? resolveMaterialFillBaseColor(THREE, settings, fillIndex)
-        : authoredLook || authored.vertexColors ? authored.color
+        : authoredLook || vertexColors ? authored.color
           : shapeSourceColor(THREE, authored.color, settings);
       if (power !== 1 && (filled || !finishes || lit.userData?.cadAuthoredFinish !== true)) {
         color = new THREE.Color(color.r ** power, color.g ** power, color.b ** power);
@@ -190,8 +195,8 @@ export function createSurfaceLook(THREE, root) {
       const opacity = clamp01((drawsTransmission ? authored.opacity : authored.previewOpacity ?? authored.opacity) * opacityScale, 1);
       const depthWrite = authored.transparent ? authored.depthWrite : opacity >= 0.999;
       const next = {
-        map: forceFill ? null : authored.map,
-        vertexColors: forceFill ? false : authored.vertexColors,
+        map: forceFill || ownColors ? null : authored.map,
+        vertexColors: forceFill ? false : vertexColors,
         side: authoredLook ? authored.side : THREE.DoubleSide,
         transparent: authored.transparent || opacity < 0.999,
         opacity,

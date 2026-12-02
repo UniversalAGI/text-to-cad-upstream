@@ -21,19 +21,17 @@
  * cadgen writes it, does not read (`readFeaResult` throws): nothing here stands in for what the file should hold. The words the viewer says are in `fea/`: `checkKinds.js` (each check kind's),
  * `fields.js` (each field's), `setup.js` (Study's setup) and `controls.js` (What you see's controls).
  * GLTFLoader lower-cases custom attribute names and copies extras into
- * `userData`, which is what is read here.
+ * `userData`, which is what is read here. The fields, their values and recolouring by one are
+ * what every result with fields shares (`fieldResult.js`).
  *
  * The colour is the ramp's texture read at each vertex's ramp coordinate (`TEXCOORD_0`, 0.11's
  * `result.glb`), or baked vertex colours (`COLOR_0`, the 0.10 line's `.fea.glb`).
  *
- * Everything is in-place on the loaded geometry: recolouring rewrites the
- * `color` bytes (a textured result trades its texture for them on its first recolouring), re-scaling the deformation rewrites `position` from the
- * file's own positions and displacement vector. The originals are kept on
- * the mesh so any scale or field can be chosen in any order, and a request
- * for what is already shown does nothing.
+ * Re-scaling the deformation rewrites `position`, in place on the loaded geometry, from the
+ * file's own positions and displacement vector. The originals are kept on the mesh so any scale
+ * can be chosen in any order, and a request for what is already shown does nothing.
  */
-import { BufferAttribute, Raycaster } from "three";
-import { clamp } from "@cad/core/common/numbers.js";
+import { Raycaster } from "three";
 import { FEA_CHECK_KINDS, checkLabel, checkLine, checkTitle, loadCaption } from "./fea/checkKinds.js";
 import { flooredFactor, plainNumber } from "./fea/numbers.js";
 import { SETUP_GROUPS, detailRows, faceLabel, facePartIndex, faceSummary, isRoller, loadWords, spaced, wholeRefs } from "./fea/setup.js";
@@ -44,52 +42,11 @@ import { english } from "../../i18n/core.js";
 export { FIELD_WORDS } from "./fea/fields.js";
 export { faceLabel, faceTitle, forceDirection } from "./fea/setup.js";
 import { isFeaGenerator } from "./fea/generator.js";
+import { readFields, readRamp, vertexIndex } from "./fieldResult.js";
 
 
 /** The deformation's own attribute: the displacement the file baked into its positions. */
 export const DISPLACEMENT = "_displacement";
-
-/** RGB in [0, 1] for t in [0, 1], piecewise linear between the ramp's stops (the file's `ramp`). */
-export function feaRamp(t, stops) {
-  const x = clamp(Number(t) || 0, 0, 1);
-  for (let i = 1; i < stops.length; i += 1) {
-    const [t1, c1] = stops[i];
-    if (x <= t1) {
-      const [t0, c0] = stops[i - 1];
-      const f = t1 === t0 ? 0 : (x - t0) / (t1 - t0);
-      if (f >= 1) return [...c1];
-      return [c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f];
-    }
-  }
-  return [...stops[stops.length - 1][1]];
-}
-
-/** The CSS gradient of the ramp, low at the start, for a colour bar. */
-export function feaRampGradient(stops, direction = "to right") {
-  const parts = stops.map(([t, [r, g, b]]) =>
-    `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}) ${Math.round(t * 100)}%`);
-  return `linear-gradient(${direction}, ${parts.join(", ")})`;
-}
-
-/** 256 RGB byte triples of the ramp: one lookup per vertex instead of an interpolation. */
-function rampTable(stops) {
-  const table = new Uint8Array(256 * 3);
-  for (let i = 0; i < 256; i += 1) {
-    const [r, g, b] = feaRamp(i / 255, stops);
-    table[i * 3] = Math.round(r * 255);
-    table[i * 3 + 1] = Math.round(g * 255);
-    table[i * 3 + 2] = Math.round(b * 255);
-  }
-  return table;
-}
-
-/** The colour ramp the writer coloured the file with: two stops or more, each a position and an RGB triple. */
-function readRamp(raw) {
-  const valid = Array.isArray(raw) && raw.length >= 2 && raw.every((stop) =>
-    Array.isArray(stop) && Number.isFinite(stop[0]) && Array.isArray(stop[1]) && stop[1].length === 3 && stop[1].every(Number.isFinite));
-  if (!valid) throw new Error("The FEA result has no colour ramp in its extras.");
-  return raw;
-}
 
 const isVector = (value) => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 const finiteOrNull = (value) => (Number.isFinite(value) ? Number(value) : null);
@@ -240,6 +197,8 @@ export function resultSourcePath(glbPath, document) {
 /** A finding's `ref` as a selector in the prompt grammar: the token's leading "#" is not part of it. */
 export const findingSelector = (ref) => String(ref).replace(/^#/, "");
 
+const FEA_RESULT = "The FEA result";
+
 /**
  * The FEA result a loaded glTF scene root carries (a mesh `cad fea` generated), or null for any other GLB.
  * Throws for a result without anything cadgen always writes: the viewer says so rather than show less than the
@@ -258,18 +217,7 @@ export function readFeaResult(root) {
     if (!isFeaGenerator(extras.generator)) {
       return;
     }
-    if (!(Array.isArray(extras.fields) && extras.fields.length)) throw new Error("The FEA result has no fields in its extras.");
-    const fields = extras.fields.map((field) => {
-      if (!(named(field?.attribute) && named(field.name) && typeof field.units === "string" && Number.isFinite(field.min)
-        && Number.isFinite(field.max) && Number.isFinite(field.attribute_scale) && field.attribute_scale > 0)) {
-        throw new Error(`The FEA result's field ${field?.attribute} has no name, units, range or scale.`);
-      }
-      if (!object.geometry.getAttribute(field.attribute.toLowerCase())) {
-        throw new Error(`The FEA result's field ${field.attribute} is not on its geometry.`);
-      }
-      return { attribute: field.attribute.toLowerCase(), name: field.name, units: field.units, min: field.min, max: field.max,
-        attributeScale: field.attribute_scale };
-    });
+    const fields = readFields(object, FEA_RESULT);
     if (!(fields.some((field) => field.attribute === "_von_mises") && fields.some((field) => field.attribute === DISPLACEMENT))) {
       throw new Error("The FEA result has no von Mises or displacement field.");
     }
@@ -300,7 +248,7 @@ export function readFeaResult(root) {
       deformationScale: extras.deformation_scale,
       safetyFactor: extras.safety_factor,
       fields,
-      ramp: readRamp(extras.ramp),
+      ramp: readRamp(extras.ramp, FEA_RESULT),
       study: readStudy(extras.study),
       faces: faceRefs(extras.faces, "faces"),
       parts,
@@ -316,117 +264,18 @@ export function readFeaResult(root) {
 /** A material the writer coloured by its ramp's texture: one material, its colour map set. */
 const rampTextured = (material) => Boolean(material && !Array.isArray(material) && material.map);
 
-/**
- * The vertex colours a result coloured by its ramp's texture is drawn in from here on: a texture read at one ramp
- * coordinate per vertex cannot tint a chosen face, so its material's texture gives way to colours the view writes.
- */
-function ownColours(mesh) {
-  const color = new BufferAttribute(new Uint8Array(mesh.geometry.getAttribute("position").count * 4), 4, true);
-  mesh.geometry.setAttribute("color", color);
-  mesh.material.map = null;
-  mesh.material.vertexColors = true;
-  mesh.material.needsUpdate = true;
-  return color;
-}
-
-/** The file's own positions, each field's values once read, and what is currently shown, kept on the mesh. */
-function shown(mesh) {
+/** The file's own positions and the deformation scale drawn now, kept on the mesh. */
+function deformed(mesh) {
   let kept = mesh.userData.__fea;
   if (!kept) {
-    kept = { position: Float32Array.from(mesh.geometry.getAttribute("position").array), values: {}, field: null, scale: null };
+    kept = { position: Float32Array.from(mesh.geometry.getAttribute("position").array), scale: null };
     mesh.userData.__fea = kept;
   }
   return kept;
 }
 
 /** The positions the file wrote (its own deformation scale baked in), whatever is drawn now. */
-export const filePositions = (mesh) => shown(mesh).position;
-
-/** A field's values, read from the geometry once: a ramp playing recolours every frame. */
-function keptValues(mesh, field) {
-  const kept = shown(mesh);
-  if (!kept.values[field.attribute]) kept.values[field.attribute] = fieldValues(mesh, field);
-  return kept.values[field.attribute];
-}
-
-/** The scalar value per vertex of a field: the attribute itself, or a vector's magnitude, in the field's units. */
-export function fieldValues(mesh, field) {
-  const { count, itemSize: size, array } = mesh.geometry.getAttribute(field.attribute);
-  const out = new Float32Array(count);
-  const scale = field.attributeScale;
-  for (let i = 0; i < count; i += 1) {
-    if (size === 1) {
-      out[i] = array[i] * scale;
-    } else {
-      let sum = 0;
-      for (let k = 0; k < size; k += 1) {
-        const v = array[i * size + k];
-        sum += v * v;
-      }
-      out[i] = Math.sqrt(sum) * scale;
-    }
-  }
-  return out;
-}
-
-// What a chosen face is tinted toward: no colour of the ramp, two thirds of the way, so a chosen face
-// reads at the ramp's blue end and its red end alike while its stress still shows through.
-const HIGHLIGHT = Object.freeze([255, 64, 242]);
-const HIGHLIGHT_BLEND = 0.68;
-// A chosen joint also tints the two parts it joins, lightly: the interface faces sit hidden between them.
-const SOFT_BLEND = 0.3;
-
-/** A per-vertex index the file writes: the face each vertex lies on (`_face`), the part it belongs to (`_part`, an
- * assembly's alone: null for one part). `readFeaResult` refuses a result without the ones it has. */
-function vertexIndex(mesh, name) {
-  return mesh.geometry.getAttribute(name)?.array ?? null;
-}
-
-/**
- * Rewrite the mesh's vertex colours from one field over `[field.min, field.max]`, with the
- * vertices of the faces in `highlight` (indices into the result's `faces`) and of the parts in
- * `parts` (indices into its `parts`) tinted, and the parts in `softParts` tinted lightly (a joint's
- * two parts; its interface faces keep the full tint). `scaling`, for a load other than the solved
- * one: the values are drawn at `valueScale` times their own and the ramp spans `rangeScale` times the
- * field's range (both the load scale; while a load ramp plays the values climb toward the range).
- * Returns true when the colours changed; false when that field and tint were already shown.
- */
-export function recolorByField(mesh, field, ramp, highlight = null, parts = null, softParts = null,
-  { valueScale = 1, rangeScale = 1 } = {}) {
-  const color = mesh.geometry.getAttribute("color") ?? ownColours(mesh);
-  const values = keptValues(mesh, field);
-  const kept = shown(mesh);
-  const faces = vertexIndex(mesh, "_face");
-  const tinted = highlight?.length ? new Set(highlight) : null;
-  const partOf = vertexIndex(mesh, "_part");
-  const tintedParts = partOf && parts?.length ? new Set(parts) : null;
-  const lightParts = partOf && softParts?.length ? new Set(softParts) : null;
-  const sorted = (set) => (set ? [...set].sort((a, b) => a - b).join(",") : "");
-  const key = `${field.attribute}x${valueScale}/${rangeScale}|${sorted(tinted)}|${sorted(tintedParts)}|${sorted(lightParts)}`;
-  if (kept.field === key) {
-    return false;
-  }
-  const table = rampTable(ramp);
-  const low = field.min * rangeScale;
-  const span = (field.max - field.min) * rangeScale;
-  const stride = color.itemSize;
-  const bytes = color.array;
-  for (let i = 0; i < values.length; i += 1) {
-    const t = span > 0 ? clamp((values[i] * valueScale - low) / span, 0, 1) : 0;
-    const entry = Math.round(t * 255) * 3;
-    const base = i * stride;
-    const tint = (tinted !== null && tinted.has(Math.round(faces[i]))) || (tintedParts !== null && tintedParts.has(Math.round(partOf[i])));
-    const blend = tint ? HIGHLIGHT_BLEND : lightParts !== null && lightParts.has(Math.round(partOf[i])) ? SOFT_BLEND : 0;
-    for (let k = 0; k < 3; k += 1) {
-      const own = table[entry + k];
-      bytes[base + k] = blend ? Math.round(own + (HIGHLIGHT[k] - own) * blend) : own;
-    }
-    if (stride > 3) bytes[base + 3] = 255;
-  }
-  color.needsUpdate = true;
-  kept.field = key;
-  return true;
-}
+export const filePositions = (mesh) => deformed(mesh).position;
 
 /**
  * Show the displacement at `scale` times its true size. The file's positions
@@ -438,7 +287,7 @@ export function applyDeformation(mesh, scale, baseScale) {
   const geometry = mesh.geometry;
   const position = geometry.getAttribute("position");
   const displacement = geometry.getAttribute(DISPLACEMENT);
-  const kept = shown(mesh);
+  const kept = deformed(mesh);
   const wanted = Number(scale) || 0;
   if (kept.scale === wanted || (kept.scale === null && wanted === (Number(baseScale) || 0))) {
     kept.scale = wanted;
@@ -478,17 +327,6 @@ const scaledFactor = (factor, loadScale) => {
   const scaled = factor / loadScale;
   return Number.isFinite(scaled) ? scaled : null;
 };
-
-/** A colour bar end's text: enough figures to tell the values apart, no more. */
-export function formatValue(value) {
-  const v = Number(value) || 0;
-  if (v === 0) return "0";
-  const magnitude = Math.abs(v);
-  if (magnitude >= 100) return v.toFixed(0);
-  if (magnitude >= 10) return v.toFixed(1);
-  if (magnitude >= 1) return v.toFixed(2);
-  return v.toPrecision(3);
-}
 
 /** A part's row detail: its material and what it holds ("yields" under a factor of 1), at `loadScale` times the load. */
 function partDetail(part, loadScale) {

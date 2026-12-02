@@ -39,6 +39,7 @@ export default {
   "cam.realTime": "即時",
   "cam.stepPerSecond": "每秒一道工序",
   "fea.study": "分析",
+  "fea.result": "結果",
   "fea.parts": "零件",
   "fea.part": "零件",
   "fea.whatYouSee": "顯示內容",

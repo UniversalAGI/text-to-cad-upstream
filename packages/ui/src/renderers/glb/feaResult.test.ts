@@ -1,10 +1,11 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, Ray, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Group, Mesh, Ray, SRGBColorSpace, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import {
-  applyDeformation, deformationRange, faceLabel, faceTitle, faceRole, feaControls, feaRamp, fieldValues, forceDirection,
-  feaVerdict, formatValue, pickFace, readFeaResult, partRows, recolorByField, resultSourcePath, weakestPartIndex,
+  applyDeformation, deformationRange, faceLabel, faceTitle, faceRole, feaControls, forceDirection,
+  feaVerdict, pickFace, readFeaResult, partRows, resultSourcePath, weakestPartIndex,
   studySections, facePromptSummary
 } from './feaResult.js';
+import { feaRamp, fieldValues, formatValue, recolorByField } from './fieldResult.js';
 import { translator } from '../../i18n/core.js';
 
 // The writer's colour ramp (cadgen `_internal/fea/outputs.py` RAMP), as every result carries it: blue -> red.
@@ -195,8 +196,9 @@ describe('fields on the geometry', () => {
     expect(recolorByField(mesh, vm, RAMP)).toBe(true);
     expect(recolorByField(mesh, vm, RAMP)).toBe(false);  // already shown
     const bytes = Array.from(mesh.geometry.getAttribute('color').array as Uint8Array);
-    expect(bytes.slice(0, 4)).toEqual([13, 26, 230, 255]);   // 0 MPa: blue
-    expect(bytes.slice(8, 12)).toEqual([230, 20, 13, 255]);  // 100 MPa: red
+    // Linear, as vertex colours are: the ramp's blue and red as seen (sRGB) are these.
+    expect(bytes.slice(0, 4)).toEqual([1, 3, 201, 255]);   // 0 MPa: blue
+    expect(bytes.slice(8, 12)).toEqual([201, 2, 1, 255]);  // 100 MPa: red
     expect(mesh.geometry.getAttribute('color').version).toBeGreaterThan(0);
   });
 
@@ -560,8 +562,8 @@ describe('a load other than the solved one', () => {
 /** The ramp's colour (with alpha) for a stress over the 47.3 MPa range. */
 function solvedAt(field: any, value: number) {
   // The byte table rounds t to 1/255 first.
-  const [r, g, b] = feaRamp(Math.round(Math.min(1, value / field.max) * 255) / 255, RAMP);
-  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255), 255];
+  const linear = new Color().setRGB(...feaRamp(Math.round(Math.min(1, value / field.max) * 255) / 255, RAMP) as [number, number, number], SRGBColorSpace);
+  return [Math.round(linear.r * 255), Math.round(linear.g * 255), Math.round(linear.b * 255), 255];
 }
 
 describe('the verdict', () => {

@@ -70,6 +70,21 @@ test("colour modes: a single colour and a per-mesh palette override source colou
   assert.equal(a.material.map, texture);
 });
 
+test("a mesh marked to draw its vertex colours gives its texture way to them in every look, authored and Flat included", () => {
+  const { root, a, b, texture } = scene();
+  const look = createSurfaceLook(THREE, root);
+  a.userData.cadVertexColors = true;
+  for (const next of [null, { materialSettings: INSPECT, authored: false, surface: { style: "shaded", opacity: 1 } },
+    { materialSettings: INSPECT, authored: false, surface: { style: "flat", opacity: 1 } }]) {
+    look.apply(next);
+    assert.deepEqual([a.material.map, a.material.vertexColors], [null, true]);
+    assert.deepEqual([b.material.map, b.material.vertexColors], [texture, false], "an unmarked mesh keeps its texture");
+  }
+  // A fill paints over it as over any source colour.
+  look.apply({ materialSettings: { ...INSPECT, overrideSourceColors: true }, authored: false, surface: { style: "shaded", opacity: 1 } });
+  assert.deepEqual([a.material.map, a.material.vertexColors], [null, false]);
+});
+
 test("a mesh that names its place in the palette takes that colour, whatever the traversal order", () => {
   const { root, a, b, c } = scene();
   [a, b, c].forEach((mesh, index) => { mesh.userData.cadFillIndex = 2 - index; });

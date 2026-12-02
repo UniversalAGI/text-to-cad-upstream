@@ -101,7 +101,7 @@ it('the Load ramp in preview climbs the colours and the deformation from no load
   act(() => { fireEvent.click(screen.getByRole('tab', { name: 'Animation' })); });
   act(() => { fireEvent.click(screen.getByRole('button', { name: 'Play animation' })); });
   // The ramp starts with no load on: the colours at the ramp's low end, the part at rest.
-  expect(vertex2()).toEqual([13, 26, 230]);
+  expect(vertex2()).toEqual([1, 3, 201]);
   expect(z2()).toBeCloseTo(0, 6);
   const seen = [vertex2()];
   for (const ms of [500, 1000, 1500]) { frame(ms); seen.push(vertex2()); }

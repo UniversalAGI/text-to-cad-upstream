@@ -7,8 +7,9 @@
  * `colourBarCover`, `panelInset`, `framingInset`).
  */
 
-// The line the colour bar stands on over the view's bottom edge: Preview's playbar's (`PreviewPlaybar.jsx`, `bottom-4`).
-export const FEA_BOTTOM_LINE = "1rem";
+// The line the colour bar stands on over the view's bottom edge: just above Quick Edit's bar where it stands (its
+// measured top, `--cad-quick-edit-reserve`, `ViewFrame.jsx`), else Preview's playbar's (`PreviewPlaybar.jsx`, `bottom-4`).
+export const FEA_BOTTOM_LINE = "var(--cad-quick-edit-reserve, 1rem)";
 
 /**
  * What the tool strip and its open panels cover, in the viewport host's own pixels: one `{ left, top, right,

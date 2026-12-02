@@ -17,6 +17,7 @@ import { useDeclinedSelectReference, workspaceLoadAlert } from "../workspace/use
 import { useCamChrome, useCamResult } from "./cam/useCamResult.jsx";
 import { GlbResultFile } from "./resultFile.jsx";
 import { GLB_DECLINED_LIVE_COMMANDS, GLB_TOOL, GLB_TOOL_MODES } from "./tools.js";
+import { useFieldResult } from "./useFieldResult.jsx";
 import { useGlbAnimation } from "./useGlbAnimation.js";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useI18n } from "@cad/ui/i18n";
@@ -26,14 +27,16 @@ const NO_REFERENCES = Object.freeze([]);
 const EXPLODE_OFF = Object.freeze({ exploded: { enabled: false, amount: 0 } });
 const CLIP_OFF = Object.freeze({ clip: { enabled: false, axis: "x", invert: false } });
 
-function GlbSurface({ view, document, loaded, cam: { cv, job } }) {
+function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
   const { t } = useI18n();
   const scene = loaded.scene;
-  const loadAlert = useMemo(() => workspaceLoadAlert({
-    catalogError: document.catalogError, error: loaded.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
-  }), [document.catalogError, loaded.error, document.modelKey, scene, t]);
-
   const shellRef = useRef(null);
+  // A field result's field, Result and colour bar; one that does not read is the load's alert.
+  const fieldResult = useFieldResult({ fv: fields, scene, view, shellRef });
+  const loadAlert = useMemo(() => workspaceLoadAlert({
+    catalogError: document.catalogError, error: loaded.error || fieldResult.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
+  }), [document.catalogError, loaded.error, fieldResult.error, document.modelKey, scene, t]);
+
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
   // A CAM result's job, its Show rows and the row chosen in Job; its Simulate routines join the file's own.
@@ -101,8 +104,8 @@ function GlbSurface({ view, document, loaded, cam: { cv, job } }) {
     features, toolModes: GLB_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
     animation: routine, live, escape, deleteSelection: measure.removeSelected,
-    // A CAM result's Show rows and hidden operations, its slice of the file's view.
-    rendererState: camResult.rendererState
+    // A CAM result's Show rows and hidden operations, or a field result's field: its slice of the file's view.
+    rendererState: camResult.rendererState || fieldResult.rendererState
   });
   shellRef.current = shell;
   useDeclinedSelectReference(document);
@@ -121,10 +124,12 @@ function GlbSurface({ view, document, loaded, cam: { cv, job } }) {
 
   // ---- Preview: its own scene, the editor's sibling over its geometry, and its own routine ---
   // A CAM result's drawing (`camView.jsx`) is the tools view's, beside the scene, never in it: Preview shows the part
-  // as the view had it, with the file's own routines (none).
+  // as the view had it, with the file's own routines (none). A field result's colour bar is Preview's too.
   const previewScene = usePreviewScene(scene, previewing);
   const previewAnimation = useGlbAnimation(previewScene?.document || null, () => shell.frame.previewViewRef.current?.requestRender?.());
-  const previewView = useMemo(() => ({ scene: previewScene, animation: previewAnimation }), [previewScene, previewAnimation]);
+  const fieldBar = fieldResult.previewOverlay;
+  const previewView = useMemo(() => ({ scene: previewScene, animation: previewAnimation,
+    ...(fieldBar ? { overlay: () => fieldBar(Boolean(previewAnimation)) } : {}) }), [previewScene, previewAnimation, fieldBar]);
 
   // Export converts the file shown to the other two mesh kinds: its path names it and the bytes on
   // screen (their catalog hash) are its revision; the server refuses a file that has changed since.
@@ -171,8 +176,12 @@ function GlbSurface({ view, document, loaded, cam: { cv, job } }) {
   // of one node has its one row, and one with no node its one row too, the file's, which picks nothing.
   const tree = useMemo(() => (scene ? scene.nodeTree?.length ? scene.nodeTree : [{ id: "file", label: view.file.name, part: null, children: [] }] : null),
     [scene, view.file.name]);
-  const sidebar = <SceneTreeSection tree={tree} selection={selection} active={!previewing}
-    onPick={() => { if (shellRef.current?.toolMode !== GLB_TOOL.SELECT) shellRef.current?.selectTool(GLB_TOOL.SELECT); }} />;
+  // A field result's Result is its first tab, over the tree.
+  const sidebar = <>
+    {fieldResult.panel}
+    <SceneTreeSection tree={tree} selection={selection} active={!previewing}
+      onPick={() => { if (shellRef.current?.toolMode !== GLB_TOOL.SELECT) shellRef.current?.selectTool(GLB_TOOL.SELECT); }} />
+  </>;
   // What is picked, as the frame reads it: the hover tip, and the chips' cards' rows.
   const described = useSceneDescribe(scene);
   const inspect = useSceneInspect({ scene: previewing ? null : scene, selection, describe: described });
@@ -187,6 +196,7 @@ function GlbSurface({ view, document, loaded, cam: { cv, job } }) {
       {sceneTools.overlay(viewport)}
       <PointerPick viewport={viewport} scene={scene} enabled={selectActive} onPick={handlePick} onHover={selection.hoverHit} takesAway={selection.takesAway} touchAdds />
       {camChrome?.overlay(viewport)}
+      {fieldResult.overlay?.(viewport)}
     </>; }} />;
 }
 

@@ -39,6 +39,7 @@ export default {
   "cam.realTime": "実時間",
   "cam.stepPerSecond": "1秒に1工程",
   "fea.study": "解析",
+  "fea.result": "結果",
   "fea.parts": "部品",
   "fea.part": "部品",
   "fea.whatYouSee": "表示内容",

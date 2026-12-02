@@ -21,4 +21,7 @@ STUDIO_ALLOWED: tuple[tuple[str, int, str], ...] = (
     ("packages/ui/src/renderers/glb/__tests__/cantilever.result.glb", TINY,
      "a real `cad step solve` result (the deformed cantilever with its stress field, 51 KB) the results "
      "viewer's JS tests read beside its result.json; a JS test cannot run the solver"),
+    ("packages/ui/src/renderers/glb/__tests__/surface-fields.result.glb", TINY,
+     "a real field result, a simulation result converter's quick look of a body's surface fields (pressure, Cp, "
+     "wall shear stress and its parts, Cf; 45 KB), the results viewer's JS tests read; a JS test cannot run VTK"),
 )

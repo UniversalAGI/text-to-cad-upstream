@@ -16,9 +16,13 @@ export const NAME_ROOM = 30;
 
 const capitalize = text => (text ? text[0].toUpperCase() + text.slice(1) : text);
 
-/** A stem as a name: "led_module" reads "LED module", "m5" "M5", "headAssembly" "Head assembly". */
+// What parts a stem's words: spaces and underscores, and a point or a hyphen that is not a number's (a decimal point
+// between digits, a minus sign before one), so "-270.5" stays a number.
+const WORD_BREAK = /[\s_]+|(?<!\d)\.|\.(?!\d)|-(?!\d)|(?<=\S)-/;
+
+/** A stem as a name: "led_module" reads "LED module", "m5" "M5", "headAssembly" "Head assembly", "p -270.5" "P -270.5". */
 export function humanName(stem) {
-  const words = String(stem || "").replace(/([a-z]{2})([A-Z])/g, "$1 $2").split(/[\s_.-]+/).filter(Boolean);
+  const words = String(stem || "").replace(/([a-z]{2})([A-Z])/g, "$1 $2").split(WORD_BREAK).filter(Boolean);
   if (!words.length) return String(stem || "");
   const cased = words.map(word => {
     const lower = word.toLowerCase();

@@ -1,7 +1,7 @@
 /**
- * The FEA result viewer GlbRenderer loads only for a GLB that carries a result (`cad fea solve`): one module, so the
- * bundler makes it a chunk of its own and a plain GLB never fetches it. Everything GlbRenderer uses of the FEA viewer
- * is here, by name.
+ * The results viewer GlbRenderer loads only for a GLB that carries a result (`cad fea solve`) or a field result
+ * (`fieldResult.js`): one module, so the bundler makes it a chunk of its own and a plain GLB never fetches it.
+ * Everything GlbRenderer uses of the results viewer is here, by name.
  */
 import { useLayoutEffect } from "react";
 import { clamp } from "@cad/core/common/numbers.js";
@@ -11,10 +11,13 @@ export { default as FeaSurface } from "./FeaSurface.jsx";
 export { default as FeaStudyPanel, faceDetail } from "./FeaStudyPanel.jsx";
 export { default as FeaColourBar } from "./FeaColourBar.jsx";
 export { default as FeaLoadLabels } from "./FeaLoadLabels.jsx";
+export { default as FieldPanel } from "./FieldPanel.jsx";
 export {
   applyDeformation, faceIndices, facePartDetail, faceTitle, facePromptSummary, faceRole, feaControls, feaShowsParts,
-  feaVerdict, findingSelector, pickFace, readFeaResult, recolorByField, resultSourcePath, partRows, studySections, weakestPartIndex
+  feaVerdict, findingSelector, pickFace, readFeaResult, resultSourcePath, partRows, studySections, weakestPartIndex
 } from "./feaResult.js";
+export { readFieldResult, recolorByField } from "./fieldResult.js";
+export { fieldControl } from "./fea/controls.js";
 export { createFeaMarkers, markerGateText } from "./feaMarkers.js";
 export { feaDrawnBounds } from "./feaBounds.js";
 

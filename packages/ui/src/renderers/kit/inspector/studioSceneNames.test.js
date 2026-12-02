@@ -15,6 +15,12 @@ test("a node's name is written as a name, its instance tag a muted suffix, a fas
   assert.equal(sceneNodeName("arm_assembly", { branch: true }).kind, "assembly");
 });
 
+test("a number in a name keeps its sign and its decimal point; a point or hyphen between words still parts them", () => {
+  assert.equal(humanName("surface · Pressure -270.5 to 388.1"), "Surface · pressure -270.5 to 388.1");
+  assert.equal(humanName("slice z=0.005"), "Slice z=0.005");
+  assert.equal(humanName("bracket-2.left_arm"), "Bracket 2 left arm");
+});
+
 test("a long name gives way in its middle, a short one is kept whole", () => {
   assert.equal(middleTruncate("Head"), "Head");
   const cut = middleTruncate("Arm assembly head assembly LED module screw", 20);

@@ -3,7 +3,7 @@ import { useI18n } from "@cad/ui/i18n";
 import { FLOATING_CHROME_SURFACE_CLASS } from "../../lib/floatingSurface.js";
 import { FEA_BOTTOM_LINE } from "./feaChrome.js";
 import { fieldWord } from "./fea/fields.js";
-import { feaRampGradient, formatValue } from "./feaResult.js";
+import { feaRampGradient, formatValue } from "./fieldResult.js";
 
 /** The bar's two ends and its word for a field at `scale` times its values: its own min and max, with its units. */
 export function colourBarText(field, scale = 1) {
@@ -15,10 +15,11 @@ export function colourBarText(field, scale = 1) {
 const PLAYBAR_CLEARANCE = "3rem";
 
 /**
- * What the colours of a GLB with an FEA result mean, over the bottom of its viewport: the field in
+ * What the colours of a GLB with an FEA result or a field result mean, over the bottom of its viewport: the field in
  * plain words ("Stress", as Show names it: `fea/fields.js`), then its range and units along the ramp. It is only the
  * scale: what the numbers mean for the part is the verdict's, at the top of Study, and the field and
- * the deformation are chosen there. At `loadScale` times the solved load the range is that load's.
+ * the deformation are chosen there (a field result's field in Result). At `loadScale` times the solved load the range
+ * is that load's.
  *
  * Bottom-centre, on the line the playbar uses, or one playbar's height above it while the playbar
  * is there (`raised`: in preview, where the Load ramp plays). The card takes no pointer events, so

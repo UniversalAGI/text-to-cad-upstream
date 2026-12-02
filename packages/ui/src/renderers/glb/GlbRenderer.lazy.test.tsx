@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function mount(extras: Record<string, unknown> | null) {
+function mount(extras: Record<string, unknown> | null, attributes: Record<string, number[]> = {}) {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3));
   geometry.setIndex([0, 1, 2]);
@@ -36,6 +36,7 @@ function mount(extras: Record<string, unknown> | null) {
   geometry.setAttribute('_von_mises', new BufferAttribute(new Float32Array([0, 50, 100]), 1));
   geometry.setAttribute('_displacement', new BufferAttribute(new Float32Array(9), 3));
   geometry.setAttribute('_face', new BufferAttribute(new Float32Array(3), 1));
+  for (const [name, values] of Object.entries(attributes)) geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), 1));
   const mesh = new Mesh(geometry);
   if (extras) Object.assign(mesh.userData, extras);
   const root = new Group();
@@ -79,4 +80,26 @@ it('a result that does not read is the load\'s alert, never drawn as a plain GLB
   mount({ generator: 'cadgen fea', name: 'part von Mises', document: 'part.step', occurrence: 'part' });
   expect((await screen.findByRole('alert', {}, { timeout: 30000 })).textContent).toContain('no fields');
   expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();
+});
+
+// A field result (`fieldResult.js`): its fields and ramp in the mesh's extras, no FEA generator.
+const FIELD_RESULT = { generator: 'CADx simulation result', ramp: [[0, [0, 0, 1]], [1, [1, 0, 0]]],
+  fields: [{ attribute: '_PRESSURE', name: 'Pressure', units: 'Pa', min: -270.5, max: 388.1, attribute_scale: 1 },
+    { attribute: '_CP', name: 'Cp', units: '', min: -1.2, max: 1, attribute_scale: 1 }],
+  shown: { attribute: '_PRESSURE', component: null, range: [-270.5, 388.1] } };
+const FIELDS = { _pressure: [-270.5, 0, 388.1], _cp: [-1.2, 0, 1] };
+
+it('a field result loads the results viewer, then shows its colour bar and Result over its Model, and no Study', async () => {
+  mount(FIELD_RESULT, FIELDS);
+  const bar = await screen.findByRole('group', { name: 'Pressure colour bar' }, { timeout: 30000 });
+  expect([...bar.querySelectorAll('span')].map((span) => span.textContent)).toEqual(['Pressure', '-271', '388 Pa']);
+  expect(screen.getByRole('combobox', { name: 'Result field' }).textContent).toBe('Pressure');
+  expect(screen.getAllByRole('tab').map((tab) => tab.querySelector('[data-flat-panel-tab-name]')!.textContent)).toEqual(['Result', 'Model']);
+  expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();
+});
+
+it('a field result that does not read is the load\'s alert, never drawn as a plain GLB', async () => {
+  mount({ ...FIELD_RESULT, shown: { attribute: '_P', component: null, range: [0, 1] } }, FIELDS);
+  expect((await screen.findByRole('alert', {}, { timeout: 30000 })).textContent).toContain('shows a field it does not hold');
+  expect(screen.queryByRole('group', { name: 'Pressure colour bar' })).toBeNull();
 });

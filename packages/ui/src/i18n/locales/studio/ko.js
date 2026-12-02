@@ -39,6 +39,7 @@ export default {
   "cam.realTime": "실시간",
   "cam.stepPerSecond": "1초에 작업 1개",
   "fea.study": "해석",
+  "fea.result": "결과",
   "fea.parts": "부품",
   "fea.part": "부품",
   "fea.whatYouSee": "표시 내용",

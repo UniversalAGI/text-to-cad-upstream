@@ -13,6 +13,9 @@ kept apart so Jake's pages merge as he writes them.
   plain GLB never fetches): the same tools, Select picking the result's faces, with Study (and an assembly's
   Parts) in the view's panel, the colour bar and the study's markers on the model. Its layout is the viewer's
   own, the same for every result: the file carries no view. See [An FEA result](#an-fea-result).
+- **A field result** (any other GLB whose meshes carry fields and the ramp they are coloured by, in the shape a
+  solve writes them, as a converter of simulation results writes one) is a plain GLB with the FEA viewer's field
+  half: see [A field result](#a-field-result).
 - **A CAM result** (`<stem>.cam.glb`, `cad cam plan`): a GLB whose scene says
   `generator: "cad cam"` and carries the job in its extras (`cam`, schema 1) loads
   the CAM viewer, its own chunk (`glb/camView.jsx`; a plain GLB never fetches it), before
@@ -37,8 +40,9 @@ kept apart so Jake's pages merge as he writes them.
   `glb/cam/tool.js`), a readout at the view's foot. Preview shows the part as the view had
   it, without the paths, and has no CAM routine.
 - **State.** An FEA result keeps one renderer slice, `fea` (the field, the deformation, the load and
-  the markers' gate), against its fields and scale; a CAM result one, `cam` (the Show rows and the
-  hidden operations). Any other GLB keeps none (`cad-renderer.md`, the `renderer` row).
+  the markers' gate), against its fields and scale; a field result one, `field` (the field shown), against
+  its fields; a CAM result one, `cam` (the Show rows and the hidden operations). Any other GLB keeps none
+  (`cad-renderer.md`, the `renderer` row).
 - **Tools.** A CAM result's strip is a GLB's without Explode.
 
 ## In the view's chrome
@@ -108,8 +112,8 @@ displacement), per field one of `fields.js`, Study's setup in `setup.js`, What y
 - **A load other than the solved one** (the Load slider, k; the study is linear, so it scales exactly):
   the colour bar's range, every check's value and the displacement drawn are k times the solved ones,
   every "holds" is divided by k, and the verdict can change its word.
-- **A colour bar** at bottom-centre (`glb/FeaColourBar.jsx`, `glb/feaChrome.js`): the field and its range,
-  no controls. **Findings** stay in the file for the agent: the viewer raises no alert for them.
+- **A colour bar** at bottom-centre, just above Quick Edit's bar (`glb/FeaColourBar.jsx`, `glb/feaChrome.js`):
+  the field and its range, no controls. **Findings** stay in the file for the agent: the viewer raises no alert for them.
 - **Loads and fixtures on the model** (`glb/feaMarkers.js`, one row of `MARKER_KINDS` per kind): arrows
   on each loaded face (one through the middle for a body load) labelled with the amount at the load shown,
   never on or inside the part (`glb/FeaLoadLabels.jsx`); grey cones into each fixed face, on a plate for a
@@ -123,6 +127,29 @@ displacement), per field one of `fields.js`, Study's setup in `setup.js`, What y
 - **The choices are the file's view**: one renderer slice (`fea`: the field, the deformation, the load
   and the markers' gate), written against the result's fields and scale, so a re-solved result opens at
   its own defaults.
+
+## A field result
+
+A GLB whose meshes carry fields as a solve writes them (each a float attribute `_NAME`, and in the mesh extras
+`fields`, each `attribute`, `name`, `units`, `min`, `max`, `attribute_scale`, and `no_value` where a vertex holds
+none) and the `ramp` they are coloured by, under a generator that is no solve's, is a field result
+(`glb/fieldResult.js`, `isFieldResultMesh` in `glb/fea/generator.js`): a simulation result's surface and
+slices, one mesh each, every mesh with every field. `shown` in its extras says what its colours were painted
+with (the field, a component of it, and the range). Reading the fields, their values and recolouring by one
+are the FEA viewer's own, shared (`fieldResult.js`); nothing of a study is read or shown.
+
+- **The view** is a plain GLB's (`GlbRenderer.jsx`), its tools and its Model tab included, with the FEA
+  viewer's chunk loaded for it (`glb/useFieldResult.jsx`).
+- **Result**, the first tab of the view's panel (`glb/FieldPanel.jsx`): What you see's field select
+  (`fieldControl`), over every field the file holds, opening on the field shown.
+- **The colour bar** is a stress result's (`FeaColourBar.jsx`): the field as the file names it, its range and
+  units; in Preview too. It opens on the range painted, and every other field on its own range.
+- **Recolouring.** The field chosen recolours every mesh of the file; a vertex without a value is grey.
+- **Colours.** A file painted through its ramp's texture is drawn in vertex colours from its first recolouring
+  (a stress result's too), its texture given way in every look and in Preview (`userData.cadVertexColors`,
+  core's `viewer/surfaceLook.js`); the ramp's colours are the colours seen, so they are written linear, as
+  vertex colours are, and the part shows the bar's colours.
+- A file whose fields or `shown` do not read is the load's alert, never a plain GLB.
 
 ## CAM results
 

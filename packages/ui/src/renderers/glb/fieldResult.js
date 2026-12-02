@@ -1,0 +1,265 @@
+/**
+ * Fields stored in a GLB beside its colours, as `cad solve` writes them (`feaResult.js`) and as any writer of results
+ * can: each field a float vertex attribute (`_NAME`, which GLTFLoader lower-cases), and in the mesh extras a `fields`
+ * list describing each one (`attribute`, `name`, `units`, `min`, `max`, `attribute_scale`, and `no_value`, the one
+ * value that stands for none, where the field has a vertex without a value) and the colour `ramp` they are drawn in.
+ * What the stress results viewer and the field results viewer share: reading the fields, their values and recolouring
+ * by one of them.
+ *
+ * A field result is a GLB whose meshes carry those, and no FEA generator (`fea/generator.js`), on one mesh or several
+ * (a surface, each slice), every mesh with every field; `shown` in its extras says what its colours were painted with
+ * (`attribute`, `component`: null for a value or a vector's magnitude, else the component painted; `range`). Its
+ * view opens on that, over that range, and a person picks any other field, drawn over its own range
+ * (`readFieldResult`).
+ *
+ * Everything is in-place on the loaded geometry: recolouring rewrites the `color` bytes (a textured result trades its
+ * texture for them on its first recolouring). Each field's values are kept on the mesh once read, so any field can be
+ * chosen in any order, and a request for what is already shown does nothing.
+ */
+import { BufferAttribute, Color, SRGBColorSpace } from "three";
+import { clamp } from "@cad/core/common/numbers.js";
+import { isFieldResultMesh, isRamp } from "./fea/generator.js";
+
+/** RGB in [0, 1] for t in [0, 1], piecewise linear between the ramp's stops (the file's `ramp`). */
+export function feaRamp(t, stops) {
+  const x = clamp(Number(t) || 0, 0, 1);
+  for (let i = 1; i < stops.length; i += 1) {
+    const [t1, c1] = stops[i];
+    if (x <= t1) {
+      const [t0, c0] = stops[i - 1];
+      const f = t1 === t0 ? 0 : (x - t0) / (t1 - t0);
+      if (f >= 1) return [...c1];
+      return [c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f, c0[2] + (c1[2] - c0[2]) * f];
+    }
+  }
+  return [...stops[stops.length - 1][1]];
+}
+
+/** The CSS gradient of the ramp, low at the start, for a colour bar. */
+export function feaRampGradient(stops, direction = "to right") {
+  const parts = stops.map(([t, [r, g, b]]) =>
+    `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)}) ${Math.round(t * 100)}%`);
+  return `linear-gradient(${direction}, ${parts.join(", ")})`;
+}
+
+/**
+ * 256 RGB byte triples of the ramp: one lookup per vertex instead of an interpolation. Linear, as vertex colours are
+ * (glTF's `COLOR_0`, three's): the ramp's stops are the colours seen (sRGB, as its texture and the colour bar draw
+ * them), so the part shows the bar's colours.
+ */
+function rampTable(stops) {
+  const table = new Uint8Array(256 * 3);
+  const linear = new Color();
+  for (let i = 0; i < 256; i += 1) {
+    linear.setRGB(...feaRamp(i / 255, stops), SRGBColorSpace);
+    table[i * 3] = Math.round(linear.r * 255);
+    table[i * 3 + 1] = Math.round(linear.g * 255);
+    table[i * 3 + 2] = Math.round(linear.b * 255);
+  }
+  return table;
+}
+
+/** The colour ramp the writer coloured the file with (`isRamp`); `what` names the file in the error for one without. */
+export function readRamp(raw, what) {
+  if (!isRamp(raw)) throw new Error(`${what} has no colour ramp in its extras.`);
+  return raw;
+}
+
+const named = (value) => typeof value === "string" && value !== "";
+
+/**
+ * A mesh's fields as its extras describe them, each on its geometry: `{ attribute, name, units, min, max,
+ * attributeScale, noValue, component }`, `attribute` lower-cased as GLTFLoader names it, `noValue` the value that
+ * stands for none (null for a field that has none), `component` null (the value, or a vector's magnitude). A field
+ * not as a writer gives one, or not on the geometry, does not read: `what` names the file in the error.
+ */
+export function readFields(mesh, what) {
+  const raw = mesh.userData?.fields;
+  if (!(Array.isArray(raw) && raw.length)) throw new Error(`${what} has no fields in its extras.`);
+  return raw.map((field) => {
+    if (!(named(field?.attribute) && named(field.name) && typeof field.units === "string" && Number.isFinite(field.min)
+      && Number.isFinite(field.max) && Number.isFinite(field.attribute_scale) && field.attribute_scale > 0
+      && (field.no_value === undefined || Number.isFinite(field.no_value)))) {
+      throw new Error(`${what}'s field ${field?.attribute} has no name, units, range or scale.`);
+    }
+    if (!mesh.geometry.getAttribute(field.attribute.toLowerCase())) {
+      throw new Error(`${what}'s field ${field.attribute} is not on its geometry.`);
+    }
+    return { attribute: field.attribute.toLowerCase(), name: field.name, units: field.units, min: field.min, max: field.max,
+      attributeScale: field.attribute_scale, noValue: field.no_value ?? null, component: null };
+  });
+}
+
+const FIELD_RESULT = "The field result";
+
+/**
+ * The field it opens on, as `shown` says the file was painted: that field over the range painted, a component
+ * shown named for it ("U[1]", as a writer names one). A file that says nothing of it opens on its first field.
+ */
+function readShown(raw, fields, mesh) {
+  if (raw === undefined) return fields;
+  const at = fields.findIndex((field) => field.attribute === String(raw?.attribute || "").toLowerCase());
+  const size = at < 0 ? 0 : mesh.geometry.getAttribute(fields[at].attribute).itemSize;
+  const component = raw?.component ?? null;
+  const range = raw?.range;
+  if (at < 0 || !(component === null || (Number.isInteger(component) && component >= 0 && component < size))
+    || !(Array.isArray(range) && range.length === 2 && range.every(Number.isFinite) && range[0] <= range[1])) {
+    throw new Error(`${FIELD_RESULT} says it shows a field it does not hold, or no range for it.`);
+  }
+  const field = fields[at];
+  const shown = { ...field, component, min: range[0], max: range[1], name: component === null ? field.name : `${field.name}[${component}]` };
+  return fields.map((each, index) => (index === at ? shown : each));
+}
+
+/**
+ * The field result a loaded glTF scene root carries (`isFieldResultMesh`), or null for any other GLB:
+ * `{ meshes, fields, ramp }`, its meshes in the file's order, its fields as the first mesh describes them
+ * (`readFields`), the field shown first and drawn as it was painted (`shown`), every other over its own range.
+ * Throws for a mesh without a field the first lists, or for a field or `shown` not as a writer gives them: the viewer
+ * says so rather than show less than the file holds.
+ */
+export function readFieldResult(root) {
+  const meshes = [];
+  root?.traverse?.((object) => {
+    if (isFieldResultMesh(object)) meshes.push(object);
+  });
+  if (!meshes.length) return null;
+  const [first] = meshes;
+  const fields = readFields(first, FIELD_RESULT);
+  for (const mesh of meshes.slice(1)) {
+    const missing = fields.find((field) => !mesh.geometry.getAttribute(field.attribute));
+    if (missing) throw new Error(`${FIELD_RESULT}'s field ${missing.attribute.toUpperCase()} is not on its mesh ${mesh.name}.`);
+  }
+  return { meshes, fields: readShown(first.userData.shown, fields, first), ramp: first.userData.ramp };
+}
+
+/**
+ * The vertex colours a result coloured by its ramp's texture is drawn in from here on: a texture read at one ramp
+ * coordinate per vertex cannot tint a chosen face nor grey a vertex without a value, so its texture gives way to
+ * colours the view writes, in every look the viewer dresses it in and in Preview's copy (`userData.cadVertexColors`,
+ * core's `viewer/surfaceLook.js`), the material it wears now at once.
+ */
+function ownColours(mesh) {
+  const color = new BufferAttribute(new Uint8Array(mesh.geometry.getAttribute("position").count * 4), 4, true);
+  mesh.geometry.setAttribute("color", color);
+  mesh.userData.cadVertexColors = true;
+  mesh.material.map = null;
+  mesh.material.vertexColors = true;
+  mesh.material.needsUpdate = true;
+  return color;
+}
+
+/** Each field's values once read, and what is currently drawn, kept on the mesh. */
+function painted(mesh) {
+  let kept = mesh.userData.__field;
+  if (!kept) {
+    kept = { values: {}, key: null };
+    mesh.userData.__field = kept;
+  }
+  return kept;
+}
+
+/** A field's values, read from the geometry once: a ramp playing recolours every frame. */
+function keptValues(mesh, field) {
+  const kept = painted(mesh);
+  const key = `${field.attribute}:${field.component}`;
+  if (!kept.values[key]) kept.values[key] = fieldValues(mesh, field);
+  return kept.values[key];
+}
+
+/**
+ * The scalar value per vertex of a field, in its units: the attribute itself, its `component`, or a vector's
+ * magnitude; NaN where the vertex holds the field's `noValue` (in any component).
+ */
+export function fieldValues(mesh, field) {
+  const { count, itemSize: size, array } = mesh.geometry.getAttribute(field.attribute);
+  const out = new Float32Array(count);
+  const scale = field.attributeScale;
+  const none = field.noValue;
+  const component = Number.isInteger(field.component) ? field.component : null;
+  for (let i = 0; i < count; i += 1) {
+    let sum = 0;
+    let held = true;
+    for (let k = 0; k < size; k += 1) {
+      const v = array[i * size + k];
+      if (v === none) held = false;
+      sum += v * v;
+    }
+    out[i] = !held ? Number.NaN : component !== null ? array[i * size + component] * scale
+      : size === 1 ? array[i] * scale : Math.sqrt(sum) * scale;
+  }
+  return out;
+}
+
+/** A per-vertex index a writer stores as a float attribute (`_face`, `_part`), or null where the mesh has none. */
+export function vertexIndex(mesh, name) {
+  return mesh.geometry.getAttribute(name)?.array ?? null;
+}
+
+// What a chosen face is tinted toward: no colour of the ramp, two thirds of the way, so a chosen face
+// reads at the ramp's blue end and its red end alike while its stress still shows through.
+const HIGHLIGHT = Object.freeze([255, 64, 242]);
+const HIGHLIGHT_BLEND = 0.68;
+// A chosen joint also tints the two parts it joins, lightly: the interface faces sit hidden between them.
+const SOFT_BLEND = 0.3;
+// A vertex without a value: a neutral grey (sRGB 128, linear), no colour of the ramp.
+const NO_VALUE_GREY = Object.freeze([55, 55, 55]);
+
+/**
+ * Rewrite the mesh's vertex colours from one field over `[field.min, field.max]` (a value past an end takes
+ * that end's colour; a vertex without a value is grey), with the vertices of the faces in `highlight`
+ * (indices into the result's `faces`, by `_face`) and of the parts in `parts` (indices into its `parts`, by
+ * `_part`) tinted, and the parts in `softParts` tinted lightly (a joint's two parts; its interface faces keep
+ * the full tint). `scaling`, for a load other than the solved one: the values are drawn at `valueScale`
+ * times their own and the ramp spans `rangeScale` times the field's range (both the load scale; while a
+ * load ramp plays the values climb toward the range).
+ * Returns true when the colours changed; false when that field and tint were already shown.
+ */
+export function recolorByField(mesh, field, ramp, highlight = null, parts = null, softParts = null,
+  { valueScale = 1, rangeScale = 1 } = {}) {
+  const color = mesh.geometry.getAttribute("color") ?? ownColours(mesh);
+  const values = keptValues(mesh, field);
+  const kept = painted(mesh);
+  const faces = vertexIndex(mesh, "_face");
+  const tinted = highlight?.length ? new Set(highlight) : null;
+  const partOf = vertexIndex(mesh, "_part");
+  const tintedParts = partOf && parts?.length ? new Set(parts) : null;
+  const lightParts = partOf && softParts?.length ? new Set(softParts) : null;
+  const sorted = (set) => (set ? [...set].sort((a, b) => a - b).join(",") : "");
+  const key = `${field.attribute}:${field.component}@${field.min}..${field.max}x${valueScale}/${rangeScale}|${sorted(tinted)}|${sorted(tintedParts)}|${sorted(lightParts)}`;
+  if (kept.key === key) {
+    return false;
+  }
+  const table = rampTable(ramp);
+  const low = field.min * rangeScale;
+  const span = (field.max - field.min) * rangeScale;
+  const stride = color.itemSize;
+  const bytes = color.array;
+  for (let i = 0; i < values.length; i += 1) {
+    const value = values[i];
+    const t = span > 0 ? clamp((value * valueScale - low) / span, 0, 1) : 0;
+    const entry = Math.round(t * 255) * 3;
+    const base = i * stride;
+    const tint = (tinted !== null && tinted.has(Math.round(faces[i]))) || (tintedParts !== null && tintedParts.has(Math.round(partOf[i])));
+    const blend = tint ? HIGHLIGHT_BLEND : lightParts !== null && lightParts.has(Math.round(partOf[i])) ? SOFT_BLEND : 0;
+    for (let k = 0; k < 3; k += 1) {
+      const own = Number.isNaN(value) ? NO_VALUE_GREY[k] : table[entry + k];
+      bytes[base + k] = blend ? Math.round(own + (HIGHLIGHT[k] - own) * blend) : own;
+    }
+    if (stride > 3) bytes[base + 3] = 255;
+  }
+  color.needsUpdate = true;
+  kept.key = key;
+  return true;
+}
+
+/** A colour bar end's text: enough figures to tell the values apart, no more. */
+export function formatValue(value) {
+  const v = Number(value) || 0;
+  if (v === 0) return "0";
+  const magnitude = Math.abs(v);
+  if (magnitude >= 100) return v.toFixed(0);
+  if (magnitude >= 10) return v.toFixed(1);
+  if (magnitude >= 1) return v.toFixed(2);
+  return v.toPrecision(3);
+}

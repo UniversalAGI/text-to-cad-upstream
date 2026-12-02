@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { buildGlbDocumentFromBuffer } from '@cad/core/lib/render/glbMeshData.js';
 import { createGlbScene } from '@cad/core/lib/render/glbScene.js';
 import { carriesFeaResult } from '../../../dist/renderers/glb/fea/generator.js';
-import { readFeaResult, recolorByField } from '../../../dist/renderers/glb/feaResult.js';
+import { readFeaResult } from '../../../dist/renderers/glb/feaResult.js';
+import { recolorByField } from '../../../dist/renderers/glb/fieldResult.js';
 
 /*
  * A real result, written by `cad step solve --out` (0.11's CalculiX solve), not by hand: `cantilever.result.glb`, a

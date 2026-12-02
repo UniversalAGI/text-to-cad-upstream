@@ -7,7 +7,7 @@ import { Checkbox } from "@cad/ui/primitives/checkbox";
 import { english } from "../../i18n/core.js";
 import { controlRow } from "./fea/controlRow.jsx";
 import ToolPanel from "../kit/tools/ToolPanel.jsx";
-import { formatValue } from "./feaResult.js";
+import { formatValue } from "./fieldResult.js";
 import FeaVerdict from "./FeaVerdict.jsx";
 import { STUDY_GLYPHS } from "./feaGlyphs.jsx";
 
