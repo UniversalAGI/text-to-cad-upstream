@@ -45,7 +45,9 @@ import { resolveMaterialFillBaseColor, shapeSourceColor } from "./surfaceMateria
 // A mesh marked `userData.cadVertexColors` is drawn in the vertex colours a renderer writes over it from then on (a
 // results viewer recolouring a field its file painted through a ramp texture), its texture given way, in every look.
 // Marked `userData.cadDataColors` too, those colours are data read against a colour bar: drawn unlit and not tone
-// mapped, as Flat draws, so the colour on screen is the colour written, never a lit or tone-mapped shade of it.
+// mapped, as Flat draws, so the colour on screen is the colour written, never a lit or tone-mapped shade of it. A mesh
+// marked `userData.cadDataRamp` (a texture) is data drawn the same way through that ramp texture as its map, read at
+// each pixel from the value its texture coordinate carries, in place of vertex colours.
 //
 // Colour modes are the material settings' own: `overrideSourceColors` paints every
 // part with a fill (one colour, or the palette cycled per mesh: in traversal
@@ -180,15 +182,17 @@ export function createSurfaceLook(THREE, root) {
     const finishes = look?.finishes !== false;
     for (const entry of slots) {
       const { lit, authored } = entry;
-      const ownColors = entry.mesh.userData?.cadVertexColors === true;
-      const vertexColors = ownColors || authored.vertexColors;
-      const dataColors = ownColors && entry.mesh.userData?.cadDataColors === true;
+      // A field drawn through a ramp texture (`cadDataRamp`) wears that texture, not vertex colours.
+      const dataRamp = entry.mesh.userData?.cadDataRamp ?? null;
+      const ownColors = !dataRamp && entry.mesh.userData?.cadVertexColors === true;
+      const vertexColors = ownColors || (!dataRamp && authored.vertexColors);
+      const dataColors = (ownColors || dataRamp !== null) && entry.mesh.userData?.cadDataColors === true;
       const flat = flatLook || dataColors;
       const sourceColored = lit.userData?.cadSourceColor !== false;
       const filled = forceFill || (!authoredLook && !sourceColored);
       const fillIndex = settings.cycleColors === true ? entry.fillIndex : 0;
       let color = filled ? resolveMaterialFillBaseColor(THREE, settings, fillIndex)
-        : authoredLook || vertexColors ? authored.color
+        : authoredLook || vertexColors || dataRamp ? authored.color
           : shapeSourceColor(THREE, authored.color, settings);
       if (power !== 1 && (filled || !finishes || lit.userData?.cadAuthoredFinish !== true)) {
         color = new THREE.Color(color.r ** power, color.g ** power, color.b ** power);
@@ -199,7 +203,7 @@ export function createSurfaceLook(THREE, root) {
       const opacity = clamp01((drawsTransmission ? authored.opacity : authored.previewOpacity ?? authored.opacity) * opacityScale, 1);
       const depthWrite = authored.transparent ? authored.depthWrite : opacity >= 0.999;
       const next = {
-        map: forceFill || ownColors ? null : authored.map,
+        map: forceFill ? null : dataRamp ?? (ownColors ? null : authored.map),
         vertexColors: forceFill ? false : vertexColors,
         toneMapped: !dataColors,
         side: authoredLook ? authored.side : THREE.DoubleSide,

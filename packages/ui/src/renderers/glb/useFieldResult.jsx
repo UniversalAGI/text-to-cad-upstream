@@ -3,9 +3,9 @@ import { readFileView } from "../kit/shell/fileView.js";
 import { DEFAULT_COLOUR_MAP, colourMap } from "./colourMaps.js";
 
 // The file's view of a field result: the field chosen (null: the one it was painted with; "" none, Geometry), the
-// colour map it is drawn in (null: Jet) and, by attribute, the range set on the colour bar for each field that has
-// one (`shownRange`).
-const NO_CHOICE = Object.freeze({ field: null, map: null, ranges: null });
+// colour map it is drawn in (null: Jet), the surface view (null: the one a result opens in, `fieldSurface.js`) and, by
+// attribute, the range set on the colour bar for each field that has one (`shownRange`).
+const NO_CHOICE = Object.freeze({ field: null, map: null, view: null, ranges: null });
 
 /**
  * What GlbRenderer needs to show a field result (`fieldResult.js`: a GLB whose meshes carry fields, as a converter of
@@ -41,6 +41,7 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   const value = !result ? "" : choice.field === fv.NO_FIELD || result.fields.some((entry) => entry.attribute === choice.field) ? choice.field : opening;
   const field = result ? result.fields.find((entry) => entry.attribute === value) || null : null;
   const map = colourMap(choice.map);
+  const surface = fv ? fv.surfaceView(choice.view) : null;
   // The range the field is drawn over and its bar reads: one set on the bar for it, else the one it opens over, the
   // platform's (`openingRange`).
   const rest = useMemo(() => (field ? fv.openingRange(result.meshes, field) : null), [fv, result, field]);
@@ -49,25 +50,32 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   const [from, to] = shown?.extent || [];
   const [dataLow, dataHigh] = shown?.data || [];
   const choiceRef = useRef(null);
-  choiceRef.current = { field: value, map: map.id, ranges: choice.ranges };
+  choiceRef.current = { field: value, map: map.id, view: surface, ranges: choice.ranges };
   const rendererState = useMemo(() => (result ? { signatures: { field: signature }, read: () => ({ field: choiceRef.current }) } : null),
     [result, signature]);
 
-  // Every mesh of the file (the surface, each slice) in the field, its range and the map chosen, or plain, in place on
-  // the loaded geometry, which Preview's scene shares.
+  // The colour scheme's ramp texture, which every mesh samples at each pixel (`fieldSurface.js`); let go when another
+  // scheme takes its place.
+  const texture = useMemo(() => (result ? fv.rampTexture(map.ramp) : null), [fv, result, map]);
+  useEffect(() => () => texture?.dispose(), [texture]);
+  // Every mesh of the file (the surface, each slice) in the field, the surface view, its range and the map chosen, or
+  // plain, in place on the loaded geometry, which Preview's scene shares. Moving an end of the bar moves the texture's
+  // transform alone.
   useEffect(() => {
     if (!result) return;
     const wasData = result.meshes[0].userData.cadDataColors;
-    let changed = false;
-    for (const mesh of result.meshes) {
-      changed = (field ? fv.recolorByField(mesh, field, map.ramp, null, null, null, { range: [low, high] }) : fv.paintPlain(mesh)) || changed;
+    let dress = false;
+    if (field) dress = fv.drawField(result.meshes, field, surface, [low, high], texture);
+    else {
+      fv.releaseField(result.meshes);
+      for (const mesh of result.meshes) fv.paintPlain(mesh);
     }
-    if (!changed) return;
-    // A field's colours are drawn unlit, the plain part lit: the scene dresses its meshes again when that changed.
-    if (result.meshes[0].userData.cadDataColors !== wasData) scene.restyle();
+    // A field's colours are drawn unlit through the ramp, the plain part lit: the scene dresses its meshes again when
+    // that changed.
+    if (dress || result.meshes[0].userData.cadDataColors !== wasData) scene.restyle();
     shellRef.current?.requestRender();
     shellRef.current?.frame.previewViewRef.current?.requestRender?.();
-  }, [fv, scene, result, field, map, low, high, shellRef]);
+  }, [fv, scene, result, field, surface, texture, low, high, shellRef]);
   const choose = useCallback((patch) => {
     setEdited({ signature, ...choiceRef.current, ...patch });
     shellRef.current?.scheduleStateSave();
@@ -82,7 +90,10 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
     [fv, result, field, low, high]);
 
   if (!result) return { error: read.error, rendererState: null, probe: null, overlay: null, previewOverlay: null };
-  const scheme = <fv.ColourMapPicker value={map.id} onChange={(id) => choose({ map: id })} />;
+  const scheme = <>
+    <fv.SurfaceViewPicker value={surface} onChange={(id) => choose({ view: id })} />
+    <fv.ColourMapPicker value={map.id} onChange={(id) => choose({ map: id })} />
+  </>;
   const picker = <fv.FieldPicker groups={groups} value={value} onChange={(attribute) => choose({ field: attribute })} />;
   return {
     error: null, rendererState, probe,

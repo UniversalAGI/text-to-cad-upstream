@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@cad/ui/utils";
 import { useI18n } from "@cad/ui/i18n";
@@ -97,4 +97,46 @@ export function ColourMapPicker({ value, onChange }) {
       </DropdownMenuRadioGroup>
     </DropdownMenuContent>
   </DropdownMenu>;
+}
+
+// The two surface views' glyphs, in the swatch's size: a smooth sweep of colour, and a square cut into the triangles a
+// result's mesh is made of.
+function SmoothGlyph() {
+  const id = useId();
+  return <svg viewBox="0 0 14 14" className="size-3.5" aria-hidden="true">
+    <defs><linearGradient id={id} x1="0" x2="1" y1="1" y2="0"><stop offset="0" stopColor="currentColor" stopOpacity="0.15" />
+      <stop offset="1" stopColor="currentColor" stopOpacity="0.95" /></linearGradient></defs>
+    <rect x="1.5" y="1.5" width="11" height="11" rx="2" fill={`url(#${id})`} stroke="currentColor" strokeWidth="1" />
+  </svg>;
+}
+
+function ComputedGlyph() {
+  return <svg viewBox="0 0 14 14" className="size-3.5" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1" strokeLinejoin="round">
+    <rect x="1.5" y="1.5" width="11" height="11" rx="2" />
+    <path d="M1.5 7h11M7 1.5v11M1.5 1.5l11 11M7 1.5l5.5 5.5M1.5 7l5.5 5.5" />
+  </svg>;
+}
+
+const SURFACE_VIEW_GLYPHS = Object.freeze({ smooth: SmoothGlyph, computed: ComputedGlyph });
+
+/**
+ * How the field is laid on the surface, beside the colour scheme's swatch: Smooth (the values averaged where the mesh's
+ * triangles meet, and carried across each) or As computed (each triangle the value the file stores, the solver's own
+ * cells), `fieldSurface.js`. Two pressed-or-not buttons, each named and titled. `value` is the view's id; `onChange(id)`.
+ */
+export function SurfaceViewPicker({ value, onChange }) {
+  const { t } = useI18n();
+  return <div role="group" aria-label={t("fea.surfaceView")} data-surface-view={value}
+    className="pointer-events-auto flex shrink-0 items-center rounded-md bg-foreground/5 p-0.5">
+    {Object.entries(SURFACE_VIEW_GLYPHS).map(([id, Glyph]) => {
+      const name = t(id === "smooth" ? "fea.surfaceSmooth" : "fea.surfaceComputed");
+      return <button key={id} type="button" aria-pressed={value === id} aria-label={name} title={name} onClick={() => onChange(id)}
+        data-surface-view-option={id}
+        className={cn("flex size-5 items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors",
+          "hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45",
+          value === id && "bg-background text-foreground shadow-[0_0_0_1px_var(--border)]")}>
+        <Glyph />
+      </button>;
+    })}
+  </div>;
 }
