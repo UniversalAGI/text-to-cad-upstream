@@ -36,9 +36,10 @@ const CLIP_OFF = Object.freeze({ clip: { enabled: false, axis: "x", invert: fals
 
 /**
  * A GLB that carries an FEA result (`cad fea solve`), drawn on the same shell as any GLB (`GlbRenderer.jsx`) and with
- * its tools (Select, Annotate, Measure, Clip): the field in colour on the deformed shape, Study and an assembly's Parts
- * in the file sidebar, a face picked under Select as Quick Edit's chip (a reference into the STEP it was solved from),
- * where the study holds and loads it on the model, and its Load ramp in the sidebar's Animation and in Preview.
+ * its tools (Select, Annotate, Measure, Clip) and Probe, which reads the field shown: the field in colour on the
+ * deformed shape, Study and an assembly's Parts in the file sidebar, a face picked under Select as Quick Edit's chip
+ * (a reference into the STEP it was solved from), where the study holds and loads it on the model, and its Load ramp
+ * in the sidebar's Animation and in Preview.
  * `fv`: the FEA viewer's chunk (`feaView.jsx`).
  */
 export default function FeaSurface({ view, document, loaded, fv }) {
@@ -165,7 +166,7 @@ export default function FeaSurface({ view, document, loaded, fv }) {
   const [markers, setMarkers] = useState(null);
   const chosenSomething = faces.faces.length > 0 || faces.refs.length > 0;
 
-  // ---- tools: Select (the result's faces), Annotate, Measure and Clip --------------------------
+  // ---- tools: Select (the result's faces), Annotate, Measure, Probe and Clip -------------------
   const tools = useSceneToolState({ toolModes: GLB_TOOL_MODES, previewing, fileKey: document.modelKey, revision: loaded.revision,
     measurable: true, resource: document.resource });
   const { measure } = tools;
@@ -307,7 +308,10 @@ export default function FeaSurface({ view, document, loaded, fv }) {
     doc: document.modelKey, revision: loaded.revision, file: view.file.path, name: view.file.name
   } : null, [scene, loaded.revision, document.modelKey, host.environment.compact, view.file.path, view.file.name]);
   useExportView(exportView);
-  const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable: true, clearParts: clearChoice });
+  // What Probe reads: the field shown, at the load shown.
+  const probe = useMemo(() => (fea ? fv.probedField([fea.mesh], activeField, { valueScale: loadScale, rest: () => fv.restPositions(fea) }) : null),
+    [fea, activeField, loadScale]);
+  const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable: true, clearParts: clearChoice, probe });
   const strip = [shell.tools.own({ id: GLB_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON }), ...sceneTools.tools];
   const handlePick = useCallback((hit, modifiers) => {
     pick(hit);

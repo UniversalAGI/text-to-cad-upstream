@@ -75,4 +75,11 @@ export default {
   "studio.working": "Studio가 이 부품을 변경하는 중…",
   "studio.workingLabel": "에이전트가 이 프로젝트에서 작업 중입니다",
   "studio.quickEditDescribe": "변경 사항 입력 (이 채팅으로 전송)…",
+  // Probe, on a result a field colours: its tool, its readings and their chips (`renderers/kit/tools/probe`).
+  "tool.probe": "프로브",
+  "probe.noValue": "값 없음",
+  "probe.chip": "판독 {n}: {reading}",
+  "probe.readings": "판독값",
+  "probe.clear": "판독값 지우기",
+  "probe.position": "위치 ({unit})",
 };

@@ -82,4 +82,11 @@ export default {
   "studio.working": "Studio is changing this part…",
   "studio.workingLabel": "The agent is working on this project",
   "studio.quickEditDescribe": "Describe a change, sent to this chat…",
+  // Probe, on a result a field colours: its tool, its readings and their chips (`renderers/kit/tools/probe`).
+  "tool.probe": "Probe",
+  "probe.noValue": "no value",
+  "probe.chip": "Reading {n}: {reading}",
+  "probe.readings": "Readings",
+  "probe.clear": "Clear readings",
+  "probe.position": "Position ({unit})",
 };

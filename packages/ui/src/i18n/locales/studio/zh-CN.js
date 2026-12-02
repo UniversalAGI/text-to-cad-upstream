@@ -75,4 +75,11 @@ export default {
   "studio.working": "Studio 正在更改此零件…",
   "studio.workingLabel": "代理正在处理此项目",
   "studio.quickEditDescribe": "描述更改，发送到此聊天…",
+  // Probe, on a result a field colours: its tool, its readings and their chips (`renderers/kit/tools/probe`).
+  "tool.probe": "探针",
+  "probe.noValue": "无值",
+  "probe.chip": "读数 {n}：{reading}",
+  "probe.readings": "读数",
+  "probe.clear": "清除读数",
+  "probe.position": "位置 ({unit})",
 };

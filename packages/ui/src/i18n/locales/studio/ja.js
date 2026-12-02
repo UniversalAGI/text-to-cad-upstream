@@ -75,4 +75,11 @@ export default {
   "studio.working": "Studio がこの部品を変更しています…",
   "studio.workingLabel": "エージェントがこのプロジェクトで作業中です",
   "studio.quickEditDescribe": "変更内容を入力（このチャットに送信）…",
+  // Probe, on a result a field colours: its tool, its readings and their chips (`renderers/kit/tools/probe`).
+  "tool.probe": "プローブ",
+  "probe.noValue": "値なし",
+  "probe.chip": "読み取り {n}: {reading}",
+  "probe.readings": "読み取り値",
+  "probe.clear": "読み取り値をクリア",
+  "probe.position": "位置 ({unit})",
 };

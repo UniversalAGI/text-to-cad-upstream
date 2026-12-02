@@ -2,6 +2,7 @@ import { SCENE_COLORS } from "@cad/core/lib/viewportTheme.js";
 import { useEffect, useRef } from "react";
 
 import {
+  MEASURE_DIMENSION_COMMITTED_COLOR,
   MEASURE_DIMENSION_DRAFT_COLOR,
   drawMeasureDimension,
   drawMeasureSnapChip,
@@ -29,14 +30,16 @@ function entityChipText(pick, faceArea = null) {
 
 // What Select has picked, as the annotations and the parts are: the one selection blue.
 const MEASURE_SELECTED_COLOR = SCENE_COLORS.selected;
+const NO_PINS = Object.freeze([]);
 
 /**
  * Measure's drawing over the viewport, on its own 2D canvas (`measureCanvasRef`): every measurement
  * taken, as a mark (`drawMeasurementMark`), the one in hand labelled; the draft's rubber
  * band to the live hover (`measureHoverRef`); and, while the tool is in hand, the snap marker and
- * what it snapped to. It draws right after each render of the scene, so a dimension moves in the
- * frame the model does, and runs no loop at all while there is nothing to draw. Format-blind: a
- * pick is `{ point, snapKind }` in the scene's coordinates.
+ * what it snapped to, or the hover's own `text` where it says one (Probe's reading). Points a tool pinned
+ * (`pins`: `{ point, text }`, Probe's readings) are drawn as a marker and their text. It draws right after
+ * each render of the scene, so a dimension moves in the frame the model does, and runs no loop at all
+ * while there is nothing to draw. Format-blind: a pick is `{ point, snapKind }` in the scene's coordinates.
  */
 export function useMeasureOverlay({
   measureCanvasRef,
@@ -50,7 +53,8 @@ export function useMeasureOverlay({
   mountRef,
   preview,
   viewerReadyTick,
-  faceAreas = null
+  faceAreas = null,
+  pins = NO_PINS
 }) {
   const measureStateRef = useRef(measureState);
   measureStateRef.current = measureState;
@@ -60,6 +64,8 @@ export function useMeasureOverlay({
   selectedIdsRef.current = selectedMeasurementIds;
   const hoveredIdRef = useRef(hoveredMeasurementId);
   hoveredIdRef.current = hoveredMeasurementId;
+  const pinsRef = useRef(pins);
+  pinsRef.current = pins;
   const draftMemo = useRef({ anchor: null, end: null, measurement: null });
 
   // Nothing to draw means no loop at all. An unconditional rAF would clear an
@@ -70,7 +76,8 @@ export function useMeasureOverlay({
     !preview &&
     (measureModeActive ||
       measureState?.measurements?.length ||
-      measureState?.draft?.anchor)
+      measureState?.draft?.anchor ||
+      pins.length)
   );
 
   useEffect(() => {
@@ -116,13 +123,13 @@ export function useMeasureOverlay({
 
       const state = measureStateRef.current;
       const camera = runtime?.camera || null;
-      if (state && camera && !preview) {
+      if (camera && !preview) {
         const localRect = { left: 0, top: 0, width: cssWidth, height: cssHeight };
         const bounds = { width: cssWidth, height: cssHeight };
         const activeId = activeIdRef.current;
 
         // Each as a mark (`drawMeasurementMark`): the one in hand, or the one the pointer rests on, labelled.
-        for (const item of state.measurements || []) {
+        for (const item of state?.measurements || []) {
           const mark = measurementMark(item);
           const layout = measurementMarkLayout(mark, camera, localRect);
           if (!layout) {
@@ -139,7 +146,7 @@ export function useMeasureOverlay({
           drawMeasurementMark(context, layout, mark, { active, bounds });
         }
 
-        const draft = state.draft;
+        const draft = state?.draft;
         const lockedAnchor = draft?.anchor;
         if (lockedAnchor?.point) {
           const start = projectWorldPointToClient(lockedAnchor.point, camera, localRect);
@@ -189,6 +196,14 @@ export function useMeasureOverlay({
           }
         }
 
+        for (const pin of pinsRef.current) {
+          const pinPoint = projectWorldPointToClient(pin.point, camera, localRect);
+          if (pinPoint) {
+            drawMeasureSnapMarker(context, pinPoint, { snapKind: "vertex", now });
+            drawMeasureSnapChip(context, pinPoint, pin.text, { bounds, color: MEASURE_DIMENSION_COMMITTED_COLOR });
+          }
+        }
+
         // The snap indicator is driven from a ref rather than from React state:
         // it has to follow the cursor every frame, and re-rendering the whole
         // workspace on each mouse move to move a 7px marker is not worth it.
@@ -198,7 +213,7 @@ export function useMeasureOverlay({
           if (hoverPoint) {
             drawMeasureSnapMarker(context, hoverPoint, { snapKind: hover.snapKind, now });
             const faceArea = hover.snapKind === "face" ? faceAreas?.read(hover.reference) : null;
-            const chipText = entityChipText(hover, faceArea);
+            const chipText = hover.text ?? entityChipText(hover, faceArea);
             if (chipText) {
               drawMeasureSnapChip(context, hoverPoint, chipText, { bounds });
             }

@@ -11,8 +11,9 @@ import { readFileView } from "../kit/shell/fileView.js";
  *
  * Returns, before the shell: `error` (a field result that does not read: the load's alert, never a plain GLB) and
  * `rendererState` (the field chosen, the renderer's one slice of the file's view, written against the file's fields,
- * so a new result opens on its own); and what is drawn: `panel`, `overlay(viewport)` and `previewOverlay(raised)`
- * (the bar one playbar up while a routine plays in Preview). `shellRef` is the renderer's, filled once the shell
+ * so a new result opens on its own); what Probe reads (`probe`, the field chosen on every mesh, for the scene's
+ * tools); and what is drawn: `panel`, `overlay(viewport)` and `previewOverlay(raised)` (the bar one playbar up while
+ * a routine plays in Preview). `shellRef` is the renderer's, filled once the shell
  * exists: its frames and its view saves.
  */
 export function useFieldResult({ fv, scene, view, shellRef }) {
@@ -47,14 +48,15 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   }, [fv, result, field, shellRef]);
   const previewOverlay = useMemo(() => (field ? (raised) => <fv.FeaColourBar result={result} field={field} raised={raised} /> : null),
     [fv, result, field]);
+  const probe = useMemo(() => (field ? fv.probedField(result.meshes, field, { valueScale: 1, rest: fv.ownPositions }) : null), [fv, result, field]);
 
-  if (!field) return { error: read.error, rendererState: null, panel: null, overlay: null, previewOverlay: null };
+  if (!field) return { error: read.error, rendererState: null, probe: null, panel: null, overlay: null, previewOverlay: null };
   const choose = (next) => {
     setEdited({ signature, field: next });
     shellRef.current?.scheduleStateSave();
   };
   return {
-    error: null, rendererState,
+    error: null, rendererState, probe,
     panel: <fv.FieldPanel control={control} value={value} onChange={choose} />,
     overlay: (viewport) => <>
       <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />

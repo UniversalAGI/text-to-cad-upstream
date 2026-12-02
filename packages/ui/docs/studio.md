@@ -81,7 +81,7 @@ never fetches it; a result whose chunk fails to load says so in the load's alert
 displacement), per field one of `fields.js`, Study's setup in `setup.js`, What you see's controls in `controls.js`.
 
 - **Its tools, Parts and Study.** A result has every GLB's tools, Select picking its faces rather than its
-  nodes, then Annotate, Measure and Clip (which cuts it open in the field's colours; it has no X-ray). Study,
+  nodes, then Annotate, Measure, Probe (below) and Clip (which cuts it open in the field's colours; it has no X-ray). Study,
   and an assembly's Parts above it, are tabs of the view's panel (`glb/FeaStudyPanel.jsx`).
   - **Parts**, only for an assembly of six parts or more (`feaShowsParts`); under six, a face picked on
     the model names its part. One row per part, its material and "holds 1.5×" (or "yields"), the joints
@@ -121,6 +121,16 @@ displacement), per field one of `fields.js`, Study's setup in `setup.js`, What y
 - **Its routine, the Load ramp** (`LOAD_RAMP` in `glb/feaView.jsx`, one of `useGlbAnimation`'s own clips),
   in the playbar under the model and Preview's: the load going on from none to the load chosen over two
   seconds. Preview frames once on the box the model is drawn in over the ramp (`glb/feaBounds.js`).
+- **Probe**, beside Measure on the strip (`kit/tools/probe/`, handed the field shown by `probedField` in
+  `glb/fieldResult.js`): with it in hand, the pointer resting on the model reads the field there, interpolated
+  across the triangle under it from its corners' values by the point's barycentric weights (the platform's probe's
+  reading), with its units and the point's X, Y and Z in the file's own coordinates and unit (as Measure reads
+  them), beside the pointer in Measure's caption and in words for a screen reader. Its X, Y and Z are where the
+  point is on the part as solved (`restPositions`), not where the drawn deformation moved it; its value is at the
+  load shown. A press pins the reading: a chip in Probe's row under the strip (Quick Edit's chip, as Measure lists
+  its measurements; its card the value and the place) and a numbered mark on the model, which stays when the tool
+  goes down until its X or Clear readings. A pin keeps what it read when the field changes, and goes with the
+  file. Readings, like measurements, never go to the agent.
 - **Framing.** The camera frames a result right of the view's panel and above the colour bar
   (`runtime.framingInset`, `framingInset` in `glb/feaChrome.js`, `insetLeft` and `insetBottom` in
   `kit/camera/viewportCameraFit.js`); Preview frames in the whole width.
@@ -145,6 +155,8 @@ are the FEA viewer's own, shared (`fieldResult.js`); nothing of a study is read 
 - **The colour bar** is a stress result's (`FeaColourBar.jsx`): the field as the file names it, its range and
   units; in Preview too. It opens on the range painted, and every other field on its own range.
 - **Recolouring.** The field chosen recolours every mesh of the file; a vertex without a value is grey.
+- **Probe** is a stress result's (above), on every mesh, reading the field chosen; a point beside a vertex without
+  a value reads "no value".
 - **Colours.** A file painted through its ramp's texture is drawn in vertex colours from its first recolouring
   (a stress result's too), its texture given way in every look and in Preview (`userData.cadVertexColors`,
   core's `viewer/surfaceLook.js`); the ramp's colours are the colours seen, so they are written linear, as

@@ -14,9 +14,9 @@ export { default as FeaLoadLabels } from "./FeaLoadLabels.jsx";
 export { default as FieldPanel } from "./FieldPanel.jsx";
 export {
   applyDeformation, faceIndices, facePartDetail, faceTitle, facePromptSummary, faceRole, feaControls, feaShowsParts,
-  feaVerdict, findingSelector, pickFace, readFeaResult, resultSourcePath, partRows, studySections, weakestPartIndex
+  feaVerdict, findingSelector, pickFace, readFeaResult, restPositions, resultSourcePath, partRows, studySections, weakestPartIndex
 } from "./feaResult.js";
-export { readFieldResult, recolorByField } from "./fieldResult.js";
+export { ownPositions, probedField, readFieldResult, recolorByField } from "./fieldResult.js";
 export { fieldControl } from "./fea/controls.js";
 export { createFeaMarkers, markerGateText } from "./feaMarkers.js";
 export { feaDrawnBounds } from "./feaBounds.js";

@@ -19,6 +19,7 @@
 import { BufferAttribute, Color, SRGBColorSpace } from "three";
 import { clamp } from "@cad/core/common/numbers.js";
 import { isFieldResultMesh, isRamp } from "./fea/generator.js";
+import { fieldWord } from "./fea/fields.js";
 
 /** RGB in [0, 1] for t in [0, 1], piecewise linear between the ramp's stops (the file's `ramp`). */
 export function feaRamp(t, stops) {
@@ -190,6 +191,26 @@ export function fieldValues(mesh, field) {
   }
   return out;
 }
+
+/**
+ * What Probe reads of `field` on `meshes` (`kit/tools/probe/probeReading.js`'s `ProbedField`): the field in the words
+ * the colour bar calls it and its units; on each mesh its value per vertex in its units times `valueScale`
+ * (`fieldValues`: NaN where the vertex holds none, which Probe reads as no value); and `rest(mesh)`, the positions a
+ * point's place is read from: where the part is, which a drawn deformation does not move.
+ *
+ * @param {readonly import("three").Mesh[]} meshes
+ * @param {{ attribute: string, name: string, units: string, attributeScale: number, noValue: number | null,
+ *   component: number | null }} field
+ * @param {{ valueScale: number, rest: (mesh: import("three").Mesh) => ArrayLike<number> }} reading
+ * @returns {import("../kit/tools/probe/probeReading.js").ProbedField}
+ */
+export function probedField(meshes, field, { valueScale, rest }) {
+  return { name: fieldWord(field), units: field.units,
+    targets: meshes.map((mesh) => ({ mesh, values: keptValues(mesh, field).map((value) => value * valueScale), rest: rest(mesh) })) };
+}
+
+/** A mesh's own positions, as the file placed them: where a field result's points are (it draws no deformation). */
+export const ownPositions = (mesh) => mesh.geometry.getAttribute("position").array;
 
 /** A per-vertex index a writer stores as a float attribute (`_face`, `_part`), or null where the mesh has none. */
 export function vertexIndex(mesh, name) {

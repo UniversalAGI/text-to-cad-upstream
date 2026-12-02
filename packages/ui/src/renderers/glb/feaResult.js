@@ -277,6 +277,12 @@ function deformed(mesh) {
 /** The positions the file wrote (its own deformation scale baked in), whatever is drawn now. */
 export const filePositions = (mesh) => deformed(mesh).position;
 
+/** Where the part is, as solved: the file's own positions less the deformation it baked into them (Probe's `rest`). */
+export function restPositions(result) {
+  const displacement = result.mesh.geometry.getAttribute(DISPLACEMENT).array;
+  return filePositions(result.mesh).map((position, index) => position - result.deformationScale * displacement[index]);
+}
+
 /**
  * Show the displacement at `scale` times its true size. The file's positions
  * already carry `baseScale` times the displacement, so the change is

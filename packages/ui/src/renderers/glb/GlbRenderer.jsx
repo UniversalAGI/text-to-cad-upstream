@@ -138,7 +138,7 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
     doc: document.modelKey, revision: loaded.revision, file: view.file.path, name: view.file.name
   } : null, [scene, loaded.revision, document.modelKey, host.environment.compact, view.file.path, view.file.name]);
   useExportView(exportView);
-  const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable: true, clearParts: selection.clear });
+  const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable: true, clearParts: selection.clear, probe: fieldResult.probe });
   const selectActive = !previewing && Boolean(scene) && shell.toolMode === GLB_TOOL.SELECT;
   const strip = [shell.tools.own({ id: GLB_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON }), ...sceneTools.tools];
   const nodes = useSceneReferences({ scene, selection, resource: shell.frame.resource });
