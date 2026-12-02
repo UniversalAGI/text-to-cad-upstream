@@ -117,7 +117,7 @@ displacement), per field one of `fields.js`, Study's setup in `setup.js`, What y
   `kit/inspector/SliderValueField.jsx`): Enter or leaving one applies it and the part recolours over the
   range at once, a value past an end taking that end's colour (`shownRange`, `recolorByField`'s `range`);
   Escape puts it back. The number typed is applied whole, however the end rounds it. An entry not applied
-  says why beside that end (never over the field's dropdown or Quick Edit), the bar as it was: no number, an
+  says why in the row of ends, toward its end (covering nothing, the stack still), the bar as it was: no number, an
   empty end, a decimal comma ("Use a point for decimals"), another unit, or an end that would not leave the
   low end below the high one. Reset, labelled, beside the title, goes back to the field's own range (at the
   load shown). The range is kept per field in the file's view.

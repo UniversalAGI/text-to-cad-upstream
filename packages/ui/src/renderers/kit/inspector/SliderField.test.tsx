@@ -219,18 +219,20 @@ it('neither types, steps nor scrubs while it is off', () => {
   expect(onValueChange).not.toHaveBeenCalled();
 });
 
-it('the number field alone tells its owner why an entry was not applied, and says an owner\'s reason where its hints are', async () => {
+it('the number field alone tells its owner why an entry was not applied, and hands its hints to an owner who says them', async () => {
   const { SliderValueField } = await import('../../../../dist/renderers/kit/inspector/SliderValueField.js');
-  const onRefuse = vi.fn(), onTextCommit = vi.fn();
-  const field = (message = '') => <SliderValueField text="7.3 mm" value={7.3} onTextCommit={onTextCommit} onRefuse={onRefuse} message={message}
-    ariaLabel="hole_d value" />;
-  const { rerender } = render(field());
+  const onRefuse = vi.fn(), onTextCommit = vi.fn(), onHint = vi.fn();
+  render(<SliderValueField text="7.3 mm" value={7.3} onTextCommit={onTextCommit} onRefuse={onRefuse} onHint={onHint} ariaLabel="hole_d value" />);
   const input = screen.getByRole('textbox', { name: 'hole_d value' }) as HTMLInputElement;
   for (const [text, reason] of [['abc', 'Enter a number'], ['', 'Enter a number'], ['7,5', 'Use a point for decimals'], ['5 kg', 'Unknown unit: kg']]) {
     press(input);
     fireEvent.change(input, { target: { value: text } });
+    // Said by its owner as it is typed, with no tooltip of its own.
+    expect(onHint).toHaveBeenLastCalledWith(reason);
+    expect(hint()).toBeNull();
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onRefuse).toHaveBeenLastCalledWith(reason);
+    expect(onHint).toHaveBeenLastCalledWith('');
     expect(input.value).toBe('7.3');
   }
   expect(onTextCommit).not.toHaveBeenCalled();
@@ -240,7 +242,4 @@ it('the number field alone tells its owner why an entry was not applied, and say
   fireEvent.change(input, { target: { value: 'abc' } });
   fireEvent.keyDown(input, { key: 'Escape' });
   expect(onRefuse).not.toHaveBeenCalled();
-  // Its owner's reason, while the field is not edited, as its own hints are said.
-  rerender(field('Too high'));
-  expect([hint()?.textContent, hint()?.getAttribute('data-hint-kind')]).toEqual(['Too high', 'refused']);
 });

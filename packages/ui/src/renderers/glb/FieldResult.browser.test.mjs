@@ -276,17 +276,19 @@ test('the colour bar\'s ends are typed: the part recolours over the range at onc
   // Every entry not applied says why beside its end, after Enter too, over neither the dropdown nor Quick Edit; the
   // bar, the stack and the part as they were.
   const low = bar.getByRole('textbox', { name: 'Pressure low end' });
-  const hint = page.locator('[data-slider-field-hint]');
+  const hint = bar.locator('[data-fea-range-hint]');
   const [stack, under, quickEdit] = [await bar.boundingBox(), await picker(pane).boundingBox(), await pane.locator('[data-quick-edit]').boundingBox()];
   for (const [text, reason] of [['abc', 'Enter a number'], ['', 'Enter a number'], ['-20,5', 'Use a point for decimals'],
-    ['5 kPa', 'Unknown unit: kPa'], ['500', 'The low end must be below the high end']]) {
+    ['5 kPa', 'Unknown unit: kPa'], ['500', 'Must be below 100']]) {
     await low.click();
     await page.keyboard.press('Backspace');
     if (text) await page.keyboard.type(text);
     await page.keyboard.press('Enter');
-    assert.deepEqual([text, await hint.innerText(), await hint.getAttribute('data-hint-kind')], [text, reason, 'refused']);
+    assert.deepEqual([text, await hint.innerText()], [text, reason]);
+    // Said in the row of ends, between them: over neither end, the dropdown nor Quick Edit.
     const said = await hint.boundingBox();
-    assert.ok(!overlaps(said, under) && !overlaps(said, quickEdit), `"${reason}" covers neither the dropdown nor Quick Edit`);
+    const ends = [await low.boundingBox(), await bar.getByRole('textbox', { name: 'Pressure high end' }).boundingBox()];
+    assert.ok(![under, quickEdit, ...ends].some((box) => overlaps(said, box)), `"${reason}" covers no control`);
     assert.deepEqual(await bar.boundingBox(), stack, 'the stack has not moved');
     assert.deepEqual(await barText(bar), ['Pressure [Pa]', '\u2212100', '100']);
   }
@@ -295,7 +297,7 @@ test('the colour bar\'s ends are typed: the part recolours over the range at onc
   // Reset: the field's own range, its colours as they opened.
   await reset.click();
   assert.deepEqual(await barText(bar), ['Pressure [Pa]', '\u2212306', '240']);
-  assert.equal(await hint.count(), 0);
+  assert.equal(await hint.innerText(), '');
   const back = await changedFrom(page, narrowed);
   assert.ok(share(own, back) < 0.002, `Reset draws the field's own colours: ${(share(own, back) * 100).toFixed(2)}% of the view differs`);
   assert.equal(await reset.isDisabled(), true);
@@ -329,7 +331,7 @@ test('a colour scheme changed over a typed range recolours the part and the bar 
   await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient low end' }), '-0.5');
   await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient high end' }), '0.5');
   await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient high end' }), '-0.6');
-  await first.page.locator('[data-slider-field-hint][data-hint-kind="refused"]').waitFor();
+  assert.equal(await bar.locator('[data-fea-range-hint]').innerText(), 'Must be above \u22120.50');
   await first.page.waitForTimeout(300);
   const jet = await capture(first.page);
   const gradient = () => bar.locator('[data-fea-ramp] > div').nth(1).evaluate((part) => getComputedStyle(part).backgroundImage);
@@ -339,7 +341,7 @@ test('a colour scheme changed over a typed range recolours the part and the bar 
   await first.pane.locator('[data-colour-map-picker][aria-label="Colour scheme: Seismic"]').waitFor();
   const seismic = await changedFrom(first.page, jet);
   // A reason said for an entry before the scheme changed is not said over the new one.
-  assert.equal(await first.page.locator('[data-slider-field-hint]').count(), 0);
+  assert.equal(await bar.locator('[data-fea-range-hint]').innerText(), '');
   assert.ok(share(jet, seismic) > 0.02, 'the part recoloured in Seismic');
   assert.notEqual(await gradient(), jetGradient, 'the bar recoloured with it');
   // The range typed stays the range drawn, in the new scheme.
