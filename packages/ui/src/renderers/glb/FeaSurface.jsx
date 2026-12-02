@@ -168,9 +168,10 @@ export default function FeaSurface({ view, document, loaded, fv }) {
   }, [signature]);
   // The colour bar, in the view and in Preview: its ends set the range the field is drawn over, Reset puts back its own.
   const typed = Boolean(shown?.typed);
-  const bar = useMemo(() => (fea ? (raised) => <fv.FeaColourBar result={fea} field={activeField} range={[low, high]} typed={typed} raised={raised}
-    onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, activeField, range) })} /> : null),
-  [fea, activeField, low, high, typed, choose]);
+  const [from, to] = shown?.extent || [];
+  const bar = useMemo(() => (fea ? (raised) => <fv.FeaColourBar ramp={fea.ramp} field={activeField} range={[low, high]} extent={[from, to]}
+    typed={typed} raised={raised} onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, activeField, range) })} /> : null),
+  [fea, activeField, low, high, from, to, typed, choose]);
   // The markers built for the result (below), whose kinds Study's gate for them names.
   const [markers, setMarkers] = useState(null);
   const chosenSomething = faces.faces.length > 0 || faces.refs.length > 0;

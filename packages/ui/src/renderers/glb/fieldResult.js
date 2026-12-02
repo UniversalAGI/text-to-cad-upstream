@@ -43,6 +43,13 @@ export function feaRampGradient(stops, direction = "to right") {
   return `linear-gradient(${direction}, ${parts.join(", ")})`;
 }
 
+// Each ramp's own text, once: what a field was last drawn in names its ramp, so another map redraws it.
+const rampKeys = new WeakMap();
+const rampKey = (ramp) => {
+  if (!rampKeys.has(ramp)) rampKeys.set(ramp, JSON.stringify(ramp));
+  return rampKeys.get(ramp);
+};
+
 /**
  * 256 RGB byte triples of the ramp: one lookup per vertex instead of an interpolation. Linear, as vertex colours are
  * (glTF's `COLOR_0`, three's): the ramp's stops are the colours seen (sRGB, as its texture and the colour bar draw
@@ -80,15 +87,34 @@ export function readFields(mesh, what) {
   return raw.map((field) => {
     if (!(named(field?.attribute) && named(field.name) && typeof field.units === "string" && Number.isFinite(field.min)
       && Number.isFinite(field.max) && Number.isFinite(field.attribute_scale) && field.attribute_scale > 0
-      && (field.no_value === undefined || Number.isFinite(field.no_value)))) {
+      && (field.no_value === undefined || Number.isFinite(field.no_value)) && (field.parent === undefined || named(field.parent)))) {
       throw new Error(`${what}'s field ${field?.attribute} has no name, units, range or scale.`);
     }
     if (!mesh.geometry.getAttribute(field.attribute.toLowerCase())) {
       throw new Error(`${what}'s field ${field.attribute} is not on its geometry.`);
     }
     return { attribute: field.attribute.toLowerCase(), name: field.name, units: field.units, min: field.min, max: field.max,
-      attributeScale: field.attribute_scale, noValue: field.no_value ?? null, component: null };
+      attributeScale: field.attribute_scale, noValue: field.no_value ?? null, component: null, parent: field.parent?.toLowerCase() ?? null };
   });
+}
+
+/**
+ * The fields as a list of groups, as UniversalAGI's platform lists them: each field another names as its `parent` (a
+ * vector's parts, a coefficient of it) under that field, in the order given, the rest each a group of its own:
+ * `[{ field, members: [{ field, label }] }]`. A part named for its group ("Wall Shear Stress (x)") is called by what
+ * tells it apart ("x"). A parent the fields do not hold leaves its members groups of their own.
+ */
+export function fieldGroups(fields) {
+  const groups = new Map();
+  for (const field of fields) {
+    const parent = field.parent && fields.find((entry) => entry.attribute === field.parent && !entry.parent);
+    if (!parent) { groups.set(field.attribute, groups.get(field.attribute) || { field, members: [] }); continue; }
+    const group = groups.get(parent.attribute) || { field: parent, members: [] };
+    groups.set(parent.attribute, group);
+    const part = field.name.startsWith(`${parent.name} (`) && field.name.endsWith(")") ? field.name.slice(parent.name.length + 2, -1) : "";
+    group.members.push({ field, label: part || field.name });
+  }
+  return [...groups.values()];
 }
 
 const FIELD_RESULT = "The field result";
@@ -96,7 +122,7 @@ const FIELD_RESULT = "The field result";
 /**
  * The field it opens on, as `shown` says the file was painted (`shown: true` on it, wherever it is listed): that field
  * over the range painted, a component shown named for it ("U[1]", as a writer names one). A file that says nothing of
- * it opens on its first field.
+ * it opens on its first field (`useFieldResult.jsx`).
  */
 function readShown(raw, fields, mesh) {
   if (raw === undefined) return fields;
@@ -216,6 +242,26 @@ export function probedField(meshes, field, { valueScale, rest, range }) {
 /** A mesh's own positions, as the file placed them: where a field result's points are (it draws no deformation). */
 export const ownPositions = (mesh) => mesh.geometry.getAttribute("position").array;
 
+// The part drawn in no field (the platform's Geometry): a light neutral grey (sRGB 186, linear), no colour of a map.
+const PLAIN = Object.freeze([125, 125, 125]);
+
+/**
+ * Draw the mesh in no field: every vertex the one plain grey, in place of a field's colours. Returns true when the
+ * colours changed; false when it was already so.
+ */
+export function paintPlain(mesh) {
+  const color = mesh.geometry.getAttribute("color") ?? ownColours(mesh);
+  const kept = painted(mesh);
+  if (kept.key === "plain") return false;
+  for (let i = 0; i < color.count; i += 1) {
+    for (let k = 0; k < 3; k += 1) color.array[i * color.itemSize + k] = PLAIN[k];
+    if (color.itemSize > 3) color.array[i * color.itemSize + 3] = 255;
+  }
+  color.needsUpdate = true;
+  kept.key = "plain";
+  return true;
+}
+
 /** A per-vertex index a writer stores as a float attribute (`_face`, `_part`), or null where the mesh has none. */
 export function vertexIndex(mesh, name) {
   return mesh.geometry.getAttribute(name)?.array ?? null;
@@ -238,7 +284,7 @@ const NO_VALUE_GREY = Object.freeze([55, 55, 55]);
  * tinted lightly (a joint's two parts; its interface faces keep the full tint). `valueScale`, for a load other than
  * the solved one: the values are drawn at that many times their own (while a load ramp plays they climb toward the
  * range).
- * Returns true when the colours changed; false when that field, range and tint were already shown.
+ * Returns true when the colours changed; false when that field, range, ramp and tint were already shown.
  */
 export function recolorByField(mesh, field, ramp, highlight = null, parts = null, softParts = null,
   { valueScale = 1, range = [field.min, field.max] } = {}) {
@@ -252,7 +298,7 @@ export function recolorByField(mesh, field, ramp, highlight = null, parts = null
   const lightParts = partOf && softParts?.length ? new Set(softParts) : null;
   const sorted = (set) => (set ? [...set].sort((a, b) => a - b).join(",") : "");
   const [low, high] = range;
-  const key = `${field.attribute}:${field.component}@${low}..${high}x${valueScale}|${sorted(tinted)}|${sorted(tintedParts)}|${sorted(lightParts)}`;
+  const key = `${field.attribute}:${field.component}@${low}..${high}x${valueScale}|${sorted(tinted)}|${sorted(tintedParts)}|${sorted(lightParts)}|${rampKey(ramp)}`;
   if (kept.key === key) {
     return false;
   }
@@ -281,12 +327,14 @@ export function recolorByField(mesh, field, ramp, highlight = null, parts = null
 /**
  * The range a field is drawn over and its colour bar reads: the one a person typed for it (`ranges`, by attribute,
  * as the file's view keeps them: two finite numbers, the low one below) where there is one, else the field's own at
- * `scale` times its values (a load's). `{ range: [low, high], typed }`.
+ * `scale` times its values (a load's). `{ range: [low, high], typed, extent }`, `extent` what the bar spans: the
+ * field's own range and the range drawn together, so a typed range inside the field's own stands between two marks.
  */
 export function shownRange(field, ranges, scale = 1) {
-  const range = ranges?.[field.attribute];
-  return Array.isArray(range) && range.length === 2 && range.every(Number.isFinite) && range[0] < range[1]
-    ? { range: [range[0], range[1]], typed: true } : { range: [field.min * scale, field.max * scale], typed: false };
+  const own = [field.min * scale, field.max * scale];
+  const typed = ranges?.[field.attribute];
+  const range = Array.isArray(typed) && typed.length === 2 && typed.every(Number.isFinite) && typed[0] < typed[1] ? [typed[0], typed[1]] : null;
+  return range ? { range, typed: true, extent: [Math.min(own[0], range[0]), Math.max(own[1], range[1])] } : { range: own, typed: false, extent: own };
 }
 
 /** `ranges` with `range` typed for `field`, or with none for it (null: back to its own). */

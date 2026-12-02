@@ -31,14 +31,15 @@ const INPUT_CLASS = "m-0 min-w-0 shrink border-0 bg-transparent p-0 text-right t
  *
  * @param {{ text: string, onTextCommit(text: string): void, value: number, onValueChange?(value: number): void,
  *   min?: number, max?: number, step?: number, scale?: number, disabled?: boolean, ariaLabel: string,
- *   onRefuse?(reason: string): void, message?: string }} props
+ *   onRefuse?(reason: string): void, message?: string, hintSide?: "top" | "right" | "bottom" | "left" }} props
  *   `text`: the value as shown, its unit after the number ("7.3 mm", "45°", "60%"); a commit hands back the same
  *   shape. `scale`: how many of the shown number one of the slider's value is (a percentage shown for 0–1: 100);
  *   the bounds and the stride are the slider's. `message`: why its owner refused what was entered, said where its
- *   own hints are while it is not edited. Other props (`data-*`) go on the field.
+ *   own hints are while it is not edited. `hintSide`: where those are said, under it unless something there would be
+ *   covered. Other props (`data-*`) go on the field.
  */
 export function SliderValueField({ text, onTextCommit, value, onValueChange, min, max, step = 1, scale = 1, disabled = false, ariaLabel,
-  onRefuse, message = "", className, ...props }) {
+  onRefuse, message = "", hintSide = "bottom", className, ...props }) {
   const { t } = useI18n();
   const shown = splitValueText(text);
   const input = useRef(null);
@@ -192,7 +193,7 @@ export function SliderValueField({ text, onTextCommit, value, onValueChange, min
   return <TooltipProvider delayDuration={0}>
     <Tooltip open={Boolean(hint)}>
       <TooltipTrigger asChild>{field}</TooltipTrigger>
-      {hint ? <TooltipContent side="bottom" align="end" sideOffset={4} className="pointer-events-none" data-slider-field-hint=""
+      {hint ? <TooltipContent side={hintSide} align={hintSide === "bottom" ? "end" : "center"} sideOffset={4} className="pointer-events-none" data-slider-field-hint=""
         data-hint-kind={!editing ? "refused" : state.kind === "number" ? "range" : state.kind}>{hint}</TooltipContent> : null}
     </Tooltip>
   </TooltipProvider>;

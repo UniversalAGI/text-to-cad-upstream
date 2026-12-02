@@ -1,28 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useI18n } from "@cad/ui/i18n";
 import { readFileView } from "../kit/shell/fileView.js";
 import { DEFAULT_COLOUR_MAP, colourMap } from "./colourMaps.js";
 
-// The file's view of a field result: the field chosen (null: the one it was painted with) and, by attribute, the range
-// typed on the colour bar for each field that has one (`shownRange`).
-const NO_CHOICE = Object.freeze({ field: null, ranges: null });
+// The file's view of a field result: the field chosen (null: the one it was painted with; "" none, Geometry), the
+// colour map it is drawn in (null: Jet) and, by attribute, the range typed on the colour bar for each field that has
+// one (`shownRange`).
+const NO_CHOICE = Object.freeze({ field: null, map: null, ranges: null });
 
 /**
- * What GlbRenderer needs to show a field result (`fieldResult.js`: a GLB whose meshes carry fields and their ramp, as a
- * converter of simulation results writes one) with every GLB's tools: the field it is coloured by, chosen in **Result**
- * (`FieldPanel.jsx`), recolouring every mesh of the file, and the colour bar a stress result has (`FeaColourBar.jsx`)
- * under the model and in Preview, the camera framing the model above it. `fv` is the results viewer's chunk
- * (`feaView.jsx`) for a scene that carries a field result, null for any other GLB, which gets nulls throughout.
+ * What GlbRenderer needs to show a field result (`fieldResult.js`: a GLB whose meshes carry fields, as a converter of
+ * simulation results writes one) with every GLB's tools, as UniversalAGI's platform shows one: every mesh of the file
+ * recoloured in the field chosen and the colour map chosen (the platform's, `colourMaps.js`; the file's own texture is
+ * only its first paint), and at the view's foot the colour bar a stress result has (`FeaColourBar.jsx`), the colour
+ * map's swatch at its right, and the field's dropdown under it (`FieldPicker.jsx`); in Preview the bar alone; the camera
+ * framing the model above them. Geometry, no field, draws the part plain with the dropdown alone. `fv` is the results
+ * viewer's chunk (`feaView.jsx`) for a scene that carries a field result, null for any other GLB, which gets nulls
+ * throughout.
  *
  * Returns, before the shell: `error` (a field result that does not read: the load's alert, never a plain GLB) and
- * `rendererState` (the field chosen and the range typed on the bar for each field, the renderer's one slice of the
- * file's view, written against the file's fields, so a new result opens on its own); what Probe reads (`probe`, the
- * field chosen on every mesh, for the scene's tools); and what is drawn: `panel`, `overlay(viewport)` and
- * `previewOverlay(raised)` (the bar one playbar up while a routine plays in Preview). `shellRef` is the renderer's,
- * filled once the shell exists: its frames and its view saves.
+ * `rendererState` (the field, the map and each field's typed range, the renderer's one slice of the file's view,
+ * written against the file's fields, so a new result opens on its own); what Probe reads (`probe`, the field chosen on
+ * every mesh at the range the bar shows, for the scene's tools; none for Geometry); and what is drawn:
+ * `overlay(viewport)` and `previewOverlay(raised)` (the bar one playbar up while a routine plays in Preview).
+ * `shellRef` is the renderer's, filled once the shell exists: its frames and its view saves.
  */
 export function useFieldResult({ fv, scene, view, shellRef }) {
-  const { t } = useI18n();
   const read = useMemo(() => {
     try { return { result: fv ? fv.readFieldResult(scene?.document?.scene) : null, error: null }; }
     catch (error) { return { result: null, error }; }
@@ -34,46 +36,55 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
     [result, stored, signature]);
   const [edited, setEdited] = useState({ signature: "", ...NO_CHOICE });
   const choice = edited.signature === signature ? edited : restored;
-  const control = useMemo(() => (result ? fv.fieldControl(result.fields, t) : null), [fv, result, t]);
-  const value = control ? fv.controlValue(control, choice.field) : "";
-  const field = result ? result.fields.find((entry) => entry.attribute === value) : null;
+  const groups = useMemo(() => (result ? fv.fieldGroups(result.fields) : null), [fv, result]);
+  const opening = result ? (result.fields.find((entry) => entry.shown) || result.fields[0]).attribute : "";
+  const value = !result ? "" : choice.field === fv.NO_FIELD || result.fields.some((entry) => entry.attribute === choice.field) ? choice.field : opening;
+  const field = result ? result.fields.find((entry) => entry.attribute === value) || null : null;
+  const map = colourMap(choice.map);
+  // The range the field is drawn over and its bar reads: one typed for it, else its own.
   const shown = field ? fv.shownRange(field, choice.ranges) : null;
-  const choiceRef = useRef(choice);
-  choiceRef.current = { field: value, ranges: choice.ranges };
+  const [low, high] = shown?.range || [];
+  const [from, to] = shown?.extent || [];
+  const choiceRef = useRef(null);
+  choiceRef.current = { field: value, map: map.id, ranges: choice.ranges };
   const rendererState = useMemo(() => (result ? { signatures: { field: signature }, read: () => ({ field: choiceRef.current }) } : null),
     [result, signature]);
 
-  // Every mesh of the file (the surface, each slice) in the field chosen over its range, in the platform's colour map
-  // (its first paint, the file's texture, only until then), in place on the loaded geometry, which Preview's scene shares.
-  const { ramp } = colourMap(DEFAULT_COLOUR_MAP);
-  const [low, high] = shown?.range || [];
+  // Every mesh of the file (the surface, each slice) in the field, its range and the map chosen, or plain, in place on
+  // the loaded geometry, which Preview's scene shares.
   useEffect(() => {
-    if (!field) return;
+    if (!result) return;
     let changed = false;
-    for (const mesh of result.meshes) changed = fv.recolorByField(mesh, field, ramp, null, null, null, { range: [low, high] }) || changed;
+    for (const mesh of result.meshes) {
+      changed = (field ? fv.recolorByField(mesh, field, map.ramp, null, null, null, { range: [low, high] }) : fv.paintPlain(mesh)) || changed;
+    }
     if (!changed) return;
     shellRef.current?.requestRender();
     shellRef.current?.frame.previewViewRef.current?.requestRender?.();
-  }, [fv, result, field, ramp, low, high, shellRef]);
+  }, [fv, result, field, map, low, high, shellRef]);
   const choose = useCallback((patch) => {
-    setEdited({ ...choiceRef.current, ...patch, signature });
+    setEdited({ signature, ...choiceRef.current, ...patch });
     shellRef.current?.scheduleStateSave();
   }, [signature, shellRef]);
   const typed = Boolean(shown?.typed);
-  const bar = useMemo(() => (field ? (raised) => <fv.FeaColourBar result={{ ramp }} field={field} range={[low, high]} typed={typed} raised={raised}
+  // The bar, in the view and in Preview, its ends typed: each field's range its own.
+  const bar = useMemo(() => (field ? ({ raised = false, scheme = null, picker = null } = {}) => <fv.FeaColourBar ramp={map.ramp} field={field}
+    range={[low, high]} extent={[from, to]} typed={typed} raised={raised} scheme={scheme} picker={picker}
     onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) })} /> : null),
-  [fv, ramp, field, low, high, typed, choose]);
+  [fv, map, field, low, high, from, to, typed, choose]);
+  const previewOverlay = useMemo(() => (bar ? (raised) => bar({ raised }) : null), [bar]);
   const probe = useMemo(() => (field ? fv.probedField(result.meshes, field, { valueScale: 1, rest: fv.ownPositions, range: [low, high] }) : null),
     [fv, result, field, low, high]);
 
-  if (!field) return { error: read.error, rendererState: null, probe: null, panel: null, overlay: null, previewOverlay: null };
+  if (!result) return { error: read.error, rendererState: null, probe: null, overlay: null, previewOverlay: null };
+  const scheme = <fv.ColourMapPicker value={map.id} onChange={(id) => choose({ map: id })} />;
+  const picker = <fv.FieldPicker groups={groups} value={value} onChange={(attribute) => choose({ field: attribute })} />;
   return {
     error: null, rendererState, probe,
-    panel: <fv.FieldPanel control={control} value={value} onChange={(next) => choose({ field: next })} />,
     overlay: (viewport) => <>
       <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />
-      {bar(false)}
+      {bar ? bar({ scheme, picker }) : <fv.FeaColourBar field={null} picker={picker} />}
     </>,
-    previewOverlay: bar,
+    previewOverlay,
   };
 }

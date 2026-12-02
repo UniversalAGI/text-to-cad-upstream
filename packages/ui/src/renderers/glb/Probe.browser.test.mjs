@@ -232,9 +232,10 @@ test('on a simulation result, Probe reads the field shown, pressure in pascals, 
   await page.mouse.click(...at);
   const row = pane.locator('[data-probe-readings]');
   await row.getByText(/^Pressure \u2212?[\d.]+ Pa$/).waitFor();
-  // Result's field picked: Probe reads Pressure Coefficient, which has no units, and the pin, a place, reads it there too.
-  await pane.getByRole('combobox', { name: 'Result field' }).click();
-  await page.getByRole('option', { name: 'Pressure Coefficient', exact: true }).click();
+  // The field picked in the dropdown under the bar: Probe reads Pressure Coefficient, which has no units, and the pin,
+  // a place, reads it there too.
+  await pane.locator('[data-field-picker]').click();
+  await page.getByRole('menuitemradio', { name: 'Pressure Coefficient', exact: true }).click();
   await page.mouse.move(at[0] - 3, at[1]);
   await page.mouse.move(...at);
   await assert.doesNotReject(said.filter({ hasText: readingOf('Pressure Coefficient', '') }).waitFor({ state: 'attached' }), 'a reading of Pressure Coefficient');

@@ -11,13 +11,12 @@ export { default as FeaSurface } from "./FeaSurface.jsx";
 export { default as FeaStudyPanel, faceDetail } from "./FeaStudyPanel.jsx";
 export { default as FeaColourBar } from "./FeaColourBar.jsx";
 export { default as FeaLoadLabels } from "./FeaLoadLabels.jsx";
-export { default as FieldPanel } from "./FieldPanel.jsx";
+export { ColourMapPicker, FieldPicker, NO_FIELD } from "./FieldPicker.jsx";
 export {
   applyDeformation, faceIndices, facePartDetail, faceTitle, facePromptSummary, faceRole, feaControls, feaShowsParts,
   feaVerdict, findingSelector, pickFace, readFeaResult, restPositions, resultSourcePath, partRows, studySections, weakestPartIndex
 } from "./feaResult.js";
-export { ownPositions, probedField, readFieldResult, recolorByField, shownRange, withRange } from "./fieldResult.js";
-export { fieldControl } from "./fea/controls.js";
+export { fieldGroups, ownPositions, paintPlain, probedField, readFieldResult, recolorByField, shownRange, withRange } from "./fieldResult.js";
 export { createFeaMarkers, markerGateText } from "./feaMarkers.js";
 export { feaDrawnBounds } from "./feaBounds.js";
 

@@ -90,13 +90,16 @@ const FIELD_RESULT = { generator: 'CADx simulation result', ramp: [[0, [0, 0, 1]
   shown: { attribute: '_PRESSURE', component: null, range: [-270.5, 388.1] } };
 const FIELDS = { _pressure: [-270.5, 0, 388.1], _cp: [-1.2, 0, 1] };
 
-it('a field result loads the results viewer, then shows its colour bar and Result over its Model, and no Study', async () => {
+it('a field result loads the results viewer, then shows its colour bar with its field\'s dropdown under it, its Model tab alone, and no Study', async () => {
   mount(FIELD_RESULT, FIELDS);
   const bar = await screen.findByRole('group', { name: 'Pressure colour bar' }, { timeout: 30000 });
-  expect([bar.querySelector('[data-fea-field]')!.textContent, ...[...bar.querySelectorAll('input')].map((end) => end.value),
-    bar.querySelector('[data-slider-field-unit]')!.textContent]).toEqual(['Pressure', '\u2212271', '388', 'Pa']);
-  expect(screen.getByRole('combobox', { name: 'Result field' }).textContent).toBe('Pressure');
-  expect(screen.getAllByRole('tab').map((tab) => tab.querySelector('[data-flat-panel-tab-name]')!.textContent)).toEqual(['Result', 'Model']);
+  expect([bar.querySelector('[data-fea-field]')!.textContent, ...[...bar.querySelectorAll('input')].map((end) => end.value)])
+    .toEqual(['Pressure [Pa]', '\u2212271', '388']);
+  expect(bar.querySelector('[data-field-picker]')!.textContent).toBe('Pressure');
+  expect(bar.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colour scheme: Jet');
+  // One tab, the Model, a plain title: no Result tab.
+  expect(screen.queryAllByRole('tab')).toEqual([]);
+  expect(screen.queryByText('Result')).toBeNull();
   expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();
 });
 
@@ -106,21 +109,22 @@ it('a field result that does not read is the load\'s alert, never drawn as a pla
   expect(screen.queryByRole('group', { name: 'Pressure colour bar' })).toBeNull();
 });
 
-it('a field result keeps the range typed for each field with the file, and opens on it', async () => {
-  const stored = writeFileView({ renderer: { field: { field: '_cp', ranges: { _pressure: [-100, 100], _cp: [0, 0.5] } } }, signatures: { field: '_pressure,_cp' } });
+it('a field result keeps the range typed for each field with the file, beside its field and colour scheme, and opens on them', async () => {
+  const stored = writeFileView({ renderer: { field: { field: '_cp', map: 'seismic', ranges: { _pressure: [-100, 100], _cp: [0, 0.5] } } },
+    signatures: { field: '_pressure,_cp' } });
   const save = vi.fn();
   mount(FIELD_RESULT, FIELDS, { state: stored, save });
   const ends = (name: string) => [...screen.getByRole('group', { name }).querySelectorAll('input')].map((end) => end.value);
-  await screen.findByRole('group', { name: 'Cp colour bar' }, { timeout: 30000 });
+  const bar = await screen.findByRole('group', { name: 'Cp colour bar' }, { timeout: 30000 });
   expect(ends('Cp colour bar')).toEqual(['0.000', '0.500']);
+  expect(bar.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colour scheme: Seismic');
+  // Inside Cp's own -1.2 to 1, the range typed stands between two marks.
+  expect(bar.querySelectorAll('[data-fea-mark]').length).toBe(2);
   vi.useFakeTimers();
-  act(() => { fireEvent.click(screen.getByRole('combobox', { name: 'Result field' })); });
-  act(() => { fireEvent.click(screen.getByRole('option', { name: 'Pressure' })); });
-  expect(ends('Pressure colour bar')).toEqual(['\u2212100', '100']);
-  const low = screen.getByRole('textbox', { name: 'Pressure low end' });
-  act(() => { fireEvent.focus(low); fireEvent.change(low, { target: { value: '-50' } }); fireEvent.keyDown(low, { key: 'Enter' }); });
-  expect(ends('Pressure colour bar')).toEqual(['\u221250', '100']);
+  const low = screen.getByRole('textbox', { name: 'Cp low end' });
+  act(() => { fireEvent.focus(low); fireEvent.change(low, { target: { value: '-0.25' } }); fireEvent.keyDown(low, { key: 'Enter' }); });
+  expect(ends('Cp colour bar')).toEqual(['\u22120.250', '0.500']);
   act(() => { vi.advanceTimersByTime(500); });
   vi.useRealTimers();
-  expect(save.mock.calls.at(-1)![0].renderer.field.value).toEqual({ field: '_pressure', ranges: { _pressure: [-50, 100], _cp: [0, 0.5] } });
+  expect(save.mock.calls.at(-1)![0].renderer.field.value).toEqual({ field: '_cp', map: 'seismic', ranges: { _pressure: [-100, 100], _cp: [-0.25, 0.5] } });
 });
