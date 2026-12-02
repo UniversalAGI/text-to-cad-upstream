@@ -248,7 +248,8 @@ it('a GLB that is not a result has no colour bar, no Study and its colours untou
 it('the colour bar stands just above Quick Edit\'s bar (on Preview\'s playbar line without one), and a stored scale is held to the slider\'s range', () => {
   const stored = writeFileView({ renderer: { fea: { field: null, scale: 9999 } }, signatures: { fea: '_von_mises,_displacement:10' } });
   const { container, mesh } = mount(RESULT, stored);
-  expect((container.querySelector('[aria-label$="colour bar"]') as HTMLElement).style.bottom).toBe('var(--cad-quick-edit-reserve, 1rem)');
+  // Its floating place: the line the bar stands on.
+  expect((container.querySelector('[aria-label$="colour bar"]')!.closest('[style*="bottom"]') as HTMLElement).style.bottom).toBe('var(--cad-quick-edit-reserve, 1rem)');
   // The slider tops out at four times the file's own 10x.
   expect(mesh.geometry.getAttribute('position').getZ(2)).toBeCloseTo(0.06, 6);
 });

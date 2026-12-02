@@ -127,7 +127,7 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
   // as the view had it, with the file's own routines (none). A field result's colour bar is Preview's too.
   const previewScene = usePreviewScene(scene, previewing);
   const previewAnimation = useGlbAnimation(previewScene?.document || null, () => shell.frame.previewViewRef.current?.requestRender?.());
-  const fieldBar = fieldResult.previewOverlay;
+  const fieldBar = fieldResult.floatingBar;
   const previewView = useMemo(() => ({ scene: previewScene, animation: previewAnimation,
     ...(fieldBar ? { overlay: () => fieldBar(Boolean(previewAnimation)) } : {}) }), [previewScene, previewAnimation, fieldBar]);
 
@@ -197,6 +197,8 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
       <PointerPick viewport={viewport} scene={scene} enabled={selectActive} onPick={handlePick} onHover={selection.hoverHit} takesAway={selection.takesAway} touchAdds />
       {camChrome?.overlay(viewport)}
       {fieldResult.overlay?.(viewport)}
+      {/* A field result's floating bar over one view at a time: Preview's while it is open. */}
+      {previewing ? null : fieldBar?.(false)}
     </>; }} />;
 }
 

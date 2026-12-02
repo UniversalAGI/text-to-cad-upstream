@@ -52,7 +52,7 @@ after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
 });
 
-// `width`: the view's; from 872 px a field result opens with its panel, Result, open (`viewer-ux.md`, The panel).
+// `width`: the view's; from 872 px a field result opens with its panel open on Results (`viewer-ux.md`, The panel).
 async function open(t, file = 'cantilever.result.glb', width = 800) {
   const page = await browser.newPage({ viewport: { width, height: 500 }, deviceScaleFactor: 1 });
   t.after(() => page.close());
@@ -87,6 +87,18 @@ async function onTheBar(page, pane, along = 0.5) {
   const box = await pane.locator('[aria-busy="false"] > div > canvas').first().boundingBox();
   const point = bounds.min.map((min, axis) => (axis === 2 ? bounds.max[2] : axis === 0 ? min + along * (bounds.max[0] - min) : (min + bounds.max[axis]) / 2));
   return projector(camera, box)(point);
+}
+// A page point on the side of `surface-fields.result.glb`'s body (an ellipsoid within its bounds) facing the eye, at
+// `along` of its length.
+async function onTheSide(page, pane, along) {
+  const { bounds, camera } = await page.evaluate(() => ({ bounds: window.__cadStage().bounds, camera: window.__cadCamera() }));
+  const box = await pane.locator('[aria-busy="false"] > div > canvas').first().boundingBox();
+  const [centre, radii] = [0, 1].map((half) => [0, 1, 2].map((axis) => (bounds.max[axis] + (half ? -1 : 1) * bounds.min[axis]) / 2));
+  const x = bounds.min[0] + along * (bounds.max[0] - bounds.min[0]);
+  const ring = Math.sqrt(1 - ((x - centre[0]) / radii[0]) ** 2);
+  // Where the ring's normal points most toward the camera.
+  const turn = Math.atan2((camera.position[2] - camera.target[2]) * radii[2], (camera.position[1] - camera.target[1]) * radii[1]);
+  return projector(camera, box)([x, centre[1] + radii[1] * ring * Math.cos(turn), centre[2] + radii[2] * ring * Math.sin(turn)]);
 }
 // Probe's own layer's pixels within `radius` px of a page point (RGBA, row by row): what it draws there.
 const pixelsNear = (pane, [x, y], radius) => pane.locator('[data-scene-probe]').evaluate((canvas, [px, py, r]) => {
@@ -372,14 +384,17 @@ for (const width of [1280, 700, 420]) {
     await pane.getByRole('button', { name: 'Probe', exact: true }).click();
     await settle(page);
     const marks = [];
-    // Points on the body's top close together (its top is rounded: farther out the press would miss it).
-    for (const along of [0.4, 0.55, 0.7]) {
-      const at = await onTheBar(page, pane, along);
+    // Points on the body's side facing the eye, a quarter of its length apart (in a narrow view the part is framed clear of the bar
+    // under it, its top beneath Probe's row of chips once that wraps), the pointer away after each press, so the pin it
+    // made shows its number alone, not its whole reading over the next point.
+    for (const along of [0.25, 0.5, 0.75]) {
+      const at = await onTheSide(page, pane, along);
       await page.mouse.move(at[0] - 3, at[1]);
       await page.mouse.move(...at);
       await pane.locator('[data-probe-reading]').filter({ hasText: readingOf('Pressure', 'Pa') }).waitFor({ state: 'attached' });
       await page.mouse.click(...at);
       marks.push(at);
+      await page.mouse.move(...await away(pane));
     }
     const row = pane.locator('[data-probe-readings]');
     await page.waitForFunction(() => {
@@ -387,14 +402,22 @@ for (const width of [1280, 700, 420]) {
       const more = row?.querySelector('[data-quick-edit-ref-more]')?.textContent.match(/\d+/)?.[0];
       return Boolean(row) && row.querySelectorAll('[data-probe-number]').length + Number(more ?? 0) === 3;
     });
-    // The row within the view and clear of the bar and its dropdown; what it has no room for under "+N more", each with
-    // its number there too.
+    // The row within the view and clear of the bar: the bar in Results beside the view where the panel opens (1280),
+    // over the view's foot, the bar alone, where it does not, the row above it. What the row has no room for is under
+    // "+N more", each with its number there too.
     const view = await pane.boundingBox();
     const room = await row.boundingBox();
     assert.ok(room.x >= view.x && room.x + room.width <= view.x + view.width, 'the row within the view');
-    const stack = await pane.getByRole('group', { name: 'Pressure colour bar' }).boundingBox();
-    const picked = await pane.locator('[data-field-picker]').boundingBox();
-    for (const box of [stack, picked]) assert.ok(room.y + room.height <= box.y, `the row ${JSON.stringify(room)} above ${JSON.stringify(box)}`);
+    const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
+    const [stack, docked] = [await bar.boundingBox(), await bar.evaluate((group) => Boolean(group.closest('[data-flat-panel]')))];
+    assert.equal(docked, width === 1280, `the bar ${docked ? 'in Results' : 'floating'} at ${width} px`);
+    if (docked) {
+      const panel = await pane.locator('[data-flat-panel]').boundingBox();
+      assert.ok(room.x >= panel.x + panel.width, `the row ${JSON.stringify(room)} right of the panel ${JSON.stringify(panel)}`);
+    } else {
+      assert.ok(room.y + room.height <= stack.y, `the row ${JSON.stringify(room)} above ${JSON.stringify(stack)}`);
+      assert.equal(await pane.locator('[data-field-picker]').isVisible(), false, 'no dropdown with the floating bar');
+    }
     const more = row.locator('[data-quick-edit-ref-more]');
     if (await more.count()) await more.click();
     assert.deepEqual(await page.locator('[data-probe-number]').allTextContents(), ['1', '2', '3']);
@@ -447,8 +470,8 @@ test('on a simulation result, Probe reads the field shown, pressure in pascals, 
   await page.mouse.click(...at);
   const row = pane.locator('[data-probe-readings]');
   await row.getByText(/^Pressure \u2212?[\d.]+ Pa$/).waitFor();
-  // The field picked in the dropdown under the bar: Probe reads Pressure Coefficient, which has no units, and the pin,
-  // a place, reads it there too.
+  // The field picked in Results' dropdown: Probe reads Pressure Coefficient, which has no units, and the pin, a place,
+  // reads it there too.
   await pane.locator('[data-field-picker]').click();
   await page.getByRole('menuitemradio', { name: 'Pressure Coefficient', exact: true }).click();
   // Beside the pin: on its mark the pointer reads the pin.

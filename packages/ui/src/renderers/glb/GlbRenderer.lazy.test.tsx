@@ -90,16 +90,20 @@ const FIELD_RESULT = { generator: 'CADx simulation result', ramp: [[0, [0, 0, 1]
   shown: { attribute: '_PRESSURE', component: null, range: [-270.5, 388.1] } };
 const FIELDS = { _pressure: [-270.5, 0, 388.1], _cp: [-1.2, 0, 1] };
 
-it('a field result loads the results viewer, then shows its colour bar with its field\'s dropdown under it, its Model tab alone, and no Study', async () => {
-  mount(FIELD_RESULT, FIELDS);
+it('a field result loads the results viewer, then shows its colour bar, its Results first in the sidebar, and no Study', async () => {
+  const { container } = mount(FIELD_RESULT, FIELDS);
   const bar = await screen.findByRole('group', { name: 'Pressure colour bar' }, { timeout: 30000 });
   expect([bar.querySelector('[data-fea-field]')!.textContent, ...[...bar.querySelectorAll('input')].map((end) => end.value)])
     .toEqual(['Pressure [Pa]', '\u2212271', '388']);
-  expect(bar.querySelector('[data-field-picker]')!.textContent).toBe('Pressure');
-  expect(bar.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colour scheme: Jet');
-  // One tab, the Model, a plain title: no Result tab.
-  expect(screen.queryAllByRole('tab')).toEqual([]);
-  expect(screen.queryByText('Result')).toBeNull();
+  // Results, the sidebar's first section and the tab in front, holds the field, the bar and the scheme; the bar is
+  // drawn there alone, nothing over the view.
+  const sections = [...container.querySelectorAll('[data-flat-panel-section]')].map((section) => section.getAttribute('data-flat-panel-section'));
+  expect(sections[0]).toBe('results');
+  const results = container.querySelector('[data-flat-panel-section="results"]')!;
+  expect(results.contains(bar)).toBe(true);
+  expect(container.querySelectorAll('[data-colour-bar]').length).toBe(1);
+  expect(results.querySelector('[data-field-picker]')!.textContent).toBe('Pressure');
+  expect(results.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colours: Jet');
   expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();
 });
 
@@ -113,11 +117,11 @@ it('a field result keeps the range typed for each field with the file, beside it
   const stored = writeFileView({ renderer: { field: { field: '_cp', map: 'seismic', ranges: { _pressure: [-100, 100], _cp: [0, 0.5] } } },
     signatures: { field: '_pressure,_cp' } });
   const save = vi.fn();
-  mount(FIELD_RESULT, FIELDS, { state: stored, save });
+  const { container } = mount(FIELD_RESULT, FIELDS, { state: stored, save });
   const ends = (name: string) => [...screen.getByRole('group', { name }).querySelectorAll('input')].map((end) => end.value);
   const bar = await screen.findByRole('group', { name: 'Cp colour bar' }, { timeout: 30000 });
   expect(ends('Cp colour bar')).toEqual(['0.000', '0.500']);
-  expect(bar.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colour scheme: Seismic');
+  expect(container.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colours: Seismic');
   // Inside Cp's own -1.2 to 1, the range typed stands between two marks.
   expect(bar.querySelectorAll('[data-fea-mark]').length).toBe(2);
   vi.useFakeTimers();
@@ -126,5 +130,5 @@ it('a field result keeps the range typed for each field with the file, beside it
   expect(ends('Cp colour bar')).toEqual(['\u22120.250', '0.500']);
   act(() => { vi.advanceTimersByTime(500); });
   vi.useRealTimers();
-  expect(save.mock.calls.at(-1)![0].renderer.field.value).toEqual({ field: '_cp', map: 'seismic', ranges: { _pressure: [-100, 100], _cp: [-0.25, 0.5] } });
+  expect(save.mock.calls.at(-1)![0].renderer.field.value).toEqual({ field: '_cp', map: 'seismic', view: 'smooth', ranges: { _pressure: [-100, 100], _cp: [-0.25, 0.5] } });
 });

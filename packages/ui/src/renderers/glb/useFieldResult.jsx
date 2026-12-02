@@ -23,9 +23,9 @@ const NO_CHOICE = Object.freeze({ field: null, map: null, view: null, ranges: nu
  * `rendererState` (the field, the map, the surface view and each field's range set on the bar, the renderer's one slice
  * of the file's view, written against the file's fields, so a new result opens on its own); what Probe reads (`probe`,
  * the field chosen on every mesh at the range the bar shows, for the scene's tools; none for Geometry); and what is
- * drawn: `panel`, the sidebar's section, `overlay(viewport)`, the camera's framing and the floating bar, and
- * `previewOverlay(raised)`, the floating bar in Preview (one playbar up while a routine plays), null while Results shows
- * it. `shellRef` is the renderer's, filled once the shell exists: its frames and its view saves.
+ * drawn: `panel`, the sidebar's section, `overlay(viewport)`, the camera's framing, and `floatingBar(raised)`, the
+ * bar over the view (one playbar up while Preview plays a routine), null while Results shows it; the renderer draws it
+ * over one view at a time. `shellRef` is the renderer's, filled once the shell exists: its frames and its view saves.
  */
 export function useFieldResult({ fv, scene, view, shellRef }) {
   const read = useMemo(() => {
@@ -93,16 +93,13 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   const bar = useMemo(() => (field ? { ramp: map.ramp, field, range: [low, high], extent: [from, to], data: [dataLow, dataHigh],
     onRange: (range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) }) } : null),
   [fv, map, field, low, high, from, to, dataLow, dataHigh, choose]);
-  const previewOverlay = useMemo(() => (bar && !docked ? (raised) => <fv.FeaColourBar {...bar} raised={raised} /> : null), [fv, bar, docked]);
+  const floatingBar = useMemo(() => (bar && !docked ? (raised) => <fv.FeaColourBar {...bar} raised={raised} /> : null), [fv, bar, docked]);
 
-  if (!result) return { error: read.error, rendererState: null, probe: null, panel: null, overlay: null, previewOverlay: null };
+  if (!result) return { error: read.error, rendererState: null, probe: null, panel: null, overlay: null, floatingBar: null };
   return {
-    error: null, rendererState, probe, previewOverlay,
+    error: null, rendererState, probe, floatingBar,
     panel: <fv.FieldResultSection groups={groups} value={value} onField={(attribute) => choose({ field: attribute })} bar={bar}
       map={map.id} onMap={(id) => choose({ map: id })} view={surface} onView={(id) => choose({ view: id })} onShown={setDocked} />,
-    overlay: (viewport) => <>
-      <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />
-      {previewOverlay?.(false)}
-    </>,
+    overlay: (viewport) => <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />,
   };
 }
