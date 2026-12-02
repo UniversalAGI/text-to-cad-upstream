@@ -28,7 +28,7 @@ grid is the same measuring grid in every mode: on in a file the viewer opens unt
 switched off there, and off in a snapshot unless asked. The viewer's grid also draws the Z
 axis through the origin and marks the origin with a small X, Y, Z triad drawn over the canvas
 (`kit/camera/OriginTriad.jsx`); a snapshot's grid is the floor's X and Y lines alone.
-Appearance, camera, Clip and Explode are shared. A file opens in perspective with a 50mm lens, as on UniversalAGI's platform; Render resolves to
+Appearance, camera, Clip and Explode are shared. Camera defaults to orthographic with a 50mm lens; Render resolves to
 perspective without overwriting that shared camera choice.
 
 ## Sparse public contract

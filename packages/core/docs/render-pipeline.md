@@ -103,8 +103,7 @@ surfaces without; Parts is Solid with the by-part palette. X-ray uses 0.22 surfa
 opacity and all edges; Hidden line uses depth-only surfaces and visible edges; Wireframe
 has no fill and all edges, both lighter on a dark backdrop. With `preview: true` it
 resolves Render whatever the mode: perspective, no edges, no grid and the photographic
-studio, from `previewSettings`. The modes use the shared camera, which a file the viewer opens
-for the first time has in perspective (`openedDisplaySettings`); a snapshot's is orthographic.
+studio, from `previewSettings`. The modes use the shared camera, orthographic by default.
 The grid is the same measuring grid in every mode (`viewGridDefaults`). The view's
 capabilities are explicit injected lists (`viewFeaturesForKind`): an engine document (a STEP,
 an `.xbf`) every mode (one part: no Parts, no Explode), a drawing Solid alone, any other 3D

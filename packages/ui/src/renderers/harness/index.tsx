@@ -20,7 +20,6 @@ import type { ViewerCommands as CadCommands } from '@cad/ui/renderers/workspace'
 // provides it): the same built file, so this harness's provider is the one they reach.
 import { ExportContext } from '../../../dist/export/context.js';
 import { ModelLibrary } from '@cad/ui/library';
-import { writeFileView } from '../kit/shell/fileView.js';
 // `?file=home`: no file, the host's home (the library), as the web viewer's is, for a look at the home page.
 const showHome = new URLSearchParams(location.search).get('file') === 'home';
 const HOME_MODELS = ['bracket.step', 'hinge.step', 'blinky.kicad_pcb', 'layered.dxf', 'arm.urdf', 'pair.glb'].map((name, index) => ({
@@ -127,18 +126,6 @@ function workspace(id: string, store: TabStore) {
   return { client, source, host, renderers, commands, capture, selectReference, get controller() { return controller; } };
 }
 const a = workspace('one', tabStore), b = workspace('two', otherTabStore);
-// A file opens orthographic here, the lens the scenarios press and read the model by, unless the page
-// asks for perspective (`?projection=perspective`), the viewer's own default: saved in the file's view
-// under the renderer that opens it, as a person who chose it would have left it. A stored record's own
-// view of the file stays.
-{
-  const projection = new URLSearchParams(location.search).get('projection') === 'perspective' ? 'perspective' : 'orthographic';
-  const stat = { path: file, name: file.split('/').pop() || file, kind: 'file', extension: file.split('.').pop() || '' };
-  const opener = a.renderers.filter(renderer => renderer.matches(stat as never)).sort((x, y) => (y.priority ?? 0) - (x.priority ?? 0))[0];
-  if (opener && tabStore.files.read(file, opener.id) === undefined) {
-    tabStore.files.write(file, opener.id, writeFileView({ display: { camera: { projection } } }) as never);
-  }
-}
 // Each client's catalog is read before a renderer mounts, as a host's first read of it is.
 await Promise.all([a.client.refresh(), b.client.refresh()]);
 function App() {

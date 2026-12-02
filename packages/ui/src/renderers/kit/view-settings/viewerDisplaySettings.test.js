@@ -14,26 +14,15 @@ test('the viewer offers the display modes in their intended order: Preview is no
 });
 
 test('the viewer opens a file with the grid on, keeps a grid switched off, and Reset puts it back on', () => {
-  const opened = { projection: 'perspective' };
   assert.equal(DISPLAY_DEFAULTS.grid, true);
   assert.equal(resolveViewSettings({}).grid.enabled, false, 'a snapshot, which opens no file, has no grid unless asked');
-  assert.deepEqual(openedDisplaySettings({ mode: 'solid' }), { grid: true, mode: 'solid', camera: opened }, 'a record that does not say the grid');
-  assert.deepEqual(openedDisplaySettings({ mode: 'xray', grid: true }), { grid: true, mode: 'xray', camera: opened });
+  assert.deepEqual(openedDisplaySettings({ mode: 'solid' }), { grid: true, mode: 'solid' }, 'a record that does not say the grid');
+  assert.deepEqual(openedDisplaySettings({ mode: 'xray', grid: true }), { grid: true, mode: 'xray' });
   const off = mergeViewerDisplaySettings(openedDisplaySettings({ mode: 'solid' }), { grid: false });
-  assert.equal(off.grid, false);
-  assert.deepEqual(openedDisplaySettings(off), { ...off, grid: false }, 'switched off, it opens off');
+  assert.deepEqual(off, { mode: 'solid', grid: false });
+  assert.deepEqual(openedDisplaySettings(off), { grid: false, mode: 'solid' }, 'switched off, it opens off');
   assert.equal(resolveViewSettings(openedDisplaySettings(off)).grid.enabled, false);
   assert.equal(resolveViewSettings(mergeViewerDisplaySettings(off, DISPLAY_RESET_PATCH)).grid.enabled, true);
-});
-
-test('the viewer opens a file in perspective, as the platform does, keeps a projection chosen, and Reset puts perspective back', () => {
-  assert.equal(DISPLAY_DEFAULTS.projection, 'perspective');
-  assert.equal(resolveViewSettings({}).camera.projection, 'orthographic', 'a snapshot, which opens no file, stays orthographic unless asked');
-  assert.equal(resolveViewSettings(openedDisplaySettings(undefined)).camera.projection, 'perspective', 'a file never opened');
-  assert.equal(resolveViewSettings(openedDisplaySettings({ camera: { focalLength: 80 } })).camera.projection, 'perspective', 'a record that does not say it');
-  const chosen = mergeViewerDisplaySettings(openedDisplaySettings({ mode: 'solid' }), { camera: { projection: 'orthographic' } });
-  assert.equal(resolveViewSettings(openedDisplaySettings(chosen)).camera.projection, 'orthographic', 'chosen, it opens as chosen');
-  assert.equal(resolveViewSettings(mergeViewerDisplaySettings(chosen, DISPLAY_RESET_PATCH)).camera.projection, 'perspective');
 });
 
 test('live patches merge only what they say and preserve the shared camera and tools', () => {
