@@ -176,12 +176,8 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
   // of one node has its one row, and one with no node its one row too, the file's, which picks nothing.
   const tree = useMemo(() => (scene ? scene.nodeTree?.length ? scene.nodeTree : [{ id: "file", label: view.file.name, part: null, children: [] }] : null),
     [scene, view.file.name]);
-  // A field result's Result is its first tab, over the tree.
-  const sidebar = <>
-    {fieldResult.panel}
-    <SceneTreeSection tree={tree} selection={selection} active={!previewing}
-      onPick={() => { if (shellRef.current?.toolMode !== GLB_TOOL.SELECT) shellRef.current?.selectTool(GLB_TOOL.SELECT); }} />
-  </>;
+  const sidebar = <SceneTreeSection tree={tree} selection={selection} active={!previewing}
+    onPick={() => { if (shellRef.current?.toolMode !== GLB_TOOL.SELECT) shellRef.current?.selectTool(GLB_TOOL.SELECT); }} />;
   // What is picked, as the frame reads it: the hover tip, and the chips' cards' rows.
   const described = useSceneDescribe(scene);
   const inspect = useSceneInspect({ scene: previewing ? null : scene, selection, describe: described });

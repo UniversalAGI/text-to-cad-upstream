@@ -2,83 +2,108 @@ import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { cn } from "@cad/ui/utils";
 import { useI18n } from "@cad/ui/i18n";
-import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { FLOATING_CHROME_SURFACE_CLASS } from "../../lib/floatingSurface.js";
 import { SliderValueField } from "../kit/inspector/SliderValueField.jsx";
-import { numberValue, splitValueText } from "../kit/inspector/numberText.js";
+import { numberValue } from "../kit/inspector/numberText.js";
 import { FEA_BOTTOM_LINE } from "./feaChrome.js";
 import { fieldWord } from "./fea/fields.js";
-import { feaRampGradient, formatValue, rangeWithEnd } from "./fieldResult.js";
+import { feaRamp, feaRampGradient, formatValue, rangeWithEnd } from "./fieldResult.js";
 
 /**
- * The bar's two ends and its word for a field drawn over `range` (`[low, high]`), each end as every number of the range
- * is written (`formatValue`), the high one with the field's units.
+ * The bar's words for a field drawn over `range` (`[low, high]`): its title, the field in plain words with its units in
+ * brackets ("Pressure [Pa]", "Stress [MPa]"), and its two ends (`formatValue`).
  */
 export function colourBarText(field, range) {
   const units = String(field.units || "");
-  const [low, high] = range;
-  return { word: fieldWord(field), min: formatValue(low, low, high), max: `${formatValue(high, low, high)}${units ? ` ${units}` : ""}` };
+  return { title: `${fieldWord(field)}${units ? ` [${units}]` : ""}`, min: formatValue(range[0], ...range), max: formatValue(range[1], ...range) };
 }
+
+/** Where `value` stands along `[from, to]`, 0 to 1. */
+const along = (value, [from, to]) => (to > from ? Math.min(Math.max((value - from) / (to - from), 0), 1) : 0);
+
+const css = ([r, g, b]) => `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
 
 // A result that is also animated has a playbar on that line in preview: the bar steps up above it.
 const PLAYBAR_CLEARANCE = "3rem";
-// An end is the slider control's typed number (`SliderValueField.jsx`) in the bar's type size; it alone of the card
-// takes the pointer, with Reset, so orbiting past the rest of the bar still works.
-const END_CLASS = "pointer-events-auto text-tiny";
+// An end is the slider control's typed number (`SliderValueField.jsx`) in the bar's type and line, its number on the
+// bar's edge (its box's padding outside the bar's), and the one thing of its row that takes the pointer.
+const END_CLASS = "pointer-events-auto h-5 text-tiny";
+const END_EDGE = ["-ml-1.5", "-mr-1.5"];
+// Its hints beside it, out of the bar, never over the field's dropdown under the bar nor Quick Edit under that.
+const END_HINT_SIDE = ["left", "right"];
 
 /**
- * What the colours of a GLB with an FEA result or a field result mean, over the bottom of its viewport: the field in
- * plain words ("Stress", as Show names it: `fea/fields.js`), then the range it is drawn over (`range`, `shownRange`)
- * and its units along the ramp. It is only the scale: what the numbers mean for the part is the verdict's, at the top
- * of Study, and the field and the deformation are chosen there (a field result's field in Result).
+ * What the colours of a GLB with an FEA result or a field result mean, at the foot of its viewport, as UniversalAGI's
+ * platform draws its colour bar: the title (`colourBarText`), then the ramp from the low end of `extent` to its high
+ * end (the data's range, and a range drawn past it), the range drawn (`range`) between two marks, the low end's colour
+ * below it and the high end's above it, as the part is drawn; under it the range's two ends, the low one left and the
+ * high one right. `ramp` is the colour map the part is drawn in.
  *
- * Each end is typed: a click selects its number, Enter or leaving it applies it (`onRange([low, high])`, the number
- * as typed, however the end rounds it), Escape puts it back. An entry not applied says why where the end's hints are,
- * the bar as it was, until an end is edited again: no number, an empty end, a decimal comma or another unit (the
- * number field's own reasons), or an end that would not leave the low end below the high one. Reset
- * (`onRange(null)`) goes back to the field's own range; it is off while that is the range shown (`typed` false).
+ * The two ends are typed: a click selects its number, Enter or leaving it applies it (`onRange([low, high])`, the number
+ * as typed, however the end rounds it), Escape puts it back. An entry not applied says why beside that end, the bar as
+ * it was: no number, an empty end, a decimal comma or another unit (the number field's own reasons), or an end that
+ * would not leave the low end below the high one. Reset, beside the title, goes back to the field's own range
+ * (`onRange(null)`); it is off while that is the range shown (`typed` false).
  *
- * Bottom-centre, on the line the playbar uses, or one playbar's height above it while the playbar
- * is there (`raised`: in preview, where the Load ramp plays). `field` arrives resolved.
+ * `scheme` and `picker`, each what goes there or null: the colour scheme's swatch at the title's right, and the field's
+ * dropdown under the bar (a field result's; a stress result's field is Study's). The bar takes no pointer, so orbiting
+ * past it still works; only its controls do.
+ *
+ * Bottom-centre, just above Quick Edit's bar, or one playbar's height higher while the playbar is there (`raised`: in
+ * Preview, where the Load ramp plays). With no field (`field` null: a field result drawn as Geometry) there is no bar,
+ * only the picker, where the bar would stand.
  */
-export default function FeaColourBar({ result, field, range, typed, onRange, raised = false }) {
+export default function FeaColourBar({ ramp, field, range, extent = range, typed, onRange, scheme = null, picker = null, raised = false }) {
+  const { t } = useI18n();
+  return (
+    <div className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center gap-1 px-3" style={{ bottom: raised ? `calc(${FEA_BOTTOM_LINE} + ${PLAYBAR_CLEARANCE})` : FEA_BOTTOM_LINE }}
+      role="group" aria-label={field ? t("fea.colourBar", { field: field.name }) : t("fea.resultField")}>
+      {field ? <Bar ramp={ramp} field={field} range={range} extent={extent} typed={typed} onRange={onRange} scheme={scheme} /> : null}
+      {picker}
+    </div>
+  );
+}
+
+function Bar({ ramp, field, range, extent, typed, onRange, scheme }) {
   const { t } = useI18n();
   const shown = colourBarText(field, range);
-  // Why an end's entry was not applied, said at that end until an end is edited again, an end is applied, Reset, or
-  // another field is shown.
+  // Why an end's entry was not applied, said beside that end while the field and the range are as they were then.
   const [refused, setRefused] = useState(null);
-  const refuse = (end) => (reason) => setRefused({ attribute: field.attribute, end, reason });
+  const refuse = (end) => (reason) => setRefused({ attribute: field.attribute, range: range.join(), end, reason });
+  const reason = (end) => (refused?.attribute === field.attribute && refused.range === range.join() && refused.end === end ? refused.reason : "");
   const apply = (end) => (text) => {
-    const next = rangeWithEnd(range, end, numberValue(splitValueText(text).number));
-    if (!next) { refuse(end)(t("fea.rangeOrder")); return; }
-    setRefused(null);
-    onRange(next);
+    const next = rangeWithEnd(range, end, numberValue(text));
+    if (next) onRange(next);
+    else refuse(end)(t("fea.rangeOrder"));
   };
-  const reset = () => { setRefused(null); onRange(null); };
-  const reason = (end) => (refused?.attribute === field.attribute && refused.end === end ? refused.reason : "");
+  const end = (index) => <SliderValueField text={index ? shown.max : shown.min} value={range[index]} onTextCommit={apply(index)}
+    onRefuse={refuse(index)} message={reason(index)} hintSide={END_HINT_SIDE[index]} onFocus={() => setRefused(null)}
+    className={cn(END_CLASS, END_EDGE[index])} ariaLabel={t(index ? "fea.rangeHigh" : "fea.rangeLow", { field: field.name })}
+    {...{ [index ? "data-fea-max" : "data-fea-min"]: "" }} />;
+  const [low, high] = [along(range[0], extent), along(range[1], extent)];
   return (
-    <div className="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-3" style={{ bottom: raised ? `calc(${FEA_BOTTOM_LINE} + ${PLAYBAR_CLEARANCE})` : FEA_BOTTOM_LINE }}>
-      <div
-        className={cn("flex w-80 max-w-full flex-col gap-0.5 rounded-md px-2.5 py-1 text-tiny tabular-nums text-muted-foreground", FLOATING_CHROME_SURFACE_CLASS)}
-        role="group"
-        aria-label={t("fea.colourBar", { field: field.name })}
-      >
-        <div className="flex items-center gap-1.5">
-          <span className="text-tiny text-foreground" data-fea-field="">{shown.word}</span>
-          <SliderValueField text={shown.min} value={range[0]} onTextCommit={apply(0)} onRefuse={refuse(0)} message={reason(0)}
-            ariaLabel={t("fea.rangeLow", { field: field.name })} className={END_CLASS} onFocus={() => setRefused(null)} data-fea-min="" />
-          <div
-            className="h-2 min-w-0 flex-1 rounded-sm border border-border"
-            style={{ background: feaRampGradient(result.ramp) }}
-            aria-hidden="true"
-          />
-          <SliderValueField text={shown.max} value={range[1]} onTextCommit={apply(1)} onRefuse={refuse(1)} message={reason(1)}
-            ariaLabel={t("fea.rangeHigh", { field: field.name })} className={END_CLASS} onFocus={() => setRefused(null)} data-fea-max="" />
-          <ToolbarButton label={t("fea.rangeReset")} disabled={!typed} onClick={reset} className="pointer-events-auto" data-fea-range-reset="">
-            <RotateCcw className="size-3" strokeWidth={2} aria-hidden="true" />
-          </ToolbarButton>
+      <div className={cn("flex w-72 max-w-full flex-col gap-1 rounded-md px-3 pt-1.5 pb-1 text-tiny", FLOATING_CHROME_SURFACE_CLASS)}>
+        <div className="flex min-h-5 items-center gap-1">
+          <span className="min-w-0 flex-1 truncate font-medium text-foreground/80" title={shown.title} data-fea-field="">{shown.title}</span>
+          <button type="button" disabled={!typed} onClick={() => onRange(null)} aria-label={t("fea.rangeResetName", { field: field.name })}
+            className="pointer-events-auto flex h-5 shrink-0 items-center gap-1 rounded-sm px-1 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-40"
+            data-fea-range-reset="">
+            <RotateCcw className="size-3" strokeWidth={2} aria-hidden="true" />{t("fea.rangeReset")}
+          </button>
+          {scheme}
+        </div>
+        <div className="relative h-3 overflow-hidden rounded-sm" aria-hidden="true" data-fea-ramp="">
+          <div className="absolute inset-y-0 left-0" style={{ width: `${low * 100}%`, background: css(feaRamp(0, ramp)) }} />
+          <div className="absolute inset-y-0" style={{ left: `${low * 100}%`, width: `${(high - low) * 100}%`, background: feaRampGradient(ramp) }} />
+          <div className="absolute inset-y-0 right-0" style={{ width: `${(1 - high) * 100}%`, background: css(feaRamp(1, ramp)) }} />
+          {/* A mark where the range ends inside the bar: at the bar's own end there is nothing past it to mark. */}
+          {[low, high].map((at, end) => (at > 0 && at < 1 ? <div key={end} className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_2px_rgba(0,0,0,0.6)]"
+            style={{ left: `${at * 100}%` }} data-fea-mark="" /> : null))}
+        </div>
+        <div className="flex items-center justify-between gap-2 tabular-nums text-foreground">
+          {end(0)}
+          {end(1)}
         </div>
       </div>
-    </div>
   );
 }

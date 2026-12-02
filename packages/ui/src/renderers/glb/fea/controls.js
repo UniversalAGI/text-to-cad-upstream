@@ -1,6 +1,6 @@
 /**
- * What you see's controls, the same for every result, and a field result's one (the field). Each is a generic
- * parameter (`@cad/core/common/parameters.js`) with `drives`, what it moves.
+ * What you see's controls, the same for every result. Each is a generic parameter
+ * (`@cad/core/common/parameters.js`) with `drives`, what it moves.
  */
 import { clamp } from "@cad/core/common/numbers.js";
 import { fieldWord } from "./fields.js";
@@ -16,20 +16,16 @@ export function deformationRange(baseScale) {
 /** The load slider's bounds, as a multiple of the solved load. */
 export const LOAD_RANGE = Object.freeze({ min: 0.1, max: 3, step: 0.1 });
 
-/** The field select, with no visible label, over every field of a result in its order, opening on the one it was painted with (`shown`), else the first. */
-export function fieldControl(fields, t = english) {
-  return { id: "field", drives: "field", type: "enum", label: t("fea.field"), ariaLabel: t("fea.resultField"), hideLabel: true,
-    options: fields.map((entry) => ({ value: entry.attribute, label: fieldWord(entry) })), defaultValue: (fields.find((entry) => entry.shown) || fields[0]).attribute };
-}
-
 /**
- * What you see's three: the field select (`fieldControl`, opening on stress), a deformation slider from 0 to
- * four times the file's own scale, opening at it, and a load slider from 0.1 to 3 times the solved load, opening at it.
+ * What you see's three: a field select with no visible label over every field, opening on the first
+ * (stress), a deformation slider from 0 to four times the file's own scale, opening at it, and a load
+ * slider from 0.1 to 3 times the solved load, opening at it.
  */
 export function feaControls(result, t = english) {
   const range = deformationRange(result.deformationScale);
   return [
-    fieldControl(result.fields, t),
+    { id: "field", drives: "field", type: "enum", label: t("fea.field"), ariaLabel: t("fea.resultField"), hideLabel: true,
+      options: result.fields.map((entry) => ({ value: entry.attribute, label: fieldWord(entry) })), defaultValue: result.fields[0].attribute },
     { id: "deformation", drives: "deformation", type: "number", label: t("fea.deformation"), ariaLabel: t("fea.deformationScale"),
       labelTitle: t("fea.deformationTitle"), min: range.min, max: range.max, step: range.step,
       defaultValue: clamp(result.deformationScale, range.min, range.max), unit: "×" },

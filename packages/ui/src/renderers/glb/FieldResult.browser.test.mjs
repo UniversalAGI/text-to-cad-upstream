@@ -7,21 +7,19 @@ import { harnessBundle } from '../harness/bundle.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
-// A field result end to end in a real browser (`fieldResult.js`, `useFieldResult.jsx`): a simulation result
-// converter's real quick look of a body's surface fields (`surface-fields.result.glb`, `fieldResult.test.ts` says
-// what it holds) opens with the colour bar a stress result has, naming the field shown, its range and units, and
-// Result, whose field select lists every field the file holds; picking one recolours the part and its bar; the bar's
-// ends are typed, recolouring the part over the range typed, and Reset puts back the field's own. A real stress
-// result (`cantilever.result.glb`) is drawn by the FEA viewer as it was, its bar just above Quick Edit's and its
-// ends typed as a field result's.
+// A field result end to end in a real browser (`fieldResult.js`, `useFieldResult.jsx`), as UniversalAGI's platform shows
+// one: a simulation result converter's real quick look of a body's surface fields (`surface-fields.result.glb`,
+// `fieldResult.test.ts` says what it holds) opens in Jet with the colour bar (the field and its units, the range's ends)
+// and the field's dropdown under it, its grouped list opening upward; picking a field, Geometry or another colour map
+// recolours the part and the bar; the range's ends are typed,
+// the part recolouring over the range typed, every entry not applied saying why, and Reset putting back the field's own.
+// A real stress result (`cantilever.result.glb`) keeps Study, its own colours and a bar
+// without a dropdown, just above Quick Edit's bar.
 const FIXTURES = new URL('./__tests__/', import.meta.url);
 const FILES = {
   'fields.glb': readFileSync(new URL('surface-fields.result.glb', FIXTURES)),
   'stress.glb': readFileSync(new URL('cantilever.result.glb', FIXTURES)),
 };
-// The platform's names for its fields, in its order, as the converter writes them into the file.
-const FIELDS = ['Pressure', 'Pressure Coefficient', 'Wall Shear Stress', 'Wall Shear Stress (x)', 'Wall Shear Stress (y)',
-  'Wall Shear Stress (z)', 'Skin Friction Coefficient'];
 
 // The panel opens by itself from 872px of view (`viewer-ux.md`, The panel): 1000 wide, so a field result opens on Result.
 const HARNESS_SIZE = '<style>#root > div { width: 1000px !important; height: 560px !important; }</style>';
@@ -71,12 +69,10 @@ async function open(t, file, record = null) {
   return { page, errors, pane };
 }
 
-// The bar's words: the field, its low end, its high end with its units (each end a typed number, its units after it).
+// The bar's words: its title, its low end and its high end (each end a typed number).
 async function barText(bar) {
-  const unit = bar.locator('[data-fea-max] [data-slider-field-unit]');
-  const units = await unit.count() ? ` ${await unit.innerText()}` : '';
   return [await bar.locator('[data-fea-field]').innerText(), await bar.locator('[data-fea-min] input').inputValue(),
-    `${await bar.locator('[data-fea-max] input').inputValue()}${units}`];
+    await bar.locator('[data-fea-max] input').inputValue()];
 }
 // The viewport's own pixels, without any chrome over them.
 async function capture(page) {
@@ -102,90 +98,120 @@ async function changedFrom(page, before) {
   }
   return capture(page);
 }
+// The field's dropdown under the bar, and its list (upward, over the view).
+const picker = pane => pane.locator('[data-field-picker]');
 async function pick(page, pane, field) {
-  await pane.getByRole('combobox', { name: 'Result field' }).click();
-  await page.getByRole('option', { name: field, exact: true }).click();
+  await picker(pane).click();
+  await page.getByRole('menuitemradio', { name: field, exact: true }).click();
+  await page.getByRole('menu').waitFor({ state: 'detached' });
 }
+const listed = page => page.getByRole('menuitemradio').allInnerTexts();
 
-test('a field result opens on the field it was painted with: its colour bar names it with its range and units, and Result lists every field', async (t) => {
+test('a field result opens in Jet on the field it was painted with: the bar names it with its units and range, the dropdown under it lists the fields as the platform groups them', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
-  assert.deepEqual(await barText(bar), ['Pressure', '\u2212306', '240 Pa']);
-  const result = pane.getByRole('tabpanel', { name: 'Result' });
-  await result.waitFor();
-  assert.equal(await result.getByRole('combobox', { name: 'Result field' }).innerText(), 'Pressure');
-  await result.getByRole('combobox', { name: 'Result field' }).click();
-  assert.deepEqual(await page.getByRole('option').allInnerTexts(), FIELDS);
+  assert.deepEqual(await barText(bar), ['Pressure [Pa]', '\u2212306', '240']);
+  assert.equal(await bar.locator('[data-colour-map-picker]').getAttribute('aria-label'), 'Colour scheme: Jet');
+  // Jet's two ends: its dark navy at the low end and its dark red at the high one.
+  const ramp = await bar.locator('[data-fea-ramp] > div').evaluateAll((parts) => parts.map((part) => getComputedStyle(part).backgroundImage));
+  assert.match(ramp[1], /^linear-gradient\(to right, rgb\(0, 0, 128\) 0%, rgb\(0, 0, 255\) 20%, rgb\(0, 255, 255\) 40%, rgb\(255, 255, 0\) 60%, rgb\(255, 0, 0\) 80%, rgb\(128, 0, 0\) 100%\)$/);
+  // Under the bar, and above Quick Edit: no Result tab.
+  const [box, under, quickEdit] = [await bar.locator('[data-fea-ramp]').boundingBox(), await picker(pane).boundingBox(), await pane.locator('[data-quick-edit]').boundingBox()];
+  assert.ok(under.y > box.y + box.height && under.y + under.height <= quickEdit.y, 'the dropdown under the bar, above Quick Edit');
+  assert.equal(await pane.getByRole('tab', { name: 'Result' }).count(), 0);
+  // Opening upward over the view, Geometry first, the chosen field's group open under it.
+  await picker(pane).click();
+  const menu = page.getByRole('menu');
+  await menu.waitFor();
+  assert.ok((await menu.boundingBox()).y + (await menu.boundingBox()).height <= under.y, 'the list opens upward');
+  assert.deepEqual(await listed(page), ['Geometry', 'Pressure', 'Pressure Coefficient', 'Wall Shear Stress']);
+  await page.getByRole('menuitem', { name: 'Expand Wall Shear Stress' }).click();
+  assert.deepEqual(await listed(page), ['Geometry', 'Pressure', 'Pressure Coefficient', 'Wall Shear Stress', 'x', 'y', 'z', 'Skin Friction Coefficient']);
   await page.keyboard.press('Escape');
-  // No Study: a field result has no study. Quick Edit's bar covers none of the colour bar.
-  assert.equal(await pane.getByRole('tabpanel', { name: 'Study' }).count(), 0);
-  const [box, quickEdit] = [await bar.boundingBox(), await pane.locator('[data-quick-edit]').boundingBox()];
-  assert.ok(box.y + box.height <= quickEdit.y, 'above Quick Edit');
   assert.deepEqual(errors, []);
 });
 
-test('picking a field recolours the part and its colour bar; Pressure Coefficient, Pressure over the dynamic pressure, draws Pressure\'s colours', async (t) => {
+test('picking a field, Geometry or a colour scheme recolours the part and the bar; Pressure Coefficient draws Pressure\'s colours', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   const pressure = await capture(page);
   await pick(page, pane, 'Wall Shear Stress');
   const shear = pane.getByRole('group', { name: 'Wall Shear Stress colour bar' });
   await shear.waitFor();
-  assert.deepEqual(await barText(shear), ['Wall Shear Stress', '0.05', '3.54 Pa']);
+  assert.deepEqual([await shear.locator('[data-fea-field]').innerText(), await shear.locator('[data-fea-max] input').inputValue()], ['Wall Shear Stress [Pa]', '3.54']);
+  assert.equal(await picker(pane).innerText(), 'Wall Shear Stress');
   const drawn = await changedFrom(page, pressure);
-  const share = differing(pressure, drawn) / (drawn.width * drawn.height);
-  assert.ok(share > 0.02, `the part recoloured: ${(share * 100).toFixed(1)}% of the view changed`);
+  assert.ok(differing(pressure, drawn) / (drawn.width * drawn.height) > 0.02, 'the part recoloured');
+  await pick(page, pane, 'Pressure');
   await pick(page, pane, 'Pressure Coefficient');
-  const cp = pane.getByRole('group', { name: 'Pressure Coefficient colour bar' });
-  await cp.waitFor();
-  assert.deepEqual(await barText(cp), ['Pressure Coefficient', '\u22121.25', '0.98']);
-  assert.ok(differing(pressure, await changedFrom(page, drawn)) / (drawn.width * drawn.height) < 0.002, 'Cp draws as Pressure does');
+  await pane.getByRole('group', { name: 'Pressure Coefficient colour bar' }).waitFor();
+  assert.ok(differing(pressure, await changedFrom(page, drawn)) / (drawn.width * drawn.height) < 0.002, 'Pressure Coefficient draws as Pressure does');
+  // Viridis: the part and the bar in its colours.
+  await pane.locator('[data-colour-map-picker]').click();
+  await page.getByRole('menuitemradio', { name: 'Viridis', exact: true }).click();
+  await pane.locator('[data-colour-map-picker][aria-label="Colour scheme: Viridis"]').waitFor();
+  const viridis = await changedFrom(page, pressure);
+  assert.ok(differing(pressure, viridis) / (viridis.width * viridis.height) > 0.02, 'the part in Viridis');
+  // Geometry: the part plain, no bar, the dropdown alone.
+  await pick(page, pane, 'Geometry');
+  await pane.getByRole('group', { name: 'Result field' }).waitFor();
+  assert.equal(await pane.locator('[data-fea-ramp]').count(), 0);
+  assert.equal(await picker(pane).innerText(), 'Geometry');
+  assert.ok(differing(viridis, await changedFrom(page, viridis)) / (viridis.width * viridis.height) > 0.02, 'the part plain');
   assert.deepEqual(errors, []);
 });
 
-test('a stress result is the FEA viewer\'s: Study, Stress on its colour bar just above Quick Edit, no Result; its field select recolours it', async (t) => {
+test('a stress result is the FEA viewer\'s: Study, Stress [MPa] on its colour bar in its own colours just above Quick Edit, no dropdown; its field select recolours it', async (t) => {
   const { page, errors, pane } = await open(t, 'stress.glb');
   const bar = pane.getByRole('group', { name: 'von Mises stress colour bar' });
   await bar.waitFor();
-  assert.equal(await bar.locator('[data-fea-field]').innerText(), 'Stress');
+  assert.equal(await bar.locator('[data-fea-field]').innerText(), 'Stress [MPa]');
+  assert.equal(await bar.locator('[data-field-picker], [data-colour-map-picker]').count(), 0);
   await pane.getByRole('tabpanel', { name: 'Study' }).waitFor();
-  assert.equal(await pane.getByRole('tabpanel', { name: 'Result' }).count(), 0);
   const [box, quickEdit] = [await bar.boundingBox(), await pane.locator('[data-quick-edit]').boundingBox()];
   assert.ok(box.y + box.height <= quickEdit.y, 'above Quick Edit');
-  // Its file paints stress through its ramp's texture: Displacement is drawn in its own colours, red at the free end.
   const stress = await capture(page);
-  await pick(page, pane, 'Displacement');
+  await pane.getByRole('combobox', { name: 'Result field' }).click();
+  await page.getByRole('option', { name: 'Displacement', exact: true }).click();
   await pane.getByRole('group', { name: 'displacement colour bar' }).waitFor();
   const drawn = await changedFrom(page, stress);
-  const share = differing(stress, drawn) / (drawn.width * drawn.height);
-  assert.ok(share > 0.02, `the part recoloured: ${(share * 100).toFixed(1)}% of the view changed`);
+  assert.ok(differing(stress, drawn) / (drawn.width * drawn.height) > 0.02, 'the part recoloured');
   assert.deepEqual(errors, []);
 });
 
 // An end of the bar typed as a person does: a click selects its number, the keys replace it, Enter applies it.
 async function typeEnd(page, end, text) {
   await end.click();
-  await page.keyboard.type(text);
+  await page.keyboard.press('Backspace');
+  if (text) await page.keyboard.type(text);
   await page.keyboard.press('Enter');
 }
 const share = (a, b) => differing(a, b) / (b.width * b.height);
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 test('the colour bar\'s ends are typed: the part recolours over the range at once, Reset puts back the field\'s own, and an end that is no range is refused', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
-  const reset = bar.getByRole('button', { name: 'Reset range' });
-  assert.equal(await reset.isDisabled(), true);
+  const reset = bar.getByRole('button', { name: 'Reset the Pressure range' });
+  assert.deepEqual([await reset.innerText(), await reset.isDisabled()], ['Reset', true]);
+  assert.equal(await bar.locator('[data-fea-mark]').count(), 0);
   const own = await capture(page);
   await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), '-100');
   await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure high end' }), '100');
-  assert.deepEqual(await barText(bar), ['Pressure', '\u2212100', '100 Pa']);
+  assert.deepEqual(await barText(bar), ['Pressure [Pa]', '\u2212100', '100']);
+  // Inside the data's -306 to 240, the range typed stands between two marks, where it sits on the data.
+  const ramp = await bar.locator('[data-fea-ramp]').boundingBox();
+  const marks = await bar.locator('[data-fea-mark]').evaluateAll((all) => all.map((mark) => mark.getBoundingClientRect().x + 1));
+  assert.deepEqual(marks.map((x) => Math.round(((x - ramp.x) / ramp.width) * 100)), [38, 74]);
   const narrowed = await changedFrom(page, own);
   assert.ok(share(own, narrowed) > 0.02, `the part recoloured over the range typed: ${(share(own, narrowed) * 100).toFixed(1)}% of the view changed`);
-  // Every entry not applied says why where the end's hints are, after Enter too; the bar and the part as they were.
+  // Every entry not applied says why beside its end, after Enter too, over neither the dropdown nor Quick Edit; the
+  // bar, the stack and the part as they were.
   const low = bar.getByRole('textbox', { name: 'Pressure low end' });
   const hint = page.locator('[data-slider-field-hint]');
+  const [stack, under, quickEdit] = [await bar.boundingBox(), await picker(pane).boundingBox(), await pane.locator('[data-quick-edit]').boundingBox()];
   for (const [text, reason] of [['abc', 'Enter a number'], ['', 'Enter a number'], ['-20,5', 'Use a point for decimals'],
     ['5 kPa', 'Unknown unit: kPa'], ['500', 'The low end must be below the high end']]) {
     await low.click();
@@ -193,13 +219,16 @@ test('the colour bar\'s ends are typed: the part recolours over the range at onc
     if (text) await page.keyboard.type(text);
     await page.keyboard.press('Enter');
     assert.deepEqual([text, await hint.innerText(), await hint.getAttribute('data-hint-kind')], [text, reason, 'refused']);
-    assert.deepEqual(await barText(bar), ['Pressure', '\u2212100', '100 Pa']);
+    const said = await hint.boundingBox();
+    assert.ok(!overlaps(said, under) && !overlaps(said, quickEdit), `"${reason}" covers neither the dropdown nor Quick Edit`);
+    assert.deepEqual(await bar.boundingBox(), stack, 'the stack has not moved');
+    assert.deepEqual(await barText(bar), ['Pressure [Pa]', '\u2212100', '100']);
   }
   await page.waitForTimeout(300);
   assert.ok(share(narrowed, await capture(page)) < 0.002, 'the part unchanged by what was refused');
   // Reset: the field's own range, its colours as they opened.
   await reset.click();
-  assert.deepEqual(await barText(bar), ['Pressure', '\u2212306', '240 Pa']);
+  assert.deepEqual(await barText(bar), ['Pressure [Pa]', '\u2212306', '240']);
   assert.equal(await hint.count(), 0);
   const back = await changedFrom(page, narrowed);
   assert.ok(share(own, back) < 0.002, `Reset draws the field's own colours: ${(share(own, back) * 100).toFixed(2)}% of the view differs`);
@@ -220,8 +249,45 @@ test('the range typed is the file\'s saved view, kept whole: a viewer opening th
   const reopened = again.pane.getByRole('group', { name: 'Pressure colour bar' });
   await reopened.waitFor();
   // The ends show it to the range's figures; the record and the colours hold it whole.
-  assert.deepEqual(await barText(reopened), ['Pressure', '0.0000', '0.0123 Pa']);
-  assert.equal(await reopened.getByRole('button', { name: 'Reset range' }).isDisabled(), false);
+  assert.deepEqual(await barText(reopened), ['Pressure [Pa]', '0.0000', '0.0123']);
+  assert.equal(await reopened.getByRole('button', { name: 'Reset the Pressure range' }).isDisabled(), false);
+  assert.deepEqual([...first.errors, ...again.errors], []);
+});
+
+test('a colour scheme changed over a typed range recolours the part and the bar together, and the field, the range and the scheme are the file\'s saved view', async (t) => {
+  const first = await open(t, 'fields.glb');
+  await first.pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
+  await pick(first.page, first.pane, 'Pressure Coefficient');
+  const bar = first.pane.getByRole('group', { name: 'Pressure Coefficient colour bar' });
+  await bar.waitFor();
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient low end' }), '-0.5');
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure Coefficient high end' }), '0.5');
+  await first.page.waitForTimeout(300);
+  const jet = await capture(first.page);
+  const gradient = () => bar.locator('[data-fea-ramp] > div').nth(1).evaluate((part) => getComputedStyle(part).backgroundImage);
+  const jetGradient = await gradient();
+  await first.pane.locator('[data-colour-map-picker]').click();
+  await first.page.getByRole('menuitemradio', { name: 'Seismic', exact: true }).click();
+  await first.pane.locator('[data-colour-map-picker][aria-label="Colour scheme: Seismic"]').waitFor();
+  const seismic = await changedFrom(first.page, jet);
+  assert.ok(share(jet, seismic) > 0.02, 'the part recoloured in Seismic');
+  assert.notEqual(await gradient(), jetGradient, 'the bar recoloured with it');
+  // The range typed stays the range drawn, in the new scheme.
+  assert.deepEqual(await barText(bar), ['Pressure Coefficient', '\u22120.50', '0.50']);
+  assert.equal(await bar.locator('[data-fea-mark]').count(), 2);
+  await first.page.waitForFunction(() => {
+    const files = JSON.stringify(window.cadHarness.tabStore.getSnapshot().files);
+    return files.includes('seismic') && files.includes('[-0.5,0.5]');
+  });
+  const record = await first.page.evaluate(() => window.cadHarness.tabStore.getSnapshot());
+  await first.page.close();
+  const again = await open(t, 'fields.glb', record);
+  const reopened = again.pane.getByRole('group', { name: 'Pressure Coefficient colour bar' });
+  await reopened.waitFor();
+  assert.deepEqual(await barText(reopened), ['Pressure Coefficient', '\u22120.50', '0.50']);
+  assert.equal(await reopened.locator('[data-colour-map-picker]').getAttribute('aria-label'), 'Colour scheme: Seismic');
+  assert.equal(await picker(again.pane).innerText(), 'Pressure Coefficient');
+  assert.ok(share(seismic, await changedFrom(again.page, jet)) < 0.002, 'drawn again as it was left');
   assert.deepEqual([...first.errors, ...again.errors], []);
 });
 
@@ -231,10 +297,10 @@ test('a stress result\'s colour bar takes a typed range too, through the same ba
   await bar.waitFor();
   const own = await capture(page);
   await typeEnd(page, bar.getByRole('textbox', { name: 'von Mises stress high end' }), '5');
-  assert.deepEqual(await barText(bar), ['Stress', '0.00', '5.00 MPa']);
+  assert.deepEqual(await barText(bar), ['Stress [MPa]', '0.00', '5.00']);
   const narrowed = await changedFrom(page, own);
   assert.ok(share(own, narrowed) > 0.02, `the part recoloured: ${(share(own, narrowed) * 100).toFixed(1)}% of the view changed`);
-  await bar.getByRole('button', { name: 'Reset range' }).click();
+  await bar.getByRole('button', { name: 'Reset the von Mises stress range' }).click();
   const back = await changedFrom(page, narrowed);
   assert.ok(share(own, back) < 0.002, 'Reset draws its own colours');
   assert.deepEqual(errors, []);
