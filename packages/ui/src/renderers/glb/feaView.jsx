@@ -7,19 +7,24 @@ import { useLayoutEffect } from "react";
 import { clamp } from "@cad/core/common/numbers.js";
 import { framingInset } from "./feaChrome.js";
 
+export { barPosition } from "./feaChrome.js";
+
 export { default as FeaSurface } from "./FeaSurface.jsx";
 export { default as FeaStudyPanel, faceDetail } from "./FeaStudyPanel.jsx";
 export { default as FeaColourBar } from "./FeaColourBar.jsx";
 export { default as FeaLoadLabels } from "./FeaLoadLabels.jsx";
-export { FieldResultSection, NO_FIELD } from "./FieldPicker.jsx";
+export { FieldDock, NO_FIELD } from "./FieldDock.jsx";
+export { FieldResultSection } from "./FieldResultSection.jsx";
 export { CfdResultsSection } from "./CfdResultsSection.jsx";
 export {
   applyDeformation, faceIndices, facePartDetail, faceTitle, facePromptSummary, faceRole, feaControls, feaShowsParts,
   feaVerdict, findingSelector, pickFace, readFeaResult, restPositions, resultSourcePath, partRows, studySections, weakestPartIndex
 } from "./feaResult.js";
-export { openingRange, ownPositions, paintPlain, probedField, readFieldResult, recolorByField, shownRange, withRange } from "./fieldResult.js";
+export {
+  fieldParts, logScaleFits, openingRange, ownPositions, paintPlain, probedField, rangeKey, readFieldResult, recolorByField, shownRange,
+  withRange
+} from "./fieldResult.js";
 export { drawField, rampTexture, releaseField, surfaceView } from "./fieldSurface.js";
-export { fieldGroups } from "./fea/fields.js";
 export { createFeaMarkers, markerGateText } from "./feaMarkers.js";
 export { feaDrawnBounds } from "./feaBounds.js";
 

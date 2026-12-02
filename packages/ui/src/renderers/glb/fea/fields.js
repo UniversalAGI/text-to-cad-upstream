@@ -1,67 +1,33 @@
 /**
- * The fields a result carries, by the attribute that holds them (lower-cased, as GLTFLoader names it): the word Show,
- * the colour bar and the field dropdown call each by, and the field a field result's dropdown lists it under. Pure
- * data: no three.js, no React.
+ * The words a field is called by in Show, on the colour bar and in the field dock: the name its file gives it, but for
+ * the two fields `cad solve` writes under attributes of its own, which it calls in plain words. A field result's fields
+ * keep their file's names: what a result holds, and what each is called, is its writer's to say. Pure data: no
+ * three.js, no React.
  */
 
-// The fields in plain words, short enough for the panel's one width, in Show and on the colour bar.
+// `cad solve`'s two fields in plain words, short enough for the panel's one width, in Show and on the colour bar.
 export const FIELD_WORDS = Object.freeze({
   _von_mises: "Stress",
   _displacement: "Displacement",
 });
 
-// The fields UniversalAGI's platform's CFD models write, by the attribute a field result holds each in ("_" and the
-// field's name upper-cased, "WallShearStress_x" in "_WALLSHEARSTRESS_X"), in the order its results viewer lists them,
-// each with its name there and the field it is listed under: the platform's AERO_FIELDS
-// (apps/server/models/scalars/aero.py), its vectors' parts and its nested_under.
-const PLATFORM_FIELDS = Object.freeze([
-  ["_pressure", "Pressure", null],
-  ["_cp", "Pressure Coefficient", "_pressure"],
-  ["_pressure_std", "Pressure Raw MC Spread (σ)", "_pressure"],
-  ["_wallshearstress", "Wall Shear Stress", null],
-  ["_wallshearstress_x", "Wall Shear Stress (x)", "_wallshearstress"],
-  ["_wallshearstress_y", "Wall Shear Stress (y)", "_wallshearstress"],
-  ["_wallshearstress_z", "Wall Shear Stress (z)", "_wallshearstress"],
-  ["_cf", "Skin Friction Coefficient", "_wallshearstress"],
-  ["_wallshearstress_std", "Wall Shear Stress Raw MC Spread (σ)", "_wallshearstress"],
-  ["_machnumber", "Mach Number", null],
-  ["_temperature", "Temperature", null],
-  ["_velocitymagnitude", "Velocity Magnitude", null],
-  ["_velocityx", "Velocity X", "_velocitymagnitude"],
-  ["_velocityy", "Velocity Y", "_velocitymagnitude"],
-  ["_velocityz", "Velocity Z", "_velocitymagnitude"],
-  ["_density", "Density", null],
-].map(([attribute, word, parent], order) => [attribute, Object.freeze({ word, parent, order })]));
-const PLATFORM = new Map(PLATFORM_FIELDS);
-
 const attributeOf = (field) => String(field.attribute || "").toLowerCase();
 
-/**
- * A field in plain words: a stress result's ("Stress", "Displacement") or the platform's ("Pressure Coefficient"),
- * a component shown named for it ("Wall Shear Stress[1]"); else the name the file gives it.
- */
+/** A field in plain words: a stress result's ("Stress", a component shown named for it, "Displacement[1]"); else the name the file gives it. */
 export function fieldWord(field) {
-  const word = FIELD_WORDS[attributeOf(field)] || PLATFORM.get(attributeOf(field))?.word;
+  const word = FIELD_WORDS[attributeOf(field)];
   if (!word) return field.name;
   return Number.isInteger(field.component) ? `${word}[${field.component}]` : word;
 }
 
-/**
- * The fields as a list of groups, as UniversalAGI's platform lists them: the platform's fields first, in its order,
- * then the rest in the order given; each field the platform lists under another the fields hold under that one, its
- * label what tells it apart in the group ("x" for "Wall Shear Stress (x)", else its word):
- * `[{ field, members: [{ field, label }] }]`.
- */
-export function fieldGroups(fields) {
-  const rank = (field) => PLATFORM.get(attributeOf(field))?.order ?? PLATFORM.size;
-  const sorted = fields.map((field, at) => ({ field, at })).sort((a, b) => rank(a.field) - rank(b.field) || a.at - b.at).map(({ field }) => field);
-  const groups = new Map();
-  for (const field of sorted) {
-    const parent = sorted.find((entry) => attributeOf(entry) === PLATFORM.get(attributeOf(field))?.parent);
-    if (!parent) { groups.set(field.attribute, { field, members: [] }); continue; }
-    const head = fieldWord(parent);
-    const word = fieldWord(field);
-    groups.get(parent.attribute).members.push({ field, label: word.startsWith(`${head} (`) && word.endsWith(")") ? word.slice(head.length + 2, -1) : word });
-  }
-  return [...groups.values()];
+// A vector's parts by their place in it: x, y, z (and w, a fourth).
+const AXES = Object.freeze(["X", "Y", "Z", "W"]);
+
+/** A part of a vector by its component (`fieldParts`): its axis, "X" for 0; null, the magnitude, has none. */
+export const partAxis = (component) => (Number.isInteger(component) ? AXES[component] ?? String(component + 1) : null);
+
+/** What the colour bar and the field dock title a field by: its words, and a vector's part its axis after them ("U X"). */
+export function fieldTitle(field) {
+  const axis = partAxis(field.component);
+  return axis ? `${fieldWord({ ...field, component: null })} ${axis}` : fieldWord(field);
 }

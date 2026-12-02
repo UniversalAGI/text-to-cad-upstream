@@ -133,6 +133,21 @@ describe('drawing a field', () => {
     expect([texture.repeat.x, texture.offset.x]).toEqual([0, 0.5 / 256]);
   });
 
+  it('lays a log scale as each value\'s logarithm along the field\'s, where the field and the range are above zero; else in proportion', () => {
+    const wide = { ...field, min: 1, max: 100 };
+    const mesh = facets(FLAT, [10, 100]);
+    const texture = rampTexture(JET);
+    const uv = () => [...(mesh.geometry.getAttribute('uv').array as Float32Array)].filter((_, i) => i % 2 === 0);
+    drawField([mesh], wide, 'computed', [10, 100], texture, 'log');
+    uv().forEach((x, i) => expect(x).toBeCloseTo([0.5, 0.5, 0.5, 1, 1, 1][i], 6));
+    const log = rampTransform([0, Math.log(100)], [Math.log(10), Math.log(100)]);
+    expect([texture.repeat.x, texture.offset.x].map((n) => Number(n.toFixed(9)))).toEqual([log.repeat, log.offset].map((n) => Number(n.toFixed(9))));
+    // A range down to zero has no logarithm: drawn in proportion.
+    drawField([mesh], wide, 'computed', [0, 100], texture, 'log');
+    uv().forEach((x, i) => expect(x).toBeCloseTo([9 / 99, 9 / 99, 9 / 99, 1, 1, 1][i], 6));
+    expect(texture.repeat.x).toBeCloseTo(rampTransform([1, 100], [0, 100]).repeat, 9);
+  });
+
   it('opens in one view, set in one place', () => {
     expect(surfaceView(null)).toBe(DEFAULT_SURFACE_VIEW);
     expect(surfaceView('computed')).toBe('computed');

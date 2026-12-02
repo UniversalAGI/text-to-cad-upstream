@@ -127,6 +127,6 @@ it('a result has a GLB\'s tools, Clip among them, and a cut never recolours it o
   act(() => { fireEvent.keyDown(screen.getByRole('slider', { name: 'Clip amount' }), { key: 'End' }); });
   // A cut discards; it never recolours. The colour bar stays the reading it was, and Study stays the sidebar's.
   expect(Array.from(mesh.geometry.getAttribute('color').array as Uint8Array)).toEqual(colours);
-  expect(document.querySelector('[aria-label="von Mises stress colour bar"]')).toBeTruthy();
+  expect(document.querySelector('[aria-label="Stress colour bar"]')).toBeTruthy();
   expect(screen.getByRole('tabpanel', { name: 'Study' })).toBeTruthy();
 });

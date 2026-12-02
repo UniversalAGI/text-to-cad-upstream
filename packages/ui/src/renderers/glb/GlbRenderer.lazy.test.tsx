@@ -90,21 +90,22 @@ const FIELD_RESULT = { generator: 'CADx simulation result', ramp: [[0, [0, 0, 1]
   shown: { attribute: '_PRESSURE', component: null, range: [-270.5, 388.1] } };
 const FIELDS = { _pressure: [-270.5, 0, 388.1], _cp: [-1.2, 0, 1] };
 
-it('a field result loads the results viewer, then shows its colour bar in Scene, the sidebar\'s one section, and no Study', async () => {
+it('a field result loads the results viewer, then shows its colour bar and the field dock at the foot, its Model tab alone, and no Study', async () => {
   const { container } = mount(FIELD_RESULT, FIELDS);
   const bar = await screen.findByRole('group', { name: 'Pressure colour bar' }, { timeout: 30000 });
-  expect([bar.querySelector('[data-fea-field]')!.textContent, ...[...bar.querySelectorAll('input')].map((end) => end.value)])
-    .toEqual(['Pressure [Pa]', '\u2212271', '388']);
-  // Scene, the sidebar's one section (no Model tab, no tabs at all), holds the field, the bar and the scheme; the bar
-  // is drawn there alone, nothing over the view.
-  const sections = [...container.querySelectorAll('[data-flat-panel-section]')].map((section) => section.getAttribute('data-flat-panel-section'));
-  expect(sections).toEqual(['scene']);
+  expect([bar.querySelector('[data-fea-field]')!.textContent, bar.querySelector('[data-fea-units]')!.textContent,
+    ...[...bar.querySelectorAll('input')].map((end) => end.value)]).toEqual(['Pressure', 'Pa', '\u2212271', '388']);
+  // The dock: Geometry and each field by the name the file gives it, Pressure chosen.
+  const dock = screen.getByRole('region', { name: 'Result field' });
+  expect([...dock.querySelectorAll('[data-field-chip]')].map((chip) => [chip.textContent, chip.getAttribute('aria-pressed')]))
+    .toEqual([['Geometry', 'false'], ['Pressure', 'true'], ['Cp', 'false']]);
+  // One tab, the Model, a plain title: no Result tab.
   expect(screen.queryAllByRole('tab')).toEqual([]);
-  const scene = container.querySelector('[data-flat-panel-section="scene"]')!;
-  expect(scene.contains(bar)).toBe(true);
+  expect(screen.queryByText('Result')).toBeNull();
+  // A file of one layer has no Scene: its layers' list would be one row. The bar is drawn in one place, over the view.
+  expect(container.querySelector('[data-flat-panel-section="scene"]')).toBeNull();
   expect(container.querySelectorAll('[data-colour-bar]').length).toBe(1);
-  expect(scene.querySelector('[data-field-picker]')!.textContent).toBe('Pressure');
-  expect(scene.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colours: Jet');
+  expect(bar.closest('[data-flat-panel]')).toBeNull();
   expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();
 });
 
@@ -115,21 +116,24 @@ it('a field result that does not read is the load\'s alert, never drawn as a pla
 });
 
 it('a field result keeps the range typed for each field with the file, beside its field and colour scheme, and opens on them', async () => {
-  const stored = writeFileView({ renderer: { field: { field: '_cp', map: 'seismic', ranges: { _pressure: [-100, 100], _cp: [0, 0.5] } } },
-    signatures: { field: '_pressure,_cp' } });
+  const stored = writeFileView({ renderer: { field: { field: '_cp', map: 'seismic', reversed: true, position: 'left',
+    ranges: { _pressure: [-100, 100], _cp: [0, 0.5] } } }, signatures: { field: '_pressure,_cp' } });
   const save = vi.fn();
-  const { container } = mount(FIELD_RESULT, FIELDS, { state: stored, save });
+  mount(FIELD_RESULT, FIELDS, { state: stored, save });
   const ends = (name: string) => [...screen.getByRole('group', { name }).querySelectorAll('input')].map((end) => end.value);
   const bar = await screen.findByRole('group', { name: 'Cp colour bar' }, { timeout: 30000 });
   expect(ends('Cp colour bar')).toEqual(['0.000', '0.500']);
-  expect(container.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colours: Seismic');
-  // Inside Cp's own -1.2 to 1, the range typed stands between two marks.
-  expect(bar.querySelectorAll('[data-fea-mark]').length).toBe(2);
+  expect(bar.getAttribute('data-colour-bar')).toBe('left');
+  // Seismic reversed: its dark red at the low end.
+  expect((bar.querySelector('[data-fea-ramp]') as HTMLElement).style.background).toMatch(/^linear-gradient\(to top, rgb\(77, 0, 0\) 0%/);
+  // Inside Cp's own -1.2 to 1, the range typed stands between the two handles.
+  expect(bar.querySelectorAll('[data-fea-handle]').length).toBe(2);
   vi.useFakeTimers();
-  const low = screen.getByRole('textbox', { name: 'Pressure Coefficient low end' });
+  const low = screen.getByRole('textbox', { name: 'Cp low end' });
   act(() => { fireEvent.focus(low); fireEvent.change(low, { target: { value: '-0.25' } }); fireEvent.keyDown(low, { key: 'Enter' }); });
   expect(ends('Cp colour bar')).toEqual(['\u22120.250', '0.500']);
   act(() => { vi.advanceTimersByTime(500); });
   vi.useRealTimers();
-  expect(save.mock.calls.at(-1)![0].renderer.field.value).toEqual({ field: '_cp', map: 'seismic', view: 'smooth', ranges: { _pressure: [-100, 100], _cp: [-0.25, 0.5] } });
+  expect(save.mock.calls.at(-1)![0].renderer.field.value).toEqual({ field: '_cp', part: null, map: 'seismic', reversed: true, scale: 'linear',
+    view: 'smooth', position: 'left', bar: true, ranges: { _pressure: [-100, 100], _cp: [-0.25, 0.5] } });
 });

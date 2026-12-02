@@ -9,8 +9,7 @@
  * A field result is a GLB whose meshes carry those, and no FEA generator (`fea/generator.js`), on one mesh or several
  * (a surface, each slice), every mesh with every field; `shown` in its extras says what its colours were painted with
  * (`attribute`, `component`: null for a value or a vector's magnitude, else the component painted; `range`). Its
- * view opens on that, over that range, and a person picks any other field, drawn over its own range
- * (`readFieldResult`).
+ * view opens on that field and part, and a person picks any other (`readFieldResult`).
  *
  * Everything is in-place on the loaded geometry: recolouring rewrites the `color` bytes (a textured result trades its
  * texture for them on its first recolouring). Each field's values are kept on the mesh once read, so any field can be
@@ -19,7 +18,7 @@
 import { BufferAttribute, Color, SRGBColorSpace } from "three";
 import { clamp } from "@cad/core/common/numbers.js";
 import { isFieldResultMesh, isRamp } from "./fea/generator.js";
-import { fieldWord } from "./fea/fields.js";
+import { fieldTitle } from "./fea/fields.js";
 
 /** RGB in [0, 1] for t in [0, 1], piecewise linear between the ramp's stops (the file's `ramp`). */
 export function feaRamp(t, stops) {
@@ -101,9 +100,10 @@ export function readFields(mesh, what) {
 const FIELD_RESULT = "The field result";
 
 /**
- * The field it opens on, as `shown` says the file was painted (`shown: true` on it, wherever it is listed): that field
- * over the range painted, a component shown named for it ("U[1]", as a writer names one). A file that says nothing of
- * it opens on its first field (`useFieldResult.jsx`).
+ * The field it opens on, as `shown` says the file was painted: `shown: { component }` on it, wherever it is listed, the
+ * part painted (null, the value or a vector's magnitude), which it opens on; the field keeps its own name and range, and
+ * opens over the platform's (`openingRange`), as every other does. A file that says nothing of it opens on its first
+ * field (`useFieldResult.jsx`).
  */
 function readShown(raw, fields, mesh) {
   if (raw === undefined) return fields;
@@ -115,16 +115,13 @@ function readShown(raw, fields, mesh) {
     || !(Array.isArray(range) && range.length === 2 && range.every(Number.isFinite) && range[0] <= range[1])) {
     throw new Error(`${FIELD_RESULT} says it shows a field it does not hold, or no range for it.`);
   }
-  const field = fields[at];
-  const shown = { ...field, component, min: range[0], max: range[1], name: component === null ? field.name : `${field.name}[${component}]`,
-    shown: true };
-  return fields.map((each, index) => (index === at ? shown : each));
+  return fields.map((each, index) => (index === at ? { ...each, shown: { component } } : each));
 }
 
 /**
  * The field result a loaded glTF scene root carries (`isFieldResultMesh`), or null for any other GLB:
  * `{ meshes, fields }`, its meshes in the file's order, its fields as the first mesh describes them
- * (`readFields`), the field shown first and drawn as it was painted (`shown`), every other over its own range.
+ * (`readFields`), the field painted marked with the part painted (`shown`).
  * Throws for a mesh without a field the first lists, or for a field or `shown` not as a writer gives them: the viewer
  * says so rather than show less than the file holds.
  */
@@ -216,7 +213,7 @@ export function fieldValues(mesh, field) {
  */
 export function probedField(meshes, field, { valueScale, rest, range }) {
   const [low, high] = range;
-  return { name: fieldWord(field), units: field.units, format: (value) => formatValue(value, low, high),
+  return { name: fieldTitle(field), units: field.units, format: (value) => formatValue(value, low, high),
     targets: meshes.map((mesh) => ({ mesh, values: keptValues(mesh, field).map((value) => value * valueScale), rest: rest(mesh) })) };
 }
 
@@ -366,7 +363,7 @@ export function openingRange(meshes, field) {
  */
 export function shownRange(field, ranges, scale, rest) {
   const data = [field.min * scale, field.max * scale];
-  const set = ranges?.[field.attribute];
+  const set = ranges?.[rangeKey(field)];
   const range = Array.isArray(set) && set.length === 2 && set.every(Number.isFinite) && set[0] < set[1] ? [set[0], set[1]]
     : rest && rest[0] < rest[1] ? [rest[0], rest[1]] : data;
   return { range, data, extent: [Math.min(data[0], range[0]), Math.max(data[1], range[1])] };
@@ -375,8 +372,53 @@ export function shownRange(field, ranges, scale, rest) {
 /** `ranges` with `range` set for `field`. */
 export function withRange(ranges, field, range) {
   const next = ranges && typeof ranges === "object" && !Array.isArray(ranges) ? { ...ranges } : {};
-  next[field.attribute] = range;
+  next[rangeKey(field)] = range;
   return next;
+}
+
+/** What a field is kept by, in a saved view's ranges and choice: its attribute; a vector's part, its attribute and part ("_u:0"). */
+export const rangeKey = (field) => (Number.isInteger(field.component) ? `${field.attribute}:${field.component}` : field.attribute);
+
+/** Whether a log scale can draw `[low, high]`: both ends above zero, the low one below the high one. */
+export const logScaleFits = ([low, high]) => low > 0 && high > low;
+
+/**
+ * Where `value` stands along `[low, high]`, 0 to 1 and held there: by its logarithm on a "log" scale that fits the range
+ * (a value at or below zero at the low end), else in proportion; a range of one value puts every value at 0.
+ */
+export function alongRange(value, [low, high], scale = "linear") {
+  if (scale === "log" && logScaleFits([low, high])) {
+    return value > 0 ? clamp((Math.log(value) - Math.log(low)) / (Math.log(high) - Math.log(low)), 0, 1) : 0;
+  }
+  return high > low ? clamp((value - low) / (high - low), 0, 1) : 0;
+}
+
+/** The value at `t` (0 to 1) along `[low, high]`: `alongRange` turned round. */
+export function valueAlong(t, [low, high], scale = "linear") {
+  const at = clamp(t, 0, 1);
+  if (scale === "log" && logScaleFits([low, high])) return Math.exp(Math.log(low) + at * (Math.log(high) - Math.log(low)));
+  return low + at * (high - low);
+}
+
+/**
+ * A field with more than one value per vertex (a vector), as its parts: its magnitude (`component` null) and each of its
+ * components (0, 1, …), each a field of its own over its own values' range, as the file holds it; none for a field of
+ * one value. How many parts there are is the attribute's own (`itemSize`), on the first mesh that holds it.
+ */
+export function fieldParts(meshes, field) {
+  const size = meshes[0]?.geometry.getAttribute(field.attribute)?.itemSize ?? 1;
+  if (size < 2) return [];
+  const own = { ...field, component: null };
+  return [own, ...Array.from({ length: size }, (_, component) => {
+    let [min, max] = [Infinity, -Infinity];
+    for (const mesh of meshes) {
+      for (const value of fieldValues(mesh, { ...field, component })) {
+        if (value < min) min = value;
+        if (value > max) max = value;
+      }
+    }
+    return { ...field, component, min: min <= max ? min : 0, max: min <= max ? max : 0 };
+  })];
 }
 
 /**

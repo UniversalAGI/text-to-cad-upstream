@@ -1,15 +1,62 @@
 /**
- * Where an FEA result's view meets the chrome over it: the tool strip and Select's panels (Study, an
- * assembly's Parts, the Reference, Clip) at the viewport's left. The camera frames the model into the
- * width they leave and above the colour bar (`framingInset`, `runtime.framingInset`), and a load's label sits
+ * Where a result's view meets the chrome over it: the tool strip and Select's panels (Study, an
+ * assembly's Parts, the Reference, Clip) at the viewport's left, the colour bar where its settings put it
+ * (`barPlace`) and a field result's field dock at the foot. The camera frames the model into the width the panels
+ * leave and above what stands at the foot (`framingInset`, `runtime.framingInset`), and a load's label sits
  * at the outer end of its own arrows where that is in sight (`besideEnd`), never under that chrome, past the
  * view's edge nor on another label (`settleLabels`). Pure but for what reads the page (`chromeCovers`,
  * `colourBarCover`, `panelInset`, `framingInset`).
  */
+import { CHROME_INSET_PX } from "../../lib/chromeInset.js";
+import { STRIP_BAR_PX, VIEWPORT_CORNER_INSET_PX, VIEWPORT_CORNER_SIZE, VIEWPORT_CUBE_TOP } from "../kit/shell/viewportLayout.js";
 
 // The line the colour bar stands on over the view's bottom edge: just above Quick Edit's bar where it stands (its
 // measured top, `--cad-quick-edit-reserve`, `ViewFrame.jsx`), else Preview's playbar's (`PreviewPlaybar.jsx`, `bottom-4`).
 export const FEA_BOTTOM_LINE = "var(--cad-quick-edit-reserve, 1rem)";
+
+/** Where the colour bar can stand, its settings' Position, as the reservoir viewer offers them; on the right first. */
+export const BAR_POSITIONS = Object.freeze(["left", "right", "top", "bottom"]);
+export const DEFAULT_BAR_POSITION = "right";
+/** A position a saved view names, else the right. */
+export const barPosition = (saved) => (BAR_POSITIONS.includes(saved) ? saved : DEFAULT_BAR_POSITION);
+
+// The field dock's row at the foot (`FieldDock.jsx`: 32px) and the gap over it.
+export const DOCK_ROOM = "2.5rem";
+// The room the bar's strip of controls takes over or under it (32px and its 4px gap), so it covers nothing.
+const STRIP_ROOM = "2.5rem";
+// A playbar's height, which the bar steps over at the foot while one plays in Preview.
+const PLAYBAR_CLEARANCE = "3rem";
+// The line under the tool strip (8px down, 40px tall, 8px under it).
+const UNDER_STRIP = `${CHROME_INSET_PX + STRIP_BAR_PX + CHROME_INSET_PX}px`;
+
+/**
+ * Where the colour bar's card stands, a style for it in the viewport host: on the right under the view cube's corner,
+ * its right edge on the cube's arrows'; on the left under the tool strip and right of the panels there (`leftInset`,
+ * `panelInset`, their right edge); at the top under the tool strip; at the foot over the field dock (`dock`) or just
+ * above Quick Edit, a playbar higher while one plays in Preview (`raised`). Flat, it is centred on Quick Edit's bar and
+ * the tool strip (`centre`, `footCentre`), else on the view. Each upright one leaves room over it for its strip of
+ * controls, and stops above the foot's row, so it is never taller than the view leaves it.
+ */
+export function barPlace(position, { dock = false, raised = false, leftInset = 0, centre = null } = {}) {
+  const foot = `calc(${FEA_BOTTOM_LINE}${dock ? ` + ${DOCK_ROOM}` : ""}${raised ? ` + ${PLAYBAR_CLEARANCE}` : ""})`;
+  const upright = (top) => ({ top, maxHeight: `calc(100% - ${top} - ${foot} - 0.5rem)` });
+  if (position === "left") return { left: `${leftInset + CHROME_INSET_PX + 4}px`, ...upright(`calc(${UNDER_STRIP} + ${STRIP_ROOM})`) };
+  const across = { left: centre === null ? "50%" : `${centre}px`, transform: "translateX(-50%)" };
+  if (position === "top") return { ...across, top: UNDER_STRIP };
+  if (position === "bottom") return { ...across, bottom: foot };
+  return { right: `calc(var(--cad-viewport-corner-right, ${VIEWPORT_CORNER_INSET_PX}px) + 0.5rem)`,
+    ...upright(`calc(${VIEWPORT_CUBE_TOP} + ${VIEWPORT_CORNER_SIZE} + ${STRIP_ROOM})`) };
+}
+
+/**
+ * The viewer a viewport host is in: its whole frame (`ViewFrame.jsx`'s `data-cad-surface`), whose top layer holds the
+ * tool strip, its panels and Quick Edit beside the stage (`data-cad-canvas`) the host is in; the stage where there is
+ * no frame round it.
+ */
+const viewerOf = (host) => host?.closest?.("[data-cad-surface]") ?? host?.closest?.("[data-cad-canvas]") ?? null;
+
+/** The tool strip and its stack of panels (`data-cad-tool-groups`), where the viewer has them. */
+export const toolGroups = (host) => viewerOf(host)?.querySelector?.("[data-cad-tool-groups]") ?? null;
 
 /**
  * What the tool strip and its open panels cover, in the viewport host's own pixels: one `{ left, top, right,
@@ -21,8 +68,8 @@ export const FEA_BOTTOM_LINE = "var(--cad-quick-edit-reserve, 1rem)";
  * @param {{ strip?: boolean }} [options]
  */
 export function chromeCovers(host, { strip = true } = {}) {
-  const viewer = host?.closest?.("[data-cad-canvas]");
-  const groups = viewer?.querySelector?.("[data-cad-tool-groups]");
+  const viewer = viewerOf(host);
+  const groups = toolGroups(host);
   if (!groups) return [];
   const base = host.getBoundingClientRect();
   const sidebar = viewer.querySelector("[data-file-sidebar-room]");
@@ -33,20 +80,47 @@ export function chromeCovers(host, { strip = true } = {}) {
     .map((box) => ({ left: box.left - base.left, top: box.top - base.top, right: box.right - base.left, bottom: box.bottom - base.top }));
 }
 
-/**
- * The box the floating colour bar covers at the view's foot (a stress result's, or a field result's while its Scene
- * is not on screen), in the viewport host's own pixels; null with none shown. A bar in the file sidebar is beside the
- * view, no cover.
- * @param {HTMLElement | null | undefined} host
- */
-export function colourBarCover(host) {
-  const viewer = host?.closest?.("[data-cad-canvas]");
-  const bar = [...(viewer?.querySelectorAll?.("[data-colour-bar]") ?? [])].find((each) => !each.closest("[data-flat-panel]"));
-  if (!bar || bar.closest("[hidden]")) return null;
-  const box = bar.getBoundingClientRect();
+/** The box `selector`'s element covers, in the viewport host's own pixels; null with none shown. */
+function coverOf(host, selector) {
+  const viewer = viewerOf(host);
+  const element = viewer?.querySelector?.(selector);
+  if (!element || element.closest("[hidden]")) return null;
+  const box = element.getBoundingClientRect();
   if (!(box.width > 0 && box.height > 0)) return null;
   const base = host.getBoundingClientRect();
   return { left: box.left - base.left, top: box.top - base.top, right: box.right - base.left, bottom: box.bottom - base.top };
+}
+
+/**
+ * The box the colour bar's card covers wherever it stands (`data-colour-bar`, its position), in the viewport host's
+ * own pixels, with `position`; null with none shown.
+ * @param {HTMLElement | null | undefined} host
+ */
+export function colourBarCover(host) {
+  const box = coverOf(host, "[data-colour-bar] [data-colour-bar-card]");
+  if (!box) return null;
+  const position = viewerOf(host).querySelector("[data-colour-bar]").getAttribute("data-colour-bar");
+  return { ...box, position };
+}
+
+/** The box a field result's field dock covers at the view's foot (`FieldDock.jsx`), as `colourBarCover`; null with none. */
+export const fieldDockCover = (host) => coverOf(host, "[data-field-dock]");
+
+/** Quick Edit's row over the view (`ViewFrame.jsx`), where the viewer has one. */
+export const quickEditRow = (host) => viewerOf(host)?.querySelector?.("[data-quick-edit-row]") ?? null;
+
+/**
+ * Where Quick Edit's bar is centred, in the viewport host's own pixels from its left: `ViewFrame.jsx` centres it and
+ * the tool strip on the whole view, which a panel pinned at its left can leave wider than the host. Null without one
+ * (Preview, a compact host), where what stands at the foot centres on the host.
+ * @param {HTMLElement | null | undefined} host
+ */
+export function footCentre(host) {
+  const row = quickEditRow(host);
+  if (!row || row.closest("[hidden]")) return null;
+  const box = row.getBoundingClientRect();
+  if (!(box.width > 0)) return null;
+  return box.left + box.width / 2 - host.getBoundingClientRect().left;
 }
 
 // The gap a camera fit leaves between the model and the colour bar.
@@ -64,14 +138,20 @@ export function panelInset(host) {
 
 /**
  * What a camera fit of a result leaves out of the view (`runtime.framingInset`), in pixels: at the left the shown
- * panels (`panelInset`), at the foot the colour bar and a gap over it, so no arrow or part is drawn under either.
+ * panels (`panelInset`) and the colour bar where it stands there; at the foot what stands there, the field dock and
+ * the colour bar where it stands at the foot, and a gap over them, so no arrow or part is drawn under any. A bar on the
+ * right or at the top is left over the view, as the view cube is.
  * @param {HTMLElement | null | undefined} host
  * @returns {{ left: number, bottom: number }}
  */
 export function framingInset(host) {
   const bar = colourBarCover(host);
   const height = host?.getBoundingClientRect?.().height || 0;
-  return { left: panelInset(host), bottom: bar && height > 0 ? Math.max(height - bar.top + BAR_GAP_PX, 0) : 0 };
+  const foot = [fieldDockCover(host), bar?.position === "bottom" ? bar : null].filter(Boolean);
+  return {
+    left: Math.max(panelInset(host), bar?.position === "left" ? bar.right + BAR_GAP_PX : 0),
+    bottom: foot.length && height > 0 ? Math.max(height - Math.min(...foot.map((box) => box.top)) + BAR_GAP_PX, 0) : 0,
+  };
 }
 
 /**
@@ -160,10 +240,13 @@ export function settleLabels(labels, covers, { height = 14, gap = 4, bounds = nu
     let placed = clamped({ ...label }, height, bounds, gap);
     for (const cover of boxes) {
       if (!overlaps(boxOf(placed, height), cover, 0)) continue;
-      // The panels stand at the view's left: right of them. The toolbar strip at its top: under it. Anything
-      // lower (the colour bar): above it.
+      // The panels (or the colour bar) at the view's left: right of them. The colour bar at its right: left of it. What
+      // stands in the upper half (the toolbar strip, the colour bar at the top): under it. Anything lower (the colour
+      // bar at the foot, the field dock): above it.
+      const upper = bounds ? cover.top + cover.bottom < bounds.height : cover.top <= gap * 4;
       placed = cover.left <= gap * 4 ? { ...placed, x: cover.right + gap, align: "left" }
-        : cover.top <= gap * 4 ? { ...placed, y: cover.bottom + gap + height / 2 } : { ...placed, y: cover.top - gap - height / 2 };
+        : bounds && cover.right >= bounds.width - gap * 4 ? { ...placed, x: cover.left - gap, align: "right" }
+          : upper ? { ...placed, y: cover.bottom + gap + height / 2 } : { ...placed, y: cover.top - gap - height / 2 };
     }
     for (let nudge = 0; nudge < MOST_NUDGES; nudge += 1) {
       const box = boxOf(placed, height);

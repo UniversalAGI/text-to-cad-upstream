@@ -31,8 +31,8 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results 
   const { t } = useI18n();
   const scene = loaded.scene;
   const shellRef = useRef(null);
-  // A field result's Scene section (its field, colour bar, scheme and surface view), and a simulation result's Model
-  // tab, the results beside it (`results`); one that does not read is the load's alert.
+  // A field result's field dock and colour bar, its layers' Scene section, and a simulation result's Model tab, the
+  // results beside it (`results`); one that does not read is the load's alert.
   const fieldResult = useFieldResult({ fv: fields, scene, view, shellRef, results });
   const loadAlert = useMemo(() => workspaceLoadAlert({
     catalogError: document.catalogError, error: loaded.error || fieldResult.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
@@ -132,7 +132,7 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results 
   const previewAnimation = useGlbAnimation(previewScene?.document || null, () => shell.frame.previewViewRef.current?.requestRender?.());
   const fieldBar = fieldResult.floatingBar;
   const previewView = useMemo(() => ({ scene: previewScene, animation: previewAnimation,
-    ...(fieldBar ? { overlay: () => fieldBar(Boolean(previewAnimation)) } : {}) }), [previewScene, previewAnimation, fieldBar]);
+    ...(fieldBar ? { overlay: () => fieldBar(Boolean(previewAnimation), true) } : {}) }), [previewScene, previewAnimation, fieldBar]);
   // A field result's layers hidden in the view are hidden in Preview's copy too.
   const showLayers = fieldResult.showLayers;
   useEffect(() => {
@@ -187,8 +187,8 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results 
   // of one node has its one row, and one with no node its one row too, the file's, which picks nothing.
   const tree = useMemo(() => (scene ? scene.nodeTree?.length ? scene.nodeTree : [{ id: "file", label: view.file.name, part: null, children: [] }] : null),
     [scene, view.file.name]);
-  // A field result's panel is its Scene, its layers listed there; a simulation result's has Model after it, the results
-  // beside it, in place of the file's nodes.
+  // A field result of more than one layer has its Scene, its layers listed there, and a simulation result Model, the
+  // results beside it, in place of the file's nodes.
   const takeSelect = () => { if (shellRef.current?.toolMode !== GLB_TOOL.SELECT) shellRef.current?.selectTool(GLB_TOOL.SELECT); };
   const sidebar = fieldResult.panel ? fieldResult.panel({ selection, onPick: takeSelect })
     : <SceneTreeSection tree={tree} selection={selection} active={!previewing} onPick={takeSelect} />;

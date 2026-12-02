@@ -240,13 +240,26 @@ async function typeEnd(page, input, value) {
   await input.type(value);
   await input.press('Enter');
 }
-async function choose(page, trigger, option) {
-  await trigger.click();
-  await page.getByRole('menuitemradio', { name: option, exact: true }).click();
-  await page.getByRole('menu').waitFor({ state: 'detached' });
+// A colour setting chosen from the bar's settings (its strip comes in while the pointer is on the card), closed after.
+async function choose(page, pane, group, option) {
+  const bar = pane.locator('[data-colour-bar]');
+  await bar.locator('[data-colour-bar-card]').hover();
+  await bar.locator('[data-fea-settings]').click();
+  const menu = page.locator('[data-colour-settings]');
+  await menu.getByRole('radiogroup', { name: group }).getByRole('radio', { name: option, exact: true }).click();
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'detached' });
 }
-const colours = pane => pane.locator('[data-colour-map-picker]');
-const surface = pane => pane.locator('[data-surface-view] [data-panel-dropdown]');
+// The colour map and the surface view the bar says the part is drawn in.
+const drawnIn = pane => pane.locator('[data-colour-bar]').evaluate((bar) => [bar.getAttribute('data-colour-map'), bar.getAttribute('data-surface-view')]);
+// Fit All or Reset on the bar's strip, which comes in while the pointer is on the card.
+async function onStrip(pane, name) {
+  const bar = pane.locator('[data-colour-bar]');
+  await bar.locator('[data-colour-bar-card]').hover();
+  await bar.getByRole('button', { name }).click();
+}
+// Model, the panel's one section for a result of one layer: no tab strip, its name the heading.
+const model = pane => pane.locator('[data-flat-panel-section="tree"]');
 // Two cameras the same, to a hair (a camera is numbers: a position, a target, an up and a lens).
 function sameCamera(a, b, path = 'camera') {
   if (typeof a === 'number' && typeof b === 'number') { assert.ok(Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a)), `${path}: ${a} vs ${b}`); return; }
@@ -265,7 +278,8 @@ async function watchSwitches(page) {
   await page.evaluate(() => {
     const pane = document.querySelector('[data-testid="one"]');
     const tabs = [...pane.querySelectorAll('[data-flat-panel-tab]')];
-    const strip = tabs[0]?.parentElement ?? null;
+    // The tab strip, or with one section and no strip, the panel itself.
+    const strip = tabs[0]?.parentElement ?? pane.querySelector('[data-flat-panel]');
     const list = pane.querySelector('[data-cfd-results]');
     const canvas = pane.querySelector('[aria-busy] > div > canvas');
     // The canvas drawn small, and its pixels that are not the backdrop's (its corner's): the model's.
@@ -323,12 +337,11 @@ async function watchSwitches(page) {
 }
 const switches = page => page.evaluate(() => structuredClone(window.__switches));
 
-test('thirty results across two parts: Model, after Scene, lists every one, grouped by part and ordered by their conditions, two lines each; only the open picture is fetched', async (t) => {
+test('thirty results across two parts: Model, the panel\'s one section, lists every one, grouped by part and ordered by their conditions, two lines each; only the open picture is fetched', async (t) => {
   const first = ORDER[0];
   const { page, pane, errors } = await open(t, `${first.name}.cfd.glb`);
-  assert.deepEqual(await tabs(pane), ['scene', 'tree']);
-  assert.equal(await pane.locator('[data-flat-panel-tab="tree"]').innerText(), 'Model');
-  await pane.locator('[data-flat-panel-tab="tree"]').click();
+  assert.deepEqual(await tabs(pane), []);
+  assert.equal(await pane.locator('[data-flat-panel-heading]').innerText(), 'Model');
   await rowsAre(page, 30);
   assert.deepEqual(await rows(pane), ORDER.map((run) => `${run.name}.cfd.glb`));
   assert.deepEqual(await headings(pane), ['tail.step', 'wing.step']);
@@ -358,7 +371,6 @@ test('the time to list thirty: from the sync\'s word of the folder to every row 
   const times = [];
   for (let round = 0; round < 5; round += 1) {
     const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told', told: false });
-    await pane.locator('[data-flat-panel-tab="tree"]').click();
     await rowsAre(page, 1);
     times.push(await page.evaluate(async (listed) => {
       const started = performance.now();
@@ -373,14 +385,14 @@ test('the time to list thirty: from the sync\'s word of the folder to every row 
 });
 
 for (const feed of ['polled', 'told']) {
-  test(`thirty presses and five arrow moves (${feed}): each shows its result in place, never an opening screen, the panel and the canvas the same nodes throughout, the row marked at once, the picture changing and the camera, the bar's range, the colours and the surface view kept; Reset then gives the result shown its own range`, async (t) => {
+  test(`thirty presses and five arrow moves (${feed}): each shows its result in place, never an opening screen, the panel and the canvas the same nodes throughout, the row marked at once, the picture changing and the camera, the bar's range, the colours and the surface view kept; Fit All then gives the result shown its own data\'s range`, async (t) => {
     const first = ORDER[0];
     const { page, pane, errors } = await open(t, `${first.name}.cfd.glb`, { feed });
     const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
     await bar.waitFor();
     // The view set as a person would: another scheme, the other surface view, a typed range, the camera turned.
-    await choose(page, colours(pane), 'Seismic');
-    await choose(page, surface(pane), 'As computed');
+    await choose(page, pane, 'Colour scheme', 'seismic');
+    await choose(page, pane, 'Surface', 'As computed');
     await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), '-100');
     await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure high end' }), '100');
     await page.evaluate(async () => {
@@ -391,8 +403,7 @@ for (const feed of ['polled', 'told']) {
     await page.waitForTimeout(300);
     const camera = (await state(page)).camera;
     const words = await barText(bar);
-    assert.deepEqual(words, ['Pressure [Pa]', '−100', '100']);
-    await pane.locator('[data-flat-panel-tab="tree"]').click();
+    assert.deepEqual(words, ['PRESSURE', '−100', '100']);
     await rowsAre(page, 30);
     await watchSwitches(page);
     let before = await capture(page);
@@ -404,11 +415,10 @@ for (const feed of ['polled', 'told']) {
       assert.equal(await named(pane), name);
       assert.equal(await current(pane), name);
       // Model still open; the camera, the range, the colours and the surface view as they were.
-      assert.equal(await pane.locator('[data-flat-panel-tab="tree"]').getAttribute('aria-selected'), 'true');
+      assert.equal(await model(pane).isVisible(), true);
       sameCamera((await state(page)).camera, camera);
       assert.deepEqual(await barText(pane.getByRole('group', { name: 'Pressure colour bar' })), words);
-      assert.equal(await colours(pane).getAttribute('aria-label'), 'Colours: Seismic');
-      assert.equal(await surface(pane).getAttribute('aria-label'), 'Surface: As computed');
+      assert.deepEqual(await drawnIn(pane), ['seismic', 'computed']);
       // The picture is this result's: its own values over the same range.
       let now = await capture(page);
       for (let tries = 0; tries < 30 && differing(before, now) < 200; tries += 1) { await page.waitForTimeout(100); now = await capture(page); }
@@ -434,13 +444,12 @@ for (const feed of ['polled', 'told']) {
     assert.deepEqual(log.faults, []);
     assert.ok(log.frames > 35 && log.drawn > 200, `sampled ${log.frames} frames, the model ${log.drawn} pixels of the probe's`);
     console.log(`# ${feed}: 35 switches, median ${median(times)} ms, slowest ${Math.max(...times)} ms; ${log.frames} frames sampled, none faulted (the model never under ${log.least} of its ${log.drawn} probe pixels); update status on ${log.statusFrames}`);
-    // Reset, in Scene: the range of the result shown, its own data's.
+    // Fit All: the range of the result shown, its own data's.
     const last = ORDER[5];
-    await pane.locator('[data-flat-panel-tab="scene"]').click();
     const shownBar = pane.getByRole('group', { name: 'Pressure colour bar' });
-    await shownBar.getByRole('button', { name: 'Reset the Pressure range' }).click();
+    await onStrip(pane, 'Fit the Pressure range to all its values');
     const [low, high] = await handleValues(shownBar);
-    assert.ok(Math.abs(low - PRESSURE[0] * last.scale) < 1e-3 && Math.abs(high - PRESSURE[1] * last.scale) < 1e-3, `Reset to ${low}, ${high}`);
+    assert.ok(Math.abs(low - PRESSURE[0] * last.scale) < 1e-3 && Math.abs(high - PRESSURE[1] * last.scale) < 1e-3, `Fit All to ${low}, ${high}`);
     assert.deepEqual(errors, []);
   });
 }
@@ -460,7 +469,6 @@ test('the bar\'s range across a switch: one nobody set is each result\'s own; on
   const { page, pane, errors } = await open(t, a, { feed: 'told' });
   const bar = () => pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar().waitFor();
-  await pane.locator('[data-flat-panel-tab="tree"]').click();
   await rowsAre(page, 30);
   // Nobody set it: the next result opens on its own range.
   await row(pane, b).click();
@@ -471,11 +479,10 @@ test('the bar\'s range across a switch: one nobody set is each result\'s own; on
   await typeEnd(page, bar().getByRole('textbox', { name: 'Pressure high end' }), '60');
   await row(pane, c).click();
   await showing(page, c);
-  assert.deepEqual(await barText(bar()), ['Pressure [Pa]', '\u221250', '60']);
-  // Reset: the shown result's own data range, and the carry ends: the next opens on its own range.
-  await bar().getByRole('button', { name: 'Reset the Pressure range' }).click();
-  const [low, high] = await handleValues(bar());
-  assert.ok(Math.abs(low - PRESSURE[0] * ORDER[2].scale) < 1e-3 && Math.abs(high - PRESSURE[1] * ORDER[2].scale) < 1e-3, `Reset to ${low}, ${high}`);
+  assert.deepEqual(await barText(bar()), ['PRESSURE', '\u221250', '60']);
+  // Reset: the range the shown result opens over, its own, and the carry ends: the next opens on its own range.
+  await onStrip(pane, 'Reset the Pressure range');
+  assert.deepEqual(await barText(bar()), own[c]);
   await row(pane, b).click();
   await showing(page, b);
   assert.deepEqual(await barText(bar()), own[b]);
@@ -484,7 +491,6 @@ test('the bar\'s range across a switch: one nobody set is each result\'s own; on
 
 test('a picture slow to come: the old one stays drawn under the same camera, the row marked at once, the small update status after 150 ms, and the next picture in its place once it is in', async (t) => {
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
-  await pane.locator('[data-flat-panel-tab="tree"]').click();
   await rowsAre(page, 30);
   await watchSwitches(page);
   const camera = (await state(page)).camera;
@@ -529,7 +535,6 @@ test('a picture slow to come: the old one stays drawn under the same camera, the
 
 test('rows pressed faster than their pictures come: the last press wins, each marked as it is pressed, and the pictures it passed over are let go before they come', async (t) => {
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
-  await pane.locator('[data-flat-panel-tab="tree"]').click();
   await rowsAre(page, 30);
   await watchSwitches(page);
   const passed = ORDER.slice(1, 4).map((run) => `${run.name}.cfd.glb`);
@@ -555,7 +560,7 @@ test('rows pressed faster than their pictures come: the last press wins, each ma
 // CAD app inflates when it is first imported) or before its picture (megabytes in the CAD app): either way, the opening
 // screen and nothing else until the picture is in, never an alert.
 for (const [late, held] of [['the results viewer', 'feaView.js'], ['its picture', `${ORDER[0].name}.cfd.glb`]]) {
-  test(`the first open, ${late} in a second after its numbers: the opening screen with no alert, then the picture, Scene and Model with every row`, async (t) => {
+  test(`the first open, ${late} in a second after its numbers: the opening screen with no alert, then the picture and Model with every row`, async (t) => {
     const first = `${ORDER[0].name}.cfd.glb`;
     let release;
     t.after(() => release?.());
@@ -577,8 +582,7 @@ for (const [late, held] of [['the results viewer', 'feaView.js'], ['its picture'
     });
     await pane.locator('[data-viewer-loading]').waitFor({ state: 'detached' });
     assert.equal(await pane.getByRole('alert').count(), 0);
-    assert.deepEqual(await tabs(pane), ['scene', 'tree']);
-    await pane.locator('[data-flat-panel-tab="tree"]').click();
+    assert.deepEqual(await tabs(pane), []);
     await rowsAre(page, 30);
     assert.deepEqual(await rows(pane), ORDER.map((run) => `${run.name}.cfd.glb`));
     assert.equal(await current(pane), first);
@@ -608,7 +612,6 @@ test('the first open of a result whose picture does not load: the kit\'s alert w
 
 test('a result whose picture does not load: the kit\'s alert, Model still beside it, and a press on another row shows that one', async (t) => {
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
-  await pane.locator('[data-flat-panel-tab="tree"]').click();
   await rowsAre(page, 30);
   const broken = `${ORDER[2].name}.cfd.glb`;
   FILES.get(broken).bytes = Buffer.from('not a GLB at all');
@@ -631,7 +634,7 @@ test('a host that points the view at the result a moment after the press (the CA
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told', follow: false });
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
-  await choose(page, colours(pane), 'Viridis');
+  await choose(page, pane, 'Colour scheme', 'viridis');
   await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), '-50');
   await page.evaluate(async () => {
     const { camera } = window.cadHarness.a.controller.readState();
@@ -640,7 +643,6 @@ test('a host that points the view at the result a moment after the press (the CA
   await page.waitForTimeout(300);
   const camera = (await state(page)).camera;
   const words = await barText(bar);
-  await pane.locator('[data-flat-panel-tab="tree"]').click();
   await rowsAre(page, 30);
   await watchSwitches(page);
   const next = `${ORDER[3].name}.cfd.glb`;
@@ -656,10 +658,10 @@ test('a host that points the view at the result a moment after the press (the CA
   assert.equal(await named(pane), next);
   await rowsAre(page, 30);
   assert.equal(await current(pane), next);
-  assert.equal(await pane.locator('[data-flat-panel-tab="tree"]').getAttribute('aria-selected'), 'true');
+  assert.equal(await model(pane).isVisible(), true);
   sameCamera((await state(page)).camera, camera);
   assert.deepEqual(await barText(pane.getByRole('group', { name: 'Pressure colour bar' })), words);
-  assert.equal(await colours(pane).getAttribute('aria-label'), 'Colours: Viridis');
+  assert.equal((await drawnIn(pane))[0], 'viridis');
   assert.equal(await page.evaluate(() => document.activeElement?.closest('[data-cfd-result]')?.getAttribute('data-cfd-result')), next);
   assert.deepEqual((await switches(page)).faults, []);
   assert.deepEqual(errors, []);
@@ -667,7 +669,6 @@ test('a host that points the view at the result a moment after the press (the CA
 
 test('the rows walk by the tree\'s keys: Down and Up move along them, Enter shows the one there, and the keyboard stays on its row through the switch', async (t) => {
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
-  await pane.locator('[data-flat-panel-tab="tree"]').click();
   await rowsAre(page, 30);
   const focused = () => page.evaluate(() => document.activeElement?.closest('[data-cfd-result]')?.getAttribute('data-cfd-result') ?? null);
   await row(pane, `${ORDER[0].name}.cfd.glb`).focus();
@@ -698,7 +699,6 @@ test('the rows walk by the tree\'s keys: Down and Up move along them, Enter show
 
 test('a hundred results: every one a row, under its part, in the one order', async (t) => {
   const { page, pane, errors, tell } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
-  await pane.locator('[data-flat-panel-tab="tree"]').click();
   await rowsAre(page, 30);
   // Seventy more, written at once: thirty-five of each part, at speeds the thirty's lie between.
   const more = Array.from({ length: 70 }, (_, at) => ({ part: at % 2 ? 'wing' : 'tail', velocity: 6 + Math.floor(at / 2), angle: 1 }))
@@ -716,7 +716,6 @@ test('a hundred results: every one a row, under its part, in the one order', asy
 test('a result whose numbers could not be read is a row by its name, and read again with the folder\'s next listing: its row then in its place', async (t) => {
   const refused = ORDER.filter((_, at) => at % 7 === 3).map((run) => `${run.name}.cfd.json`);
   const { page, pane, errors, tell } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told', told: false, prepare: () => refused.forEach((name) => REFUSE.add(name)) });
-  await pane.locator('[data-flat-panel-tab="tree"]').click();
   await tell();
   await rowsAre(page, 30);
   // Every result a row: the ones not read by their names, under no part, after the parts.
@@ -741,7 +740,6 @@ test('a result whose numbers could not be read is a row by its name, and read ag
 for (const feed of ['polled', 'told']) {
   test(`a result written beside the open one comes into the list, and one removed goes, with no reload (${feed})`, async (t) => {
     const { page, pane, errors, tell } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed });
-    await pane.locator('[data-flat-panel-tab="tree"]').click();
     await rowsAre(page, 30);
     // A new pair: its picture first, its numbers a moment later (no row until they are there).
     put('wing-45mps-2deg.cfd.glb', scaled(QUICK_LOOK, 3));
@@ -764,11 +762,12 @@ for (const feed of ['polled', 'told']) {
   });
 }
 
-test('a result without its numbers has #9\'s Scene alone; a plain field result, a stress result and a plain part keep their panels, with no list of results', async (t) => {
+test('a result without its numbers has the file\'s own Model, its nodes; a plain field result, a stress result and a plain part keep their panels, with no list of results', async (t) => {
   const lone = await open(t, 'lone.cfd.glb');
   await lone.pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   assert.deepEqual(await tabs(lone.pane), []);
-  assert.equal(await lone.pane.locator('[data-flat-panel-section="scene"]').count(), 1);
+  assert.equal(await lone.pane.locator('[data-flat-panel-section="scene"]').count(), 0);
+  assert.equal(await lone.pane.locator('[data-flat-panel-section="tree"] [data-scene-node]').count() > 0, true);
   assert.equal(await lone.pane.locator('[data-cfd-results]').count(), 0);
   const plain = await open(t, 'fields.glb');
   await plain.pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
@@ -791,7 +790,6 @@ test('a result without its numbers has #9\'s Scene alone; a plain field result, 
 for (const scheme of ['dark', 'light']) {
   test(`at the panel's narrowest (${scheme}), every row of Model stays inside the panel`, async (t) => {
     const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { scheme });
-    await pane.locator('[data-flat-panel-tab="tree"]').click();
     await rowsAre(page, 30);
     const grip = pane.locator('[data-flat-panel-grip]');
     await grip.focus();

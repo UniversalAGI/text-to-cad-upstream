@@ -52,7 +52,7 @@ after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
 });
 
-// `width`: the view's; from 872 px a field result opens with its panel open on Scene (`viewer-ux.md`, The panel).
+// `width`: the view's; from 872 px the panel opens by itself (`viewer-ux.md`, The panel).
 async function open(t, file = 'cantilever.result.glb', width = 800) {
   const page = await browser.newPage({ viewport: { width, height: 500 }, deviceScaleFactor: 1 });
   t.after(() => page.close());
@@ -402,22 +402,14 @@ for (const width of [1280, 700, 420]) {
       const more = row?.querySelector('[data-quick-edit-ref-more]')?.textContent.match(/\d+/)?.[0];
       return Boolean(row) && row.querySelectorAll('[data-probe-number]').length + Number(more ?? 0) === 3;
     });
-    // The row within the view and clear of the bar: the bar in Scene beside the view where the panel opens (1280),
-    // over the view's foot, the bar alone, where it does not, the row above it. What the row has no room for is under
-    // "+N more", each with its number there too.
+    // The row within the view and clear of the bar and the field dock; what it has no room for under "+N more", each with
+    // its number there too.
     const view = await pane.boundingBox();
     const room = await row.boundingBox();
     assert.ok(room.x >= view.x && room.x + room.width <= view.x + view.width, 'the row within the view');
-    const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
-    const [stack, docked] = [await bar.boundingBox(), await bar.evaluate((group) => Boolean(group.closest('[data-flat-panel]')))];
-    assert.equal(docked, width === 1280, `the bar ${docked ? 'in Scene' : 'floating'} at ${width} px`);
-    if (docked) {
-      const panel = await pane.locator('[data-flat-panel]').boundingBox();
-      assert.ok(room.x >= panel.x + panel.width, `the row ${JSON.stringify(room)} right of the panel ${JSON.stringify(panel)}`);
-    } else {
-      assert.ok(room.y + room.height <= stack.y, `the row ${JSON.stringify(room)} above ${JSON.stringify(stack)}`);
-      assert.equal(await pane.locator('[data-field-picker]').isVisible(), false, 'no dropdown with the floating bar');
-    }
+    const stack = await pane.getByRole('group', { name: 'Pressure colour bar' }).boundingBox();
+    const picked = await pane.locator('[data-field-dock]').boundingBox();
+    for (const box of [stack, picked]) assert.ok(room.y + room.height <= box.y, `the row ${JSON.stringify(room)} above ${JSON.stringify(box)}`);
     const more = row.locator('[data-quick-edit-ref-more]');
     if (await more.count()) await more.click();
     assert.deepEqual(await page.locator('[data-probe-number]').allTextContents(), ['1', '2', '3']);
@@ -453,7 +445,7 @@ test('one Escape closes one thing: a chip\'s open card first, then Probe, its ro
   assert.deepEqual(errors, []);
 });
 
-test('on a simulation result, Probe reads the field shown, pressure in pascals, where the body is in its own metres; picking Pressure Coefficient, it reads that', async (t) => {
+test('on a simulation result, Probe reads the field shown, pressure in pascals, where the body is in its own metres; picking Cp, it reads that', async (t) => {
   const { page, pane, errors } = await open(t, 'surface-fields.result.glb', 1000);
   await pane.getByRole('button', { name: 'Probe', exact: true }).click();
   await settle(page);
@@ -470,15 +462,15 @@ test('on a simulation result, Probe reads the field shown, pressure in pascals, 
   await page.mouse.click(...at);
   const row = pane.locator('[data-probe-readings]');
   await row.getByText(/^Pressure \u2212?[\d.]+ Pa$/).waitFor();
-  // The field picked in Scene's dropdown: Probe reads Pressure Coefficient, which has no units, and the pin, a place,
-  // reads it there too.
-  await pane.locator('[data-field-picker]').click();
-  await page.getByRole('menuitemradio', { name: 'Pressure Coefficient', exact: true }).click();
+  // The field picked in the dock: Probe reads Cp, as the file names it, which has no units, and the pin, a place, reads
+  // it there too.
+  await pane.locator('[data-field-dock]').hover();
+  await pane.locator('[data-field-chip="_cp"]').click();
   // Beside the pin: on its mark the pointer reads the pin.
   const beside = await onTheBar(page, pane, 0.45);
   await page.mouse.move(beside[0] - 3, beside[1]);
   await page.mouse.move(...beside);
-  await assert.doesNotReject(said.filter({ hasText: readingOf('Pressure Coefficient', '') }).waitFor({ state: 'attached' }), 'a reading of Pressure Coefficient');
-  await assert.doesNotReject(row.getByText(/^Pressure Coefficient \u2212?[\d.]+$/).waitFor(), `the pin reads the field shown: ${await row.textContent()}`);
+  await assert.doesNotReject(said.filter({ hasText: readingOf('Cp', '') }).waitFor({ state: 'attached' }), 'a reading of Cp');
+  await assert.doesNotReject(row.getByText(/^Cp \u2212?[\d.]+$/).waitFor(), `the pin reads the field shown: ${await row.textContent()}`);
   assert.deepEqual(errors, []);
 });

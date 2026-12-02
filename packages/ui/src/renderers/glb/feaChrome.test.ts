@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { besideEnd, chromeCovers, clearAlong, colourBarCover, framingInset, panelInset, roomAlong, settleLabels } from './feaChrome.js';
+import { BAR_POSITIONS, barPlace, barPosition, besideEnd, chromeCovers, clearAlong, colourBarCover, fieldDockCover, footCentre, framingInset, panelInset, roomAlong, settleLabels } from './feaChrome.js';
 
 describe('a load\'s label on screen', () => {
   it('sits just past the outer end of its own arrow, running on the way it points', () => {
@@ -76,19 +76,41 @@ describe('a load\'s label on screen', () => {
     // No colour bar: nothing at the foot.
     expect(colourBarCover(host)).toBeNull();
     expect(framingInset(host)).toEqual({ left: 172, bottom: 0 });
-    // A field result's bar, in the file sidebar beside the view, is no cover.
-    const docked = document.createElement('div');
-    docked.innerHTML = '<aside data-flat-panel="docked"><div data-colour-bar=""></div></aside>';
-    document.querySelector('[data-cad-canvas]')!.append(docked);
-    expect(colourBarCover(host)).toBeNull();
     const bar = document.createElement('div');
-    bar.setAttribute('data-colour-bar', '');
+    bar.setAttribute('data-colour-bar', 'bottom');
+    const card = document.createElement('div');
+    card.setAttribute('data-colour-bar-card', '');
+    bar.append(card);
     document.getElementById('host')!.append(bar);
     box('host', 0, 36, 1440, 864);
-    bar.getBoundingClientRect = () => ({ left: 560, top: 846, right: 880, bottom: 876, width: 320, height: 30, x: 560, y: 846, toJSON() {} });
-    expect(colourBarCover(host)).toEqual({ left: 560, top: 810, right: 880, bottom: 840 });
-    // The camera frames above it, with a gap: 864 - 810 + 8.
+    const place = (left: number, top: number, width: number, height: number) => {
+      card.getBoundingClientRect = () => ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON() {} });
+    };
+    place(560, 846, 320, 30);
+    expect(colourBarCover(host)).toEqual({ left: 560, top: 810, right: 880, bottom: 840, position: 'bottom' });
+    // At the foot: the camera frames above it, with a gap: 864 - 810 + 8.
     expect(framingInset(host)).toEqual({ left: 172, bottom: 62 });
+    // On the right, under the view cube: over the view, as the cube is.
+    bar.setAttribute('data-colour-bar', 'right');
+    place(1350, 200, 74, 320);
+    expect(framingInset(host)).toEqual({ left: 172, bottom: 0 });
+    // On the left, right of the panels: the camera frames right of it.
+    bar.setAttribute('data-colour-bar', 'left');
+    place(184, 140, 74, 320);
+    expect(framingInset(host)).toEqual({ left: 266, bottom: 0 });
+    // A field dock at the foot: the camera frames above it, and above a bar there over it.
+    const dock = document.createElement('div');
+    dock.setAttribute('data-field-dock', '');
+    document.getElementById('host')!.append(dock);
+    dock.getBoundingClientRect = () => ({ left: 500, top: 850, right: 940, bottom: 882, width: 440, height: 32, x: 500, y: 850, toJSON() {} });
+    expect(fieldDockCover(host)).toEqual({ left: 500, top: 814, right: 940, bottom: 846 });
+    expect(framingInset(host)).toEqual({ left: 266, bottom: 58 });
+    bar.setAttribute('data-colour-bar', 'bottom');
+    place(560, 806, 320, 30);
+    expect(framingInset(host)).toEqual({ left: 172, bottom: 102 });
+    dock.remove();
+    bar.setAttribute('hidden', '');
+    expect([colourBarCover(host), framingInset(host)]).toEqual([null, { left: 172, bottom: 0 }]);
     // The camera frames right of the panels: 172px of the view.
     expect(panelInset(host)).toBe(172);
     document.querySelector('[data-cad-tool-stack]')!.setAttribute('hidden', '');
@@ -96,5 +118,47 @@ describe('a load\'s label on screen', () => {
     // The strip alone covers only its corner: the camera takes the whole width.
     expect(panelInset(host)).toBe(0);
     expect(chromeCovers(document.createElement('div'))).toEqual([]);
+  });
+});
+
+describe('the viewer\'s frame round a result', () => {
+  it('finds the strip, its panels and Quick Edit in the frame\'s top layer, beside the stage the view is drawn in', () => {
+    // As `ViewFrame.jsx` lays them out: the stage (the host's) and, over it, a layer with the tool stack and Quick Edit's row.
+    document.body.innerHTML = `<div data-cad-surface><div data-cad-canvas><div id="host"></div></div>
+      <div data-view-top-layer><div data-cad-tool-groups><div id="strip"></div><section id="study" data-tool-panel="tree"></section></div>
+      <div id="row" data-quick-edit-row></div></div></div>`;
+    const box = (id: string, left: number, top: number, width: number, height: number) => {
+      document.getElementById(id)!.getBoundingClientRect = () => ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON() {} });
+    };
+    // The stage starts 200px in, past a panel pinned at the view's left; Quick Edit is centred on the whole view.
+    box('host', 200, 36, 1000, 700);
+    box('strip', 400, 44, 300, 40);
+    box('study', 208, 92, 164, 400);
+    box('row', 410, 650, 380, 44);
+    const host = document.getElementById('host')!;
+    expect(panelInset(host)).toBe(172);
+    expect(chromeCovers(host)).toHaveLength(2);
+    expect(footCentre(host)).toBe(400);
+    document.getElementById('row')!.remove();
+    expect(footCentre(host)).toBeNull();
+  });
+});
+
+describe('where the colour bar stands', () => {
+  it('is on the right until moved, wherever a saved view names a place it does not offer', () => {
+    expect(BAR_POSITIONS).toEqual(['left', 'right', 'top', 'bottom']);
+    expect([barPosition(undefined), barPosition('middle'), barPosition('left')]).toEqual(['right', 'right', 'left']);
+  });
+
+  it('stands under the view cube, right of the panels, under the strip or over the foot\'s row: over the dock, and a playbar higher in Preview', () => {
+    expect(barPlace('right')).toMatchObject({ right: expect.stringContaining('--cad-viewport-corner-right'), top: expect.any(String), maxHeight: expect.any(String) });
+    expect(barPlace('left', { leftInset: 172 })).toMatchObject({ left: '184px' });
+    expect(barPlace('top')).toMatchObject({ left: '50%', top: '56px' });
+    // Flat, centred on Quick Edit's bar where it stands off the view's centre.
+    expect(barPlace('bottom', { centre: 400 })).toMatchObject({ left: '400px', transform: 'translateX(-50%)' });
+    expect(barPlace('bottom').bottom).toBe('calc(var(--cad-quick-edit-reserve, 1rem))');
+    expect(barPlace('bottom', { dock: true, raised: true }).bottom).toBe('calc(var(--cad-quick-edit-reserve, 1rem) + 2.5rem + 3rem)');
+    // An upright bar stops above the dock.
+    expect(barPlace('right', { dock: true }).maxHeight).toContain('2.5rem');
   });
 });

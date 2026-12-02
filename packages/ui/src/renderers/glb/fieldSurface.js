@@ -10,14 +10,15 @@
  *
  * Either way the colour is looked up from the value at each pixel, never blended between vertex colours: every vertex
  * carries its value, normalised to the field's own range, as its texture coordinate (`uv`), and the material samples a
- * small ramp texture of the colour scheme (`rampTexture`). The bar's two ends are that texture's transform (its
+ * small ramp texture of the colour scheme (`rampTexture`); on a log scale, its logarithm normalised to the logarithms of
+ * the field's range. The bar's two ends are that texture's transform (its
  * `offset` and `repeat`, uniforms of the shader), so a handle dragged changes two numbers and rewrites no vertex; a
  * value past an end samples the texture's clamped edge, the end's colour, as the bar draws it; a vertex without a value
  * samples the texture's grey row. Core's `surfaceLook.js` draws a mesh marked `userData.cadDataRamp` unlit with that
  * texture as its map.
  */
 import { BufferAttribute, ClampToEdgeWrapping, DataTexture, LinearFilter, RGBAFormat, SRGBColorSpace } from "three";
-import { feaRamp, fieldValues } from "./fieldResult.js";
+import { feaRamp, fieldValues, logScaleFits } from "./fieldResult.js";
 
 /** The two views, the first the one a result opens in (`DEFAULT_SURFACE_VIEW`). */
 export const SURFACE_VIEWS = Object.freeze(["smooth", "computed"]);
@@ -167,20 +168,22 @@ export function rampTexture(ramp) {
 
 /**
  * Write `values` (one per vertex, NaN where none) into the mesh's `uv`, normalised to `[min, max]` (the field's own
- * range): x the value's place in that range, y the ramp's row, or the grey row for no value.
+ * range; on a `log` scale, their logarithms): x the value's place in that range, y the ramp's row, or the grey row for
+ * no value.
  */
-function writeCoordinates(mesh, values, [min, max]) {
+function writeCoordinates(mesh, values, [min, max], log) {
   const count = values.length;
   let uv = mesh.geometry.getAttribute("uv");
   if (!uv || uv.itemSize !== 2 || uv.count !== count || !(uv.array instanceof Float32Array)) {
     uv = new BufferAttribute(new Float32Array(count * 2), 2);
     mesh.geometry.setAttribute("uv", uv);
   }
-  const span = max - min;
+  const along = log ? (value) => (value > 0 ? Math.log(value) : Math.log(min)) : (value) => value;
+  const [from, span] = [along(min), along(max) - along(min)];
   for (let i = 0; i < count; i += 1) {
     const value = values[i];
     const held = value === value;
-    uv.array[i * 2] = held && span > 0 ? (value - min) / span : 0;
+    uv.array[i * 2] = held && span > 0 ? (along(value) - from) / span : 0;
     uv.array[i * 2 + 1] = held ? 0.25 : 0.75;
   }
   uv.needsUpdate = true;
@@ -199,17 +202,20 @@ export function rampTransform([min, max], [low, high]) {
 
 /**
  * Draw `field` on every mesh of `meshes` in `view`, over `range` (`[low, high]`), in `texture` (`rampTexture` of the
- * scheme): each mesh's `uv` rewritten only when the field or the view changed, the bar's ends only the texture's
- * transform. Marks each mesh `cadDataRamp` (`surfaceLook.js` draws it unlit in that texture) and puts the texture on
- * the material it wears now. Returns true when the scene must be dressed again (a mesh was not yet drawn this way).
+ * scheme), on a linear or a log `scale` (log where the field's range and `range` are both above zero,
+ * `logScaleFits`; else linear): each mesh's `uv` rewritten only when the field, the view or the scale changed, the bar's
+ * ends only the texture's transform. Marks each mesh `cadDataRamp` (`surfaceLook.js` draws it unlit in that texture)
+ * and puts the texture on the material it wears now. Returns true when the scene must be dressed again (a mesh was not
+ * yet drawn this way).
  */
-export function drawField(meshes, field, view, range, texture) {
+export function drawField(meshes, field, view, range, texture, scale = "linear") {
+  const log = scale === "log" && logScaleFits([field.min, field.max]) && logScaleFits(range);
   let dress = false;
   for (const mesh of meshes) {
     const own = kept(mesh);
-    const written = `${field.attribute}:${field.component}:${view}`;
+    const written = `${field.attribute}:${field.component}:${view}:${log ? "log" : "linear"}`;
     if (own.written !== written) {
-      writeCoordinates(mesh, surfaceValues(mesh, field, view), [field.min, field.max]);
+      writeCoordinates(mesh, surfaceValues(mesh, field, view), [field.min, field.max], log);
       own.written = written;
     }
     if (mesh.userData.cadDataRamp !== texture || mesh.userData.cadDataColors !== true) dress = true;
@@ -219,7 +225,8 @@ export function drawField(meshes, field, view, range, texture) {
       if (material?.isMeshBasicMaterial && material.map !== texture) { material.map = texture; material.needsUpdate = true; }
     }
   }
-  const { repeat, offset } = rampTransform([field.min, field.max], range);
+  const { repeat, offset } = log ? rampTransform([field.min, field.max].map(Math.log), range.map(Math.log))
+    : rampTransform([field.min, field.max], range);
   texture.repeat.set(repeat, 1);
   texture.offset.set(offset, 0);
   return dress;

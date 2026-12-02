@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { besideEnd, chromeCovers, clearAlong, colourBarCover, roomAlong, settleLabels } from "./feaChrome.js";
+import { besideEnd, chromeCovers, clearAlong, colourBarCover, fieldDockCover, roomAlong, settleLabels } from "./feaChrome.js";
 import { GHOST_OPACITY, pastOutline } from "./feaMarkers.js";
 
 // The panels' 11px, in the viewer's own face.
@@ -89,7 +89,7 @@ export default function FeaLoadLabels({ runtimeRef, hostRef, mesh, labels, colou
       };
       const now = window.performance.now();
       if (now - coverAt >= COVER_EVERY_MS) {
-        covers = [...chromeCovers(host), colourBarCover(host)];
+        covers = [...chromeCovers(host), colourBarCover(host), fieldDockCover(host)];
         coverAt = now;
       }
       if (!measure) {
