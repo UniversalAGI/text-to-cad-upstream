@@ -579,6 +579,12 @@ export default {
   "viewCube.side.left": "左",
   "viewCube.edgeView": "{a}{b}のエッジビューに移動",
   "viewCube.cornerView": "{a}{b}{c}の等角ビューに移動",
+  "viewCube.step.up": "ビューを上に回転",
+  "viewCube.step.down": "ビューを下に回転",
+  "viewCube.step.left": "ビューを左に回転",
+  "viewCube.step.right": "ビューを右に回転",
+  "viewCube.step.clockwise": "ビューを時計回りに回転",
+  "viewCube.step.anticlockwise": "ビューを反時計回りに回転",
 
   "quickEdit.title": "クイック編集",
   "quickEdit.ref": "参照 {count} 件",

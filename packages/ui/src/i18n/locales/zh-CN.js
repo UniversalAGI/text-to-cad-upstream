@@ -580,6 +580,12 @@ export default {
   "viewCube.side.left": "左",
   "viewCube.edgeView": "转到{a}{b}边视图",
   "viewCube.cornerView": "转到{a}{b}{c}等轴测视图",
+  "viewCube.step.up": "向上旋转视图",
+  "viewCube.step.down": "向下旋转视图",
+  "viewCube.step.left": "向左旋转视图",
+  "viewCube.step.right": "向右旋转视图",
+  "viewCube.step.clockwise": "顺时针旋转视图",
+  "viewCube.step.anticlockwise": "逆时针旋转视图",
 
   "quickEdit.title": "快速编辑",
   "quickEdit.ref": "{count} 个引用",

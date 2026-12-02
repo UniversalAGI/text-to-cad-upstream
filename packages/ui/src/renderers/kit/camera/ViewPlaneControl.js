@@ -1,6 +1,9 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCcw, RotateCw } from "lucide-react";
+import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { VIEW_CUBE_CORNERS, VIEW_CUBE_EDGES, viewPlaneTitle } from "./viewportCameraKit.js";
 import { axisColors } from "@cad/core/lib/viewportTheme.js";
+import { QUIET_CHROME_SURFACE_CLASS } from "../../../lib/floatingSurface.js";
 import { useI18n } from "../../../i18n/react.js";
 import { useControlUsage } from "../../../usage/controls.js";
 
@@ -31,6 +34,23 @@ const SCALE = 23;
 const CENTER = 50;
 // An axis label's centre, kept inside the 0–100 view box by more than half its 10-unit glyph.
 const inBox = value => Math.min(94, Math.max(6, value));
+// The arrows round the cube (`stepView`), each a quarter turn of the view (`turntable.js`'s `viewStep`): a lane a small
+// icon button wide on each side of its box, the straight arrows mid-side and the roll arrows over its top corners, where
+// FreeCAD's and Fusion's view cubes put them. Each takes the grid cell `area` names (row / column), and its tooltip the
+// side away from the corner's edges.
+const ARROWS = Object.freeze([
+  { step: "anticlockwise", Icon: RotateCcw, area: "1 / 1", side: "left" },
+  { step: "up", Icon: ChevronUp, area: "1 / 2", side: "left" },
+  { step: "clockwise", Icon: RotateCw, area: "1 / 3", side: "bottom" },
+  { step: "left", Icon: ChevronLeft, area: "2 / 1", side: "left" },
+  { step: "right", Icon: ChevronRight, area: "2 / 3", side: "bottom" },
+  { step: "down", Icon: ChevronDown, area: "3 / 2", side: "left" }
+]);
+// The ring's padding stands the top arrow on the tool strip's middle line; the cube's box reaches into the lanes by as
+// much (`-m-2`), through its own blank margin, so the arrows stay close to the cube (`viewportLayout.js`'s corner size).
+// Each arrow is on the quiet chrome's surface, legible over the grid and the model, its glyph at full strength.
+const ARROW_RING_CLASS = "pointer-events-auto grid grid-cols-[var(--cad-icon-button)_auto_var(--cad-icon-button)] grid-rows-[var(--cad-icon-button)_auto_var(--cad-icon-button)] place-items-center p-2";
+const ARROW_BUTTON_CLASS = `${QUIET_CHROME_SURFACE_CLASS} rounded-full text-foreground active:scale-90`;
 
 function normalizeCssLength(value, fallback = "") {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return `${value}px`;
@@ -161,6 +181,8 @@ function ViewPlaneControl({
   viewPlaneHeader = null,
   activateViewPlaneFace,
   orbitViewCube,
+  // Turns the view a quarter turn for an arrow round the cube (`ARROWS`); without it the cube has no arrows.
+  stepView,
   // The viewport's light or dark (`lib/viewportTheme.js`): the axes in the one XYZ palette, as the grid's.
   scheme = "light"
 }) {
@@ -300,6 +322,85 @@ function ViewPlaneControl({
     ...hoverProps(id)
   });
 
+  // The cube's own box: the drawing, which a drag on it orbits.
+  const cube = (
+    <div
+      data-cad-view-cube=""
+      className={`pointer-events-auto relative touch-none select-none text-foreground ${CUBE_GREYS_CLASS} ${compact ? "h-20 w-20" : ""} ${dragging ? "cursor-grabbing" : ""}`}
+      style={sizeStyle}
+      onPointerDown={(event) => { event.stopPropagation(); startDrag(event); }}
+    >
+      <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" aria-label={t("viewCube.label")}>
+        {faces.map((face) => {
+          const active = activeViewPlaneFace === face.id;
+          const hovered = hoveredId === face.id;
+          // Each face shaded by how far it turns from the camera, so the cube reads as solid.
+          const shade = `calc(var(--cube-base) + ${face.facing.toFixed(2)} * var(--cube-turn))`;
+          // Hovered, a face lights plainly (the patch colour an edge or corner lights with), its
+          // label at full strength; the view on screen a little less.
+          const fill = hovered
+            ? HOVER_FILL
+            : active
+              ? "color-mix(in oklch, var(--background) var(--cube-active), var(--foreground))"
+              : `color-mix(in oklch, var(--background) ${shade}, var(--foreground))`;
+          return (
+            <g key={face.id} {...pickProps(face.id, viewPlaneTitle(face, t), () => activateViewPlaneFace?.(face.id))}>
+              <polygon points={face.points.map((point) => point.join(",")).join(" ")}
+                fill="color-mix(in oklch, var(--background) var(--cube-bevel), var(--foreground))" stroke="var(--background)" strokeWidth="0.6" strokeLinejoin="round" />
+              <path d={roundedInsetFace(face.points)} fill={fill} pointerEvents="none" style={HOVER_TRANSITION} />
+              {/* A face's name: 0.5 of the face's half-size, 10px on a face seen square-on in the 96px cube
+                  (the type scale's floor for text drawn into the viewport), foreshortened with its face. */}
+              {face.facing > 0.25 ? (
+                <text x="0" y="0" transform={face.labelTransform} textAnchor="middle" dominantBaseline="central"
+                  fontSize="0.5" fontWeight={hovered || active ? 600 : 500} fill={hovered || active ? "var(--foreground)" : "color-mix(in oklch, var(--foreground) 90%, transparent)"}
+                  opacity={Math.min(1, face.facing * 1.6)} pointerEvents="none" aria-hidden="true">
+                  {face.label}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+        {/* The hovered edge's or corner's patches, on the faces, under the pickers. */}
+        {hoveredPatches.map((points, index) => <polygon key={index} points={points} fill={HOVER_FILL}
+          stroke="var(--background)" strokeWidth="0.6" strokeLinejoin="round" pointerEvents="none" data-view-cube-hover="" />)}
+        {edges.map((edge) => {
+          // An edge is a view too: hovered (or the view on screen) it shows as a bar along the
+          // cube's edge, where nothing marked it before.
+          return (
+            <g key={edge.id} {...pickProps(edge.id, viewPlaneTitle(edge, t), () => activateViewPlaneFace?.(edge.id))}>
+              <line x1={edge.ends[0][0]} y1={edge.ends[0][1]} x2={edge.ends[1][0]} y2={edge.ends[1][1]}
+                stroke="transparent" strokeWidth="8" />
+            </g>
+          );
+        })}
+        {corners.map((corner) => {
+          // Every corner is an isometric view and shows a dot; the right-front-top one, the
+          // usual isometric view, is darker so it is the one to aim for.
+          const home = corner.id === HOME_CORNER_ID;
+          const tone = home ? 55 : 25;
+          return (
+            <g key={corner.id} {...pickProps(corner.id, viewPlaneTitle(corner, t), () => activateViewPlaneFace?.(corner.id))}>
+              <circle cx={corner.x} cy={corner.y} r="6" fill="transparent" />
+              <circle cx={corner.x} cy={corner.y} r={home ? 2.4 : 1.8} pointerEvents="none"
+                fill={`color-mix(in oklch, var(--foreground) ${tone}%, var(--background))`}
+                stroke="var(--background)" strokeWidth="0.8" />
+            </g>
+          );
+        })}
+        <g aria-hidden="true" pointerEvents="none">
+          {triad.map(({ axis, x, y, lx, ly, visible }) => (
+            <g key={axis} opacity={visible ? 1 : 0.4}>
+              <line x1={axisX} y1={axisY} x2={x} y2={y} stroke={AXIS_COLORS[axis]} strokeWidth="1.7" strokeLinecap="round" />
+              <text x={lx} y={ly} textAnchor="middle" dominantBaseline="central" fontSize="10" fontWeight="600" fill={AXIS_COLORS[axis]}>
+                {axis.toUpperCase()}
+              </text>
+            </g>
+          ))}
+        </g>
+      </svg>
+    </div>
+  );
+
   return (
     <div
       className="pointer-events-none absolute z-30 flex flex-col items-center gap-0" data-view-cube=""
@@ -312,81 +413,19 @@ function ViewPlaneControl({
           {viewPlaneHeader}
         </div>
       ) : null}
-      {showSelector ? <div
-        data-cad-view-cube=""
-        className={`pointer-events-auto relative touch-none select-none text-foreground ${CUBE_GREYS_CLASS} ${compact ? "h-20 w-20" : ""} ${dragging ? "cursor-grabbing" : ""}`}
-        style={sizeStyle}
-        onPointerDown={(event) => { event.stopPropagation(); startDrag(event); }}
-      >
-        <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" aria-label={t("viewCube.label")}>
-          {faces.map((face) => {
-            const active = activeViewPlaneFace === face.id;
-            const hovered = hoveredId === face.id;
-            // Each face shaded by how far it turns from the camera, so the cube reads as solid.
-            const shade = `calc(var(--cube-base) + ${face.facing.toFixed(2)} * var(--cube-turn))`;
-            // Hovered, a face lights plainly (the patch colour an edge or corner lights with), its
-            // label at full strength; the view on screen a little less.
-            const fill = hovered
-              ? HOVER_FILL
-              : active
-                ? "color-mix(in oklch, var(--background) var(--cube-active), var(--foreground))"
-                : `color-mix(in oklch, var(--background) ${shade}, var(--foreground))`;
-            return (
-              <g key={face.id} {...pickProps(face.id, viewPlaneTitle(face, t), () => activateViewPlaneFace?.(face.id))}>
-                <polygon points={face.points.map((point) => point.join(",")).join(" ")}
-                  fill="color-mix(in oklch, var(--background) var(--cube-bevel), var(--foreground))" stroke="var(--background)" strokeWidth="0.6" strokeLinejoin="round" />
-                <path d={roundedInsetFace(face.points)} fill={fill} pointerEvents="none" style={HOVER_TRANSITION} />
-                {/* A face's name: 0.5 of the face's half-size, 10px on a face seen square-on in the 96px cube
-                    (the type scale's floor for text drawn into the viewport), foreshortened with its face. */}
-                {face.facing > 0.25 ? (
-                  <text x="0" y="0" transform={face.labelTransform} textAnchor="middle" dominantBaseline="central"
-                    fontSize="0.5" fontWeight={hovered || active ? 600 : 500} fill={hovered || active ? "var(--foreground)" : "color-mix(in oklch, var(--foreground) 90%, transparent)"}
-                    opacity={Math.min(1, face.facing * 1.6)} pointerEvents="none" aria-hidden="true">
-                    {face.label}
-                  </text>
-                ) : null}
-              </g>
-            );
-          })}
-          {/* The hovered edge's or corner's patches, on the faces, under the pickers. */}
-          {hoveredPatches.map((points, index) => <polygon key={index} points={points} fill={HOVER_FILL}
-            stroke="var(--background)" strokeWidth="0.6" strokeLinejoin="round" pointerEvents="none" data-view-cube-hover="" />)}
-          {edges.map((edge) => {
-            // An edge is a view too: hovered (or the view on screen) it shows as a bar along the
-            // cube's edge, where nothing marked it before.
-            return (
-              <g key={edge.id} {...pickProps(edge.id, viewPlaneTitle(edge, t), () => activateViewPlaneFace?.(edge.id))}>
-                <line x1={edge.ends[0][0]} y1={edge.ends[0][1]} x2={edge.ends[1][0]} y2={edge.ends[1][1]}
-                  stroke="transparent" strokeWidth="8" />
-              </g>
-            );
-          })}
-          {corners.map((corner) => {
-            // Every corner is an isometric view and shows a dot; the right-front-top one, the
-            // usual isometric view, is darker so it is the one to aim for.
-            const home = corner.id === HOME_CORNER_ID;
-            const tone = home ? 55 : 25;
-            return (
-              <g key={corner.id} {...pickProps(corner.id, viewPlaneTitle(corner, t), () => activateViewPlaneFace?.(corner.id))}>
-                <circle cx={corner.x} cy={corner.y} r="6" fill="transparent" />
-                <circle cx={corner.x} cy={corner.y} r={home ? 2.4 : 1.8} pointerEvents="none"
-                  fill={`color-mix(in oklch, var(--foreground) ${tone}%, var(--background))`}
-                  stroke="var(--background)" strokeWidth="0.8" />
-              </g>
-            );
-          })}
-          <g aria-hidden="true" pointerEvents="none">
-            {triad.map(({ axis, x, y, lx, ly, visible }) => (
-              <g key={axis} opacity={visible ? 1 : 0.4}>
-                <line x1={axisX} y1={axisY} x2={x} y2={y} stroke={AXIS_COLORS[axis]} strokeWidth="1.7" strokeLinecap="round" />
-                <text x={lx} y={ly} textAnchor="middle" dominantBaseline="central" fontSize="10" fontWeight="600" fill={AXIS_COLORS[axis]}>
-                  {axis.toUpperCase()}
-                </text>
-              </g>
-            ))}
-          </g>
-        </svg>
-      </div> : null}
+      {showSelector && typeof stepView === "function" && !compact ? (
+        <div className={ARROW_RING_CLASS} data-view-cube-steps="" onPointerDown={(event) => event.stopPropagation()}>
+          {/* First, so the arrows drawn after it take the pointer where they overlap its margin. */}
+          <div className="-m-2" style={{ gridArea: "2 / 2" }}>{cube}</div>
+          {ARROWS.map(({ step, Icon, area, side }) => (
+            <ToolbarButton key={step} label={t(`viewCube.step.${step}`)} tooltipSide={side} disabled={disabled}
+              className={ARROW_BUTTON_CLASS} style={{ gridArea: area }} data-view-cube-step={step}
+              onClick={() => { usage.used("view_cube"); stepView(step); }}>
+              <Icon className="size-glyph-sm" />
+            </ToolbarButton>
+          ))}
+        </div>
+      ) : showSelector ? cube : null}
     </div>
   );
 }

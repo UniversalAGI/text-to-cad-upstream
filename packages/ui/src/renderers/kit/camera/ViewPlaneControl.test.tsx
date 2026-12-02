@@ -124,3 +124,39 @@ it('keeps every axis label inside its own box, however the cube is turned, so a 
     }
   }
 });
+it('rings the cube with six arrows that each turn the view one step, named in words and counted as the cube\'s use', () => {
+  const stepView = vi.fn();
+  const { parentPointer } = cube({ stepView });
+  const names = {
+    up: 'Turn the view up', down: 'Turn the view down', left: 'Turn the view left', right: 'Turn the view right',
+    clockwise: 'Roll the view clockwise', anticlockwise: 'Roll the view anticlockwise',
+  };
+  for (const [step, name] of Object.entries(names)) {
+    const arrow = screen.getByRole('button', { name });
+    fireEvent.pointerDown(arrow, { button: 0 });
+    fireEvent.click(arrow);
+    expect(stepView).toHaveBeenLastCalledWith(step);
+  }
+  expect(stepView).toHaveBeenCalledTimes(6);
+  // A press on an arrow is the arrow's, never an orbit or a pick of the view under it.
+  expect(parentPointer).not.toHaveBeenCalled();
+  // The cube itself is unchanged inside the ring: its faces still jump.
+  expect(screen.getByRole('button', { name: 'Jump to top view' })).toBeTruthy();
+});
+it('draws no arrows without a step to take, nor in a compact cube, and disables them with the cube', () => {
+  cube();
+  expect(screen.queryByRole('button', { name: /^(Turn|Roll) the view/ })).toBeNull();
+  cleanup();
+  cube({ stepView: vi.fn(), compact: true });
+  expect(screen.queryByRole('button', { name: /^(Turn|Roll) the view/ })).toBeNull();
+  cleanup();
+  const stepView = vi.fn();
+  cube({ stepView, disabled: true });
+  const arrows = screen.getAllByRole('button', { name: /^(Turn|Roll) the view/ });
+  expect(arrows).toHaveLength(6);
+  for (const arrow of arrows) {
+    expect((arrow as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(arrow);
+  }
+  expect(stepView).not.toHaveBeenCalled();
+});

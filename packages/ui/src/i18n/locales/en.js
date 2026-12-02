@@ -602,6 +602,12 @@ export default {
   "viewCube.side.left": "left",
   "viewCube.edgeView": "Jump to {a} {b} edge view",
   "viewCube.cornerView": "Jump to {a} {b} {c} isometric view",
+  "viewCube.step.up": "Turn the view up",
+  "viewCube.step.down": "Turn the view down",
+  "viewCube.step.left": "Turn the view left",
+  "viewCube.step.right": "Turn the view right",
+  "viewCube.step.clockwise": "Roll the view clockwise",
+  "viewCube.step.anticlockwise": "Roll the view anticlockwise",
 
   // Quick Edit, its chips and cards, and Measure's readings.
   "quickEdit.title": "Quick Edit",

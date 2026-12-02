@@ -1174,17 +1174,22 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.equal(await card.count(), 0, 'and raises nothing');
 
   // THE CUBE IS THE TOP-RIGHT CORNER'S: its 6rem box (square: one uniform scale; the cube, its axes and their letters)
-  // 8px off the top and 2px from the right, and the bottom row is Quick Edit's alone: the tool stack stops clear of it.
+  // in the middle of its arrows, a 24px lane each side, and that whole box 8px off the top and 2px from the right; the
+  // bottom row is Quick Edit's alone: the tool stack stops clear of it.
   // The cube stands alone in its corner; View and Preview are the navbar's, at its right end, View left of Preview; the
   // strip is the tools alone, no rule. The bottom middle is the host's (a composer, on some).
   const frameBox = await canvasElement.boundingBox();
   const cubeBox = await pane.getByLabel('View cube', { exact: true }).boundingBox();
+  const cornerBox = await pane.locator('[data-view-cube]').boundingBox();
   const stackBox = await pane.locator('[data-cad-tool-groups]').boundingBox();
-  const offTop = cubeBox.y - frameBox.y;
   assert.deepEqual([Math.round(cubeBox.width), Math.round(cubeBox.height)], [96, 96], 'the cube\'s box, 6rem square');
-  assert.ok(Math.abs(offTop - 8) < 0.5, `the view cube sits 8px off the top: ${offTop}px`);
-  const offRight = frameBox.x + frameBox.width - cubeBox.x - cubeBox.width;
-  assert.ok(Math.abs(offRight - 2) < 0.5, `the view cube stands 2px from the right edge: ${offRight}px`);
+  assert.deepEqual([Math.round(cornerBox.width), Math.round(cornerBox.height)], [144, 144], 'the cube and its arrows, a 24px lane each side');
+  assert.deepEqual([cubeBox.x - cornerBox.x, cubeBox.y - cornerBox.y].map(Math.round), [24, 24], 'the cube in the middle of its arrows');
+  assert.equal(await pane.locator('[data-view-cube-step]').count(), 6, 'four arrows and two rolls round the cube');
+  const offTop = cornerBox.y - frameBox.y;
+  assert.ok(Math.abs(offTop - 8) < 0.5, `the view cube's corner sits 8px off the top: ${offTop}px`);
+  const offRight = frameBox.x + frameBox.width - cornerBox.x - cornerBox.width;
+  assert.ok(Math.abs(offRight - 2) < 0.5, `the view cube's corner stands 2px from the right edge: ${offRight}px`);
   assert.ok(stackBox.y + stackBox.height <= frameBox.y + frameBox.height - 84 + 0.5, 'the tool stack stops clear of Quick Edit\'s row');
   assert.equal(await pane.locator('[data-cad-toolbar] [data-view-controls]').count(), 0, 'nothing of the view on the strip');
   assert.deepEqual(await pane.locator('[data-viewer-navbar] [data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
@@ -1688,11 +1693,15 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
     const box = rect(card);
     const firstLabel = rect(card.querySelector('[data-settings-label]'));
     const peekLabel = rect(document.querySelector('[data-panel-peek] [data-flat-panel-tab-name]'));
-    const cube = rect(document.querySelector('[data-view-cube]'));
+    const cube = rect(document.querySelector('[data-view-cube] svg[aria-label="View cube"]'));
     // What the cube draws (its faces, edges, axes and letters), which stands inside its box: the box's outer 2px at
     // the right is the corner inset's, past the card's 4px gap, and holds nothing.
-    const ink = [...document.querySelectorAll('[data-view-cube] svg :is(polygon, line, circle, text)')].map(rect)
+    const ink = [...document.querySelectorAll('[data-view-cube] svg[aria-label="View cube"] :is(polygon, line, circle, text)')].map(rect)
       .filter(r => r.width || r.height);
+    // The arrows round it, each a button's box.
+    const arrows = [...document.querySelectorAll('[data-view-cube-step]')].map(rect);
+    const covers = r => [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]]
+      .every(([x, y]) => card.contains(document.elementFromPoint(x, y)));
     const drawn = { left: Math.min(...ink.map(r => r.left)), top: Math.min(...ink.map(r => r.top)),
       right: Math.max(...ink.map(r => r.right)), bottom: Math.max(...ink.map(r => r.bottom)) };
     const points = [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) =>
@@ -1702,7 +1711,8 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
     return { card: [box.left, box.top, box.width], right: view.right - box.right, peek: [peek.left - view.left, peek.top, peek.width],
       inset: firstLabel.left - box.left, peekInset: peekLabel.left - peek.left,
       widths: [...card.querySelectorAll('[data-settings-select]')].map(trigger => rect(trigger).width), cut,
-      cube: cube.width, drawn: [drawn.left - box.left, drawn.top - box.top, box.right - drawn.right, box.bottom - drawn.bottom], overCube: points.every(([x, y]) => card.contains(document.elementFromPoint(x, y))) };
+      cube: cube.width, drawn: [drawn.left - box.left, drawn.top - box.top, box.right - drawn.right, box.bottom - drawn.bottom], overCube: points.every(([x, y]) => card.contains(document.elementFromPoint(x, y))),
+      arrows: arrows.length, overArrows: arrows.every(covers) };
   });
   assert.deepEqual([at.card[1], at.right], [at.peek[1], at.peek[0]], `the peek card's top and gap, mirrored: ${JSON.stringify(at)}`);
   assert.equal(at.card[2], 288, `the card's desktop width, wider than the peek card's ${at.peek[2]}: ${JSON.stringify(at)}`);
@@ -1713,6 +1723,7 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
   assert.equal(at.cube, 96, 'the cube\'s 6rem box');
   assert.ok(at.drawn.every(room => room >= 0), `all the cube draws inside the card's box: ${JSON.stringify(at)}`);
   assert.equal(at.overCube, true, `the card over all the cube draws, its centre and its four corners: ${JSON.stringify(at)}`);
+  assert.deepEqual([at.arrows, at.overArrows], [6, true], `and over every arrow round it, none poking out: ${JSON.stringify(at)}`);
   assert.deepEqual(errors, []);
 });
 

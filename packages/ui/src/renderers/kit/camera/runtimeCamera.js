@@ -43,7 +43,7 @@ import {
   annotatePerspectiveSnapshot
 } from "@cad/core/lib/perspective.js";
 import { requestSceneFrame } from "../viewport/sceneFrames.js";
-import { levelCamera } from "./turntable.js";
+import { levelCamera, viewStep } from "./turntable.js";
 
 export const DEFAULT_DAMPING_FACTOR = 0.14;
 
@@ -901,18 +901,46 @@ export function transitionCameraToViewPreset(runtime, preset) {
     return false;
   }
   const nextDirection = new runtime.THREE.Vector3(...basis.direction);
-  const nextUp = new runtime.THREE.Vector3(...basis.up);
   const endPosition = currentTarget.clone().add(nextDirection.multiplyScalar(distance));
+  return beginViewTurn(runtime, endPosition, currentTarget, new runtime.THREE.Vector3(...basis.up));
+}
+
+/**
+ * Turns the view by one of the view cube's arrows (`turntable.js`'s `viewStep`), eased as a face's jump is,
+ * about the orbit target at the same distance. A step pressed while another turn is still easing goes on
+ * from where that one is headed, so two quick presses make a half turn, never one from wherever the first
+ * had got to. A view locked against rotation does not step, as it does not orbit (`applyOrbitDelta`).
+ * @param {"up" | "down" | "left" | "right" | "clockwise" | "anticlockwise"} step
+ */
+export function transitionCameraByStep(runtime, step) {
+  if (!runtime?.THREE || !runtime?.camera || !runtime?.controls || runtime.controls.enableRotate === false) {
+    return false;
+  }
+  const heading = runtime.cameraTransition;
+  const from = heading
+    ? { position: heading.endPosition, up: heading.endUp, target: heading.endTarget }
+    : { position: runtime.camera.position, up: runtime.camera.up, target: runtime.controls.target };
+  const next = viewStep({ position: from.position, up: from.up }, from.target, step);
+  if (!next) {
+    return false;
+  }
+  const endTarget = from.target.clone();
+  const endPosition = endTarget.clone().addScaledVector(new runtime.THREE.Vector3(...next.back), from.position.distanceTo(from.target));
+  return beginViewTurn(runtime, endPosition, endTarget, new runtime.THREE.Vector3(...next.up));
+}
+
+/** Eases the camera round its target to look from `endPosition` with `endUp` (`cameraTurn`), as every view-cube move does. */
+function beginViewTurn(runtime, endPosition, endTarget, endUp) {
   runtime.cameraTransition = {
     startTime: performance.now(),
     durationMs: VIEW_PLANE_TRANSITION_MS,
     startPosition: runtime.camera.position.clone(),
     endPosition,
-    startTarget: currentTarget.clone(),
-    endTarget: currentTarget.clone(),
+    startTarget: runtime.controls.target.clone(),
+    endTarget: endTarget.clone(),
     startUp: runtime.camera.up.clone(),
-    endUp: nextUp,
-    turn: cameraTurn(runtime, endPosition, currentTarget, nextUp)
+    endUp,
+    turn: cameraTurn(runtime, endPosition, endTarget, endUp)
   };
   runtime.controls.enableDamping = false;
   runtime.beginInteraction?.();

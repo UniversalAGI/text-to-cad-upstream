@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { applyPerspectiveSnapshot, cancelCameraTransition, readScopedPerspectiveSnapshot, recenterRuntimeTarget, setRuntimeZoomPercent, transitionCameraToViewPreset, zoomRuntimeToBounds } from "./runtimeCamera.js";
+import { applyPerspectiveSnapshot, cancelCameraTransition, readScopedPerspectiveSnapshot, recenterRuntimeTarget, setRuntimeZoomPercent, transitionCameraByStep, transitionCameraToViewPreset, zoomRuntimeToBounds } from "./runtimeCamera.js";
 import { runtimeModelKeyMatches } from "@cad/core/lib/viewer/modelRuntime.js";
 import { requestSceneFrame } from "../viewport/sceneFrames.js";
 import { CAMERA_TOUCH, fitCamera, touchCamera } from "./cameraTouch.js";
@@ -146,6 +146,17 @@ export function useViewportCamera({
     if (turned) touchCamera(runtime, CAMERA_TOUCH.VIEW_CUBE);
     return turned;
   }, []);
+  // The cube's arrows turn the view a quarter turn (`transitionCameraByStep`); the face it lands on lights as the
+  // camera arrives (`useViewerRuntime.js`), as after a drag.
+  const stepViewFromCube = useCallback((step) => {
+    const runtime = runtimeRef.current;
+    if (!runtime) {
+      return false;
+    }
+    const turned = transitionCameraByStep(runtime, step);
+    if (turned) touchCamera(runtime, CAMERA_TOUCH.VIEW_CUBE);
+    return turned;
+  }, []);
   // Dragging the view cube orbits the camera, as dragging Fusion's does: the cube turns with
   // the pointer, so the camera turns the other way. Same orbit as the arrow keys, over the poles
   // too; the drag's sideways sense is picked on its first move (`starts`) and held to its end.
@@ -177,6 +188,7 @@ export function useViewportCamera({
   return {
     activateViewPlaneFace,
     orbitFromViewCube,
+    stepViewFromCube,
     applyInitialPerspective,
     emitPerspectiveChange,
     resetZoomAndPan,

@@ -101,6 +101,61 @@ export function turnCamera(camera, target, sideways = 0, vertical = 0) {
   return true;
 }
 
+// The view cube's arrows (`ViewPlaneControl.js`): each turns the view a quarter turn, as Fusion's and NX's do, so
+// a face view's arrow brings the next face round.
+const QUARTER_TURN = Math.PI / 2;
+const WORLD_VERTICAL = [0, 0, 1];
+// What the steps leave of a component that is zero, so quarter turns land exactly on the cube's views and poles.
+const exact = (v) => v.map((value) => (Math.abs(value) < 1e-12 ? 0 : value));
+
+/**
+ * Where one of the view cube's arrows turns the camera about `target`, by at most `angle`. "up", "down", "left"
+ * and "right" take the eye that way across the screen, so the side the arrow points at comes round to face the
+ * person, as the arrow keys turn (`viewportCameraKit.js`'s `applyOrbitDelta`); "clockwise" and "anticlockwise"
+ * turn the view about the line of sight, the model turning that way on screen.
+ *
+ * Up and down turn about the screen's right, as the turntable's vertical turn does, to the next of the three
+ * levels, straight down, level and straight up: a face view's to the top or bottom, a corner view's to the top
+ * or to the edge view below it, never over a pole. Left and right turn about the world's vertical while the view
+ * is upright, as its sideways turn does, so a corner view comes round to the next corner. Looking straight down
+ * or up the vertical, where that turn would only spin the view, or in a view the curved arrows rolled, they turn
+ * about the screen's up instead. A step from straight down or up lands upright, as the cube's faces do
+ * (`viewPlaneCameraBasis`); a rolled view keeps its roll until the next orbit reads it level (`cameraFrame`), as
+ * Fusion's constrained orbit does.
+ * @returns {{ back: number[], up: number[] } | null} The way back from the target to the eye and the
+ *   camera's up, unit `[x, y, z]`; null for a camera on its target or a step it does not know.
+ */
+export function viewStep(camera, target, step, angle = QUARTER_TURN) {
+  const position = camera?.position;
+  if (!position || !target) return null;
+  const back = unit([position.x - target.x, position.y - target.y, position.z - target.z]);
+  const up = back && (unit(square(camera.up ? [camera.up.x, camera.up.y, camera.up.z] : WORLD_VERTICAL, back))
+    || (camera.quaternion && unit(square(orientationUp(camera.quaternion), back))));
+  if (!back || !up) return null;
+  const right = cross(up, back);
+  const pole = Math.hypot(back[0], back[1]) <= POLE;
+  const turn = (axis, by) => ({ back: unit(exact(turned(back, axis, by))), up: unit(exact(turned(up, axis, by))) });
+  const landed = (next) => (pole ? { back: next.back, up: unit(exact(square(WORLD_VERTICAL, next.back))) || next.up } : next);
+  if (step === "clockwise" || step === "anticlockwise") return turn(back, step === "clockwise" ? angle : -angle);
+  if (step === "up" || step === "down") {
+    // The eye's height along the turn is `reach · sin(θ + start)`: it is level at every half turn of `θ + start`
+    // and, where the turn passes over the poles (`reach` 1, the screen's right level), straight down or up between.
+    const toward = step === "up" ? 1 : -1;
+    const reach = Math.hypot(back[2], toward * up[2]);
+    const start = Math.atan2(back[2], toward * up[2]);
+    const level = reach > 1 - 1e-9 ? Math.PI / 2 : Math.PI;
+    const next = Math.ceil((start + 1e-6) / level) * level - start;
+    return landed(turn(right, -toward * Math.min(angle, next)));
+  }
+  if (step !== "left" && step !== "right") return null;
+  const sign = step === "right" ? 1 : -1;
+  if (!pole && Math.abs(right[2]) <= UPRIGHT_SLACK) {
+    // Upright, or upside down: the turn that takes the eye toward the screen's right about the vertical.
+    return turn(WORLD_VERTICAL, Math.sign(dot(cross(WORLD_VERTICAL, back), right)) * sign * angle);
+  }
+  return landed(turn(up, sign * angle));
+}
+
 /** The camera's up set level where it stands (`cameraFrame`), its position kept. */
 export function levelCamera(camera, target) {
   const frame = cameraFrame(camera, target);
