@@ -277,15 +277,24 @@ test('the caption beside the pointer never covers a pinned mark: where its side 
   assert.deepEqual(errors, []);
 });
 
-test('a pin read above the typed range says its own value, over the part drawn in the range\'s top colour there', async (t) => {
+// The view's own pixels (no chrome, no Probe layer): the colour the part is drawn in at a page point.
+async function partColourAt(page, pane, [x, y]) {
+  const encoded = await page.evaluate(async () => {
+    const data = new Uint8Array(await (await window.cadHarness.a.controller.capture()).arrayBuffer());
+    let binary = ''; for (const byte of data) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  });
+  const shot = PNG.sync.read(Buffer.from(encoded, 'base64'));
+  const box = await pane.locator('[aria-busy="false"] > div > canvas').first().boundingBox();
+  const at = (Math.round((y - box.y) * shot.height / box.height) * shot.width + Math.round((x - box.x) * shot.width / box.width)) * 4;
+  return [...shot.data.subarray(at, at + 3)];
+}
+const JET_TOP = COLOUR_MAPS.find(map => map.id === 'jet').ramp.at(-1)[1].map(channel => Math.round(channel * 255));
+const numberOf = text => Number(text.replace('−', '-'));
+
+test('a pin read above the range drawn says its own value, over the part in the range\'s top colour there: at rest on the field\'s 2 % to 95 % and over a typed range', async (t) => {
   const { page, pane, errors } = await open(t, 'surface-fields.result.glb', 1000);
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
-  for (const [end, text] of [['low', '-100'], ['high', '200']]) {
-    await bar.getByRole('textbox', { name: `Pressure ${end} end` }).click();
-    await page.keyboard.press('Backspace');
-    await page.keyboard.type(text);
-    await page.keyboard.press('Enter');
-  }
   // From the nose: the stagnation point, the file's most pressure (240.31 Pa at X 0.9957 Y 0 Z 0.0461 m), faces the eye.
   await page.evaluate(() => window.cadHarness.a.controller.setCamera({ position: [5000, 0, 0], target: [0, 0, 0], up: [0, 0, 1] }));
   await page.waitForFunction(() => window.__cadCamera()?.settling === false);
@@ -298,55 +307,104 @@ test('a pin read above the typed range says its own value, over the part drawn i
   await page.mouse.click(...nose);
   const row = pane.locator('[data-probe-readings]');
   await row.waitFor();
-  const [, value] = /^Pressure (\u2212?[\d.]+) Pa$/.exec(await row.locator('[aria-label^="Reading 1: "]').evaluate(chip => chip.getAttribute('aria-label').split(': ')[1]));
-  assert.ok(Number(value) > 200, `the pin says its own value, above the range's 200: ${value}`);
+  const pinned = async () => numberOf(/^Pressure (−?[\d.]+) Pa$/.exec(await row.locator('[aria-label^="Reading 1: "]')
+    .evaluate(chip => chip.getAttribute('aria-label').split(': ')[1]))[1]);
   await page.mouse.move(...await away(pane));
-  const encoded = await page.evaluate(async () => {
-    const data = new Uint8Array(await (await window.cadHarness.a.controller.capture()).arrayBuffer());
-    let binary = ''; for (const byte of data) binary += String.fromCharCode(byte);
-    return btoa(binary);
-  });
-  const shot = PNG.sync.read(Buffer.from(encoded, 'base64'));
-  const [px, py] = [Math.round((nose[0] - box.x) * shot.width / box.width), Math.round((nose[1] - box.y) * shot.height / box.height)];
-  const drawn = [...shot.data.subarray((py * shot.width + px) * 4, (py * shot.width + px) * 4 + 3)];
-  const top = COLOUR_MAPS.find(map => map.id === 'jet').ramp.at(-1)[1].map(channel => Math.round(channel * 255));
-  assert.ok(drawn.every((channel, k) => Math.abs(channel - top[k]) <= 24), `the part there is drawn ${drawn}, the range's top colour ${top}`);
+  for (const typed of [null, ['-100', '200']]) {
+    if (typed) {
+      for (const [end, text] of [['low', typed[0]], ['high', typed[1]]]) {
+        await bar.getByRole('textbox', { name: `Pressure ${end} end` }).click();
+        await page.keyboard.press('Backspace');
+        await page.keyboard.type(text);
+        await page.keyboard.press('Enter');
+      }
+      await page.mouse.move(...await away(pane));
+    }
+    const high = numberOf(await bar.getByRole('textbox', { name: 'Pressure high end' }).inputValue());
+    const value = await pinned();
+    assert.ok(value > high, `the pin says its own value, above the range's ${high}: ${value}`);
+    await page.waitForTimeout(200);
+    const drawn = await partColourAt(page, pane, nose);
+    assert.ok(drawn.every((channel, k) => Math.abs(channel - JET_TOP[k]) <= 24), `over a high end of ${high}, the part there is drawn ${drawn}, the top colour ${JET_TOP}`);
+  }
   assert.deepEqual(errors, []);
 });
 
-test('at 420 px wide, presses on the part pin readings: three chips, each with its number, and three marks', async (t) => {
-  const { page, pane, errors } = await open(t, 'surface-fields.result.glb', 420);
+test('with Probe in hand the bar\'s handles are the bar\'s: a drag or a key moves a handle and pins nothing; a press on the part pins and moves no handle', async (t) => {
+  const { page, pane, errors } = await open(t, 'surface-fields.result.glb', 1000);
+  const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await pane.getByRole('button', { name: 'Probe', exact: true }).click();
   await settle(page);
-  const marks = [];
-  // Points on the body's top close together (its top is rounded: farther out the press would miss it).
-  for (const along of [0.4, 0.55, 0.7]) {
-    const at = await onTheBar(page, pane, along);
-    await page.mouse.move(at[0] - 3, at[1]);
-    await page.mouse.move(...at);
-    await pane.locator('[data-probe-reading]').filter({ hasText: readingOf('Pressure', 'Pa') }).waitFor({ state: 'attached' });
-    await page.mouse.click(...at);
-    marks.push(at);
-  }
-  const row = pane.locator('[data-probe-readings]');
-  await page.waitForFunction(() => {
-    const row = document.querySelector('[data-probe-readings]');
-    const more = row?.querySelector('[data-quick-edit-ref-more]')?.textContent.match(/\d+/)?.[0];
-    return Boolean(row) && row.querySelectorAll('[data-probe-number]').length + Number(more ?? 0) === 3;
-  });
-  // The row within the view; what it has no room for under "+N more", each with its number there too.
-  const view = await pane.boundingBox();
-  const room = await row.boundingBox();
-  assert.ok(room.x >= view.x && room.x + room.width <= view.x + view.width, 'the row within the view');
-  const more = row.locator('[data-quick-edit-ref-more]');
-  if (await more.count()) await more.click();
-  assert.deepEqual(await page.locator('[data-probe-number]').allTextContents(), ['1', '2', '3']);
-  if (await more.count()) await page.keyboard.press('Escape');
-  await page.mouse.move(...await away(pane));
+  const high = bar.getByRole('slider', { name: 'Pressure high end' });
+  const low = bar.getByRole('slider', { name: 'Pressure low end' });
+  const ends = async () => [await low.getAttribute('aria-valuenow'), await high.getAttribute('aria-valuenow')];
+  const rest = await ends();
+  // Dragged to the bar's middle.
+  const ramp = await bar.locator('[data-fea-ramp]').boundingBox();
+  const grip = await high.boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(ramp.x + ramp.width / 2, ramp.y + ramp.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const dragged = await ends();
+  assert.ok(dragged[1] !== rest[1] && dragged[0] === rest[0], `the high handle moved: ${rest} to ${dragged}`);
+  // By its keys.
+  await low.focus();
+  await page.keyboard.press('ArrowRight');
+  const keyed = await ends();
+  assert.ok(keyed[0] !== dragged[0], `the low handle moved by its key: ${dragged} to ${keyed}`);
   await settle(page);
-  for (const at of marks) assert.ok(await inkNear(pane, at, 8) > 20, `a mark at ${at}`);
+  assert.equal(await pane.locator('[data-probe-readings]').count(), 0, 'no pin from the drag or the key');
+  // A press on the part: a pin, the handles where they were.
+  const at = await onTheBar(page, pane, 0.5);
+  await page.mouse.move(at[0] - 3, at[1]);
+  await page.mouse.move(...at);
+  await pane.locator('[data-probe-reading]').filter({ hasText: readingOf('Pressure', 'Pa') }).waitFor({ state: 'attached' });
+  await page.mouse.click(...at);
+  await pane.locator('[data-probe-readings] [aria-label^="Reading 1: "]').waitFor();
+  assert.deepEqual(await ends(), keyed, 'no handle moved by the press');
   assert.deepEqual(errors, []);
 });
+
+for (const width of [1280, 700, 420]) {
+  test(`at ${width} px wide, presses on the part pin readings: three chips, each with its number, and three marks; the row clear of the bar`, async (t) => {
+    const { page, pane, errors } = await open(t, 'surface-fields.result.glb', width);
+    await pane.getByRole('button', { name: 'Probe', exact: true }).click();
+    await settle(page);
+    const marks = [];
+    // Points on the body's top close together (its top is rounded: farther out the press would miss it).
+    for (const along of [0.4, 0.55, 0.7]) {
+      const at = await onTheBar(page, pane, along);
+      await page.mouse.move(at[0] - 3, at[1]);
+      await page.mouse.move(...at);
+      await pane.locator('[data-probe-reading]').filter({ hasText: readingOf('Pressure', 'Pa') }).waitFor({ state: 'attached' });
+      await page.mouse.click(...at);
+      marks.push(at);
+    }
+    const row = pane.locator('[data-probe-readings]');
+    await page.waitForFunction(() => {
+      const row = document.querySelector('[data-probe-readings]');
+      const more = row?.querySelector('[data-quick-edit-ref-more]')?.textContent.match(/\d+/)?.[0];
+      return Boolean(row) && row.querySelectorAll('[data-probe-number]').length + Number(more ?? 0) === 3;
+    });
+    // The row within the view and clear of the bar and its dropdown; what it has no room for under "+N more", each with
+    // its number there too.
+    const view = await pane.boundingBox();
+    const room = await row.boundingBox();
+    assert.ok(room.x >= view.x && room.x + room.width <= view.x + view.width, 'the row within the view');
+    const stack = await pane.getByRole('group', { name: 'Pressure colour bar' }).boundingBox();
+    const picked = await pane.locator('[data-field-picker]').boundingBox();
+    for (const box of [stack, picked]) assert.ok(room.y + room.height <= box.y, `the row ${JSON.stringify(room)} above ${JSON.stringify(box)}`);
+    const more = row.locator('[data-quick-edit-ref-more]');
+    if (await more.count()) await more.click();
+    assert.deepEqual(await page.locator('[data-probe-number]').allTextContents(), ['1', '2', '3']);
+    if (await more.count()) await page.keyboard.press('Escape');
+    await page.mouse.move(...await away(pane));
+    await settle(page);
+    for (const at of marks) assert.ok(await inkNear(pane, at, 8) > 20, `a mark at ${at}`);
+    assert.deepEqual(errors, []);
+  });
+}
 
 test('one Escape closes one thing: a chip\'s open card first, then Probe, its row and its marks together', async (t) => {
   const { page, pane, errors } = await open(t);
