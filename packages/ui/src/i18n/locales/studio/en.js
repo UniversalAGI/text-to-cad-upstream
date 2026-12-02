@@ -47,6 +47,7 @@ export default {
   "cam.stepPerSecond": "One operation a second",
   "fea.study": "Study",
   "fea.scene": "Scene",
+  "fea.otherResults": "Other results",
   "fea.geometry": "Geometry",
   "fea.colourMap": "Colours",
   "fea.surfaceView": "Surface",

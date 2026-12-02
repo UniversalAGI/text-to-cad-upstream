@@ -96,7 +96,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   let disposed = false;
   const resourceLifetime = new AbortController();
   const resources = scopeCadResources(resourceProvider || createHttpCadResourceProvider({ origin, fetch: fetchImpl }), resourceLifetime.signal);
-  let snapshot = { entries: [], revision: 0, hydrated: false, refreshing: false, error: '', engineGone: false, engineRefused: false, catalogRevision: '' };
+  let snapshot = { entries: [], revision: 0, hydrated: false, refreshing: false, error: '', engineGone: false, engineRefused: false, catalogRevision: '', folders: {} };
   const listeners = new Set();
   const requests = new Set();
   const sessions = new Set();
@@ -111,6 +111,8 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   // names for it (`unsaved`, `detached`, or ''), by that id.
   const missing = new Map();
   let preferredFile = '';
+  // The folders a view lists (`watchFolder`: a result's others beside it), by path, and how many views list each.
+  const watchedFolders = new Map();
   /** The key of the row `file` names: its document's id once the server said it. */
   const keyOf = (file) => (isDocumentId(file) ? file : aliases.get(normalizedFile(file)) || normalizedFile(file));
   /** The row of `file` in `entries`: by its document's id, else by the path it carries. */
@@ -265,6 +267,18 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     return work;
   }
 
+  /**
+   * The listing of `path`, a folder a view lists (`GET /api/v1/local/folder`'s answer, or a host's own word of it: the
+   * CAD app's sync), as the catalog keeps it: published when its revision moved.
+   */
+  function applyFolder(path, listing) {
+    const key = normalizedFile(path);
+    if (!watchedFolders.has(key) || !Array.isArray(listing?.entries) || snapshot.folders[key]?.revision === listing.revision) return;
+    publish({ folders: { ...snapshot.folders, [key]: { path: key, entries: listing.entries, truncated: listing.truncated === true,
+      revision: String(listing.revision || '') } } });
+  }
+  const readFolder = (path) => client.folder(path).then((listing) => applyFolder(path, listing), () => {});
+
   function stopPolling() {
     if (pollTimer !== null) clearTimeout(pollTimer);
     pollTimer = null;
@@ -282,6 +296,8 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
         if (disposed || !listeners.size) break;
         try { await refresh({ file, markRefreshing: false }); } catch { /* snapshot reports connection failures */ }
       }
+      // And the folders listed.
+      for (const path of watchedFolders.keys()) if (!disposed) await readFolder(path);
     }, pollIntervalMs);
   }
 
@@ -355,6 +371,30 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     folder(path, { signal } = {}) {
       return request(`${API}/local/folder`, { params: { path }, signal, timeoutMs: 10_000, operation: 'folder' });
     },
+    /**
+     * List `path` for as long as a view shows what it holds: its listing is the snapshot's `folders[path]` (`entries`
+     * null until it is first read), read again as the files on screen are -- on each poll, or, for a host that polls
+     * nothing (`pollIntervalMs: 0`), when it says the folder changed (`applyFolder`). Returns the release. A folder let
+     * go keeps its last listing, unread, so the next view of it (the next file beside it) starts from it.
+     */
+    watchFolder(path) {
+      const key = normalizedFile(path);
+      const listed = watchedFolders.get(key) || 0;
+      watchedFolders.set(key, listed + 1);
+      if (!listed) {
+        if (!snapshot.folders[key]) publish({ folders: { ...snapshot.folders, [key]: { path: key, entries: null, truncated: false, revision: '' } } });
+        if (pollIntervalMs > 0) void readFolder(key);
+      }
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        const left = (watchedFolders.get(key) || 0) - 1;
+        if (left > 0) watchedFolders.set(key, left);
+        else watchedFolders.delete(key);
+      };
+    },
+    applyFolder,
     search(path, query, { signal } = {}) {
       // `q` rides in the query even empty: it is what makes the read a search.
       return request(`${API}/local/folder?q=${encodeURIComponent(query ?? '')}`, { params: { path }, signal, timeoutMs: 10_000, operation: 'search' });

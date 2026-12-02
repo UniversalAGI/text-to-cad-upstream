@@ -236,6 +236,17 @@ class ServedAssetGate(unittest.TestCase):
             self.assertFalse(is_served_cad_asset(os.path.join(folder, "other.json")))
             self.assertFalse(is_served_cad_asset(os.path.join(folder, "RESULT.JSON")))
 
+    def test_a_simulation_results_numbers_are_sent_only_beside_its_picture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            numbers = os.path.join(folder, "wing-30mps-4deg.cfd.json")
+            with open(numbers, "w", encoding="utf-8") as handle:
+                handle.write("{}")
+            self.assertFalse(is_served_cad_asset(numbers))
+            with open(os.path.join(folder, "wing-30mps-4deg.cfd.glb"), "wb") as handle:
+                handle.write(b"glTF")
+            self.assertTrue(is_served_cad_asset(numbers))
+            self.assertFalse(is_served_cad_asset(os.path.join(folder, "wing-30mps-4deg.json")))
+
     def test_the_gate(self):
         self.assertFalse(is_served_cad_asset("/root/.secret.step"))
         # A sidecar is a .json like any other: nothing reads one, and none leaves.

@@ -185,8 +185,8 @@ function Superseded({ still, label }: { still: string | null; label: string }) {
  */
 export default function App({ bridge, server, launch: initial, presentation = 'tabs', direct }: { bridge: Bridge; server: Server; launch: Launch; presentation?: Presentation; direct?: typeof fetch }) {
   const surface = initial.surface || initial.page;
-  // The host's file handler shows the file it opened, and only that: what the agent shows goes to
-  // its thread's tab, never here (the server refuses it too).
+  // The host's file handler shows a file alone. The agent's shows never come here (the server
+  // refuses them: they go to its thread's tab); its host may point it at another file, which it shows.
   const alone = surface === 'file';
   // Inline, the server named this view (the agent reads it by that name); a tab names itself.
   const view = useMemo(() => initial.view ?? newViewId(), [initial.view]);
@@ -237,7 +237,6 @@ export default function App({ bridge, server, launch: initial, presentation = 't
   // and what changed in what it watches (`host/sync.ts`).
   const sync = useMemo(() => createViewSync(server, { id: view, surface, model: () => shown.current }, {
     show: launch => {
-      if (alone) return;
       asked.current = launch.model ? normalizePath(launch.model) : '';
       setPages(current => withPage(current, launch));
       setShowing(previous => ({ launch, sequence: previous.sequence + 1 }));
@@ -245,7 +244,7 @@ export default function App({ bridge, server, launch: initial, presentation = 't
     capture: async () => fitCapture(await captureSettled(live, () => asked.current ?? shown.current)),
     state: () => describeView(live.current(), shown.current),
     connection: (connected, refused) => setLost(connected ? false : refused || true),
-  }), [server, view, surface, alone, live]);
+  }), [server, view, surface, live]);
   const reporter = useMemo<ViewReporter>(() => ({
     showing(model) {
       shown.current = model;

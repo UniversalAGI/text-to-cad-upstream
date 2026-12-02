@@ -1,3 +1,4 @@
+import type { CadFolder } from '@cad/core/client';
 import type { LibraryModel } from '@cad/ui/library';
 import type { Bridge, CallOptions, ToolResult } from './bridge';
 import { isHostRefusal, type Channel } from './channel';
@@ -52,12 +53,17 @@ export interface HttpReply { status: number; headers: Record<string, string>; bo
 export interface SyncRequest {
   view: string; surface: string; model: string | null;
   focused?: boolean; closed?: boolean; state?: Record<string, unknown>;
-  watch?: { file: string };
+  watch?: { file: string; folder?: string };
 }
 export interface SyncReply {
   events: ViewEvent[];
   /** The watched file's catalog revision, or why it could not be read (the agent's requests come regardless). */
   catalog?: { revision?: string; error?: string };
+  /**
+   * The watched file's folder, where the view lists it (`watch.folder`): its revision, and its listing when that is
+   * not the one the view holds; or why it could not be read.
+   */
+  folder?: Partial<CadFolder> & { error?: string };
 }
 
 /** Why CAD's server refused one of this page's own calls for its capability (`host/unreachable.js`'s `refusalOf`). */

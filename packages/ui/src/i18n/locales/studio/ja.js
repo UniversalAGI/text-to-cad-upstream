@@ -40,6 +40,7 @@ export default {
   "cam.stepPerSecond": "1秒に1工程",
   "fea.study": "解析",
   "fea.scene": "シーン",
+  "fea.otherResults": "その他の結果",
   "fea.geometry": "形状",
   "fea.colourMap": "配色",
   "fea.surfaceView": "表面",

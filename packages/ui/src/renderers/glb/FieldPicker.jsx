@@ -22,7 +22,7 @@ import { COLOUR_MAPS } from "./colourMaps.js";
 // The row chosen is tinted and marked at its left edge, as the platform marks it, besides the menu's own check.
 const CHOSEN = "data-[state=checked]:bg-accent/60 data-[state=checked]:before:absolute data-[state=checked]:before:inset-y-1.5 data-[state=checked]:before:left-0 data-[state=checked]:before:w-0.5 data-[state=checked]:before:rounded-full data-[state=checked]:before:bg-primary";
 export const NO_FIELD = "";
-/** The section's id in the file sidebar, the only one a field result's panel has. */
+/** The section's id in the file sidebar: a field result's first, and its only one but for a simulation result's Model. */
 const FIELD_SCENE_PANEL_ID = "scene";
 
 /**
@@ -115,8 +115,8 @@ function FieldLayers({ layers, hidden, onToggle, picked, onPick }) {
 }
 
 /**
- * A field result's section of the file sidebar, **Scene**, the panel's one section (no tabs, its name the panel's
- * heading): the field (`FieldPicker`), then the colour bar (`ColourBar`: its title, the ramp between its two handles,
+ * A field result's section of the file sidebar, **Scene**, the panel's first section (its one, with no tabs and its name
+ * the panel's heading, but for a simulation result, whose Model, the results beside it, follows it): the field (`FieldPicker`), then the colour bar (`ColourBar`: its title, the ramp between its two handles,
  * the typed ends and Reset), then the colour scheme the part and the bar are drawn in (each map's swatch and name,
  * `COLOUR_MAPS`) and the surface view (Smooth: the values averaged where the mesh's triangles meet; As computed: each
  * triangle the value the file stores, `fieldSurface.js`), each the panel's settings row (`PanelSelectRow`), then the

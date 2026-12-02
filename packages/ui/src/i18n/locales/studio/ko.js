@@ -40,6 +40,7 @@ export default {
   "cam.stepPerSecond": "1초에 작업 1개",
   "fea.study": "해석",
   "fea.scene": "장면",
+  "fea.otherResults": "기타 결과",
   "fea.geometry": "형상",
   "fea.colourMap": "색상",
   "fea.surfaceView": "표면",

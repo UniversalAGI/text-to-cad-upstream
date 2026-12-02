@@ -17,6 +17,8 @@ rule every route applies to a path it is named (``backend.absolute_path``), so a
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import time
 from collections import deque
@@ -84,12 +86,39 @@ def _entries(folder: str, cache: str | None = None):
                 continue
 
 
+def _written(path: str) -> int | None:
+    """When ``path`` was last written, in ms; None when it is not there."""
+    try:
+        return os.stat(path).st_mtime_ns // 1_000_000
+    except OSError:
+        return None
+
+
+def _listed_entry(folder: str, name: str, kind: str) -> dict:
+    """A subfolder by its name; a file with when it was last written (``mtime``, ms), so a file written again
+    under the same name reads as changed. A GLB with its numbers beside it (``<name>.json``, a result's:
+    ``scanner.is_served_cad_asset``) says when they were written too (``beside``), which the listing does not
+    name: numbers written after their picture move the folder's revision all the same."""
+    if kind == "directory":
+        return {"name": name, "kind": kind}
+    entry = {"name": name, "kind": kind, "mtime": _written(os.path.join(folder, name)) or 0}
+    if name.lower().endswith(".glb"):
+        beside = _written(os.path.join(folder, name[: -len(".glb")] + ".json"))
+        if beside is not None:
+            entry["beside"] = beside
+    return entry
+
+
 def list_folder(path: object) -> dict:
-    """``{path, entries: [{name, kind}], truncated}``: subfolders first, then CAD files, in natural order."""
+    """``{path, entries: [{name, kind, mtime?, beside?}], truncated, revision}``: subfolders first, then CAD files, in
+    natural order; ``revision`` a digest of the entries, which moves whenever a file is added, removed or
+    written again (what a view that watches the folder compares, ``cad_sync``)."""
     folder = absolute_folder(path)
     entries = sorted(_entries(folder), key=lambda item: (item[1] != "directory", collation_key(item[0])))
-    return {"path": _slashed(folder), "entries": [{"name": name, "kind": kind} for name, kind in entries[:LIST_LIMIT]],
-            "truncated": len(entries) > LIST_LIMIT}
+    listed = [_listed_entry(folder, name, kind) for name, kind in entries[:LIST_LIMIT]]
+    truncated = len(entries) > LIST_LIMIT
+    revision = hashlib.sha1(json.dumps([listed, truncated]).encode()).hexdigest()[:16]
+    return {"path": _slashed(folder), "entries": listed, "truncated": truncated, "revision": revision}
 
 
 def search_folder(path: object, query: object, *, limit: int = SEARCH_LIMIT, seconds: float = SEARCH_SECONDS,

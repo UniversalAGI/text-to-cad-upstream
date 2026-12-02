@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { readFileView } from "../kit/shell/fileView.js";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { FilePanelContext, readFilePanel } from "../../file-viewer/filePanel.js";
+import { plainShellCamera, readFileView, readFileViewSlices, writeFileView } from "../kit/shell/fileView.js";
 import { sceneNodeName } from "../kit/inspector/studioSceneNames.js";
 import { studioNames } from "../../tab-store/studioNames.js";
 import { colourMap } from "./colourMaps.js";
@@ -14,7 +15,7 @@ const NONE_HIDDEN = Object.freeze(new Set());
  * What GlbRenderer needs to show a field result (`fieldResult.js`: a GLB whose meshes carry fields, as a converter of
  * simulation results writes one) with every GLB's tools, as UniversalAGI's platform shows one: every mesh of the file
  * recoloured in the field chosen and the colour map chosen (the platform's, `colourMaps.js`; the file's own texture is
- * only its first paint), and **Scene**, the file sidebar's one section (`FieldResultSection`): the field's dropdown,
+ * only its first paint), and **Scene**, the file sidebar's first section (`FieldResultSection`): the field's dropdown,
  * the colour bar a stress result has (`ColourBar`), the colour scheme, the surface view and, where the file has more than
  * one, its layers (each mesh's node: its surface, each slice), named as a node is, each picked or hidden from its row.
  * The bar is drawn in one place at a time: in Scene while the panel is on screen; wherever it is not (closed,
@@ -32,8 +33,15 @@ const NONE_HIDDEN = Object.freeze(new Set());
  * up while Preview plays a routine), null while Scene shows it, which the renderer draws over one view at a time, and
  * `showLayers(root)`, which hides the layers hidden in another copy of the scene (Preview's). `shellRef` is the
  * renderer's, filled once the shell exists: its frames and its view saves.
+ *
+ * A simulation result (`results`: `useCfdResults.js`'s, null for any other file) has **Model** after Scene, the
+ * results beside it (`CfdResultsSection`). A press on one of its rows shows that result in this view, the view going
+ * on as it was: it hands the next view (`resultCarry.js`) this one's record (the camera, the display, and the field, the
+ * colours, the surface view and the bar's range as drawn, pinned so the next result is drawn over the same range: Reset
+ * gives it its own) and its panel, on Model. A view so opened (`carried`) takes that field slice whatever fields the
+ * result has (a field it lacks falls back as a fresh open does).
  */
-export function useFieldResult({ fv, scene, view, shellRef }) {
+export function useFieldResult({ fv, scene, view, shellRef, results = null, carried = null }) {
   const read = useMemo(() => {
     try { return { result: fv ? fv.readFieldResult(scene?.document?.scene) : null, error: null }; }
     catch (error) { return { result: null, error }; }
@@ -41,8 +49,8 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   const { result } = read;
   const signature = result ? result.fields.map((field) => field.attribute).join(",") : "";
   const [stored] = useState(() => view.state);
-  const restored = useMemo(() => ({ ...NO_CHOICE, ...(result ? readFileView(stored, { field: signature }).renderer.field : null) }),
-    [result, stored, signature]);
+  const restored = useMemo(() => ({ ...NO_CHOICE, ...(!result ? null : carried ? readFileViewSlices(stored).values.field
+    : readFileView(stored, { field: signature }).renderer.field) }), [result, stored, signature, carried]);
   const [edited, setEdited] = useState({ signature: "", ...NO_CHOICE });
   const choice = edited.signature === signature ? edited : restored;
   const groups = useMemo(() => (result ? fv.fieldGroups(result.fields) : null), [fv, result]);
@@ -62,6 +70,8 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   // Whether Scene, and the bar in it, is on screen (`FieldResultSection`'s `onShown`).
   const [docked, setDocked] = useState(false);
   choiceRef.current = { field: value, map: map.id, view: surface, ranges: choice.ranges };
+  const rangeRef = useRef(null);
+  rangeRef.current = field ? [low, high] : null;
   const rendererState = useMemo(() => (result ? { signatures: { field: signature }, read: () => ({ field: choiceRef.current }) } : null),
     [result, signature]);
 
@@ -128,13 +138,29 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
     shellRef.current?.requestRender();
   }, [result, scene, showLayers, shellRef]);
 
+  // A row of Model pressed: the next result in this view, handed this view as it stands.
+  const filePanel = useContext(FilePanelContext);
+  const openResult = useCallback((path, { focus }) => {
+    const shell = shellRef.current;
+    if (!shell || !results) return;
+    const { display, preview } = shell.viewSettings.store.getSnapshot();
+    const now = choiceRef.current;
+    const ranges = field && rangeRef.current ? fv.withRange(now.ranges, field, rangeRef.current) : now.ranges;
+    const record = writeFileView({ camera: plainShellCamera(shell.frame.activePerspectiveRef.current), display, preview, playback: shell.playback,
+      renderer: { field: { ...now, ranges } }, signatures: { field: signature } });
+    results.open(path, { record, panel: { ...readFilePanel(filePanel?.panel), tab: fv.CFD_RESULTS_PANEL_ID }, focus });
+  }, [shellRef, results, field, fv, signature, filePanel]);
+
   if (!result) return { error: read.error, rendererState: null, probe: null, panel: null, overlay: null, floatingBar: null, showLayers: null };
   return {
     error: null, rendererState, probe, floatingBar, showLayers,
-    panel: ({ selection, onPick }) => <fv.FieldResultSection groups={groups} value={value} onField={(attribute) => choose({ field: attribute })}
-      bar={bar} map={map.id} onMap={(id) => choose({ map: id })} view={surface} onView={(id) => choose({ view: id })} onShown={setDocked}
-      layers={layers.length > 1 ? { layers, hidden, onToggle: toggleLayer, picked: new Set(selection.selected),
-        onPick: (part, event) => { onPick(); selection.select(part, { multiSelect: event.ctrlKey || event.metaKey || event.shiftKey }); } } : null} />,
+    panel: ({ selection, onPick }) => <>
+      <fv.FieldResultSection groups={groups} value={value} onField={(attribute) => choose({ field: attribute })}
+        bar={bar} map={map.id} onMap={(id) => choose({ map: id })} view={surface} onView={(id) => choose({ view: id })} onShown={setDocked}
+        layers={layers.length > 1 ? { layers, hidden, onToggle: toggleLayer, picked: new Set(selection.selected),
+          onPick: (part, event) => { onPick(); selection.select(part, { multiSelect: event.ctrlKey || event.metaKey || event.shiftKey }); } } : null} />
+      {results ? <fv.CfdResultsSection groups={results.groups} current={results.current} focus={Boolean(carried?.focus)} onOpen={openResult} /> : null}
+    </>,
     overlay: (viewport) => <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />,
   };
 }

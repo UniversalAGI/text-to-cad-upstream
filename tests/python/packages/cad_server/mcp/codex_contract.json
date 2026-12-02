@@ -536,6 +536,9 @@
          "string",
          "null"
         ]
+       },
+       "folder": {
+        "type": "string"
        }
       },
       "type": "object"

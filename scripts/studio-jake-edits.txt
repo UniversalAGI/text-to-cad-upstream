@@ -19,9 +19,12 @@ apps/mcp/README.md
 apps/mcp/src/App.test.tsx
 apps/mcp/src/App.tsx
 apps/mcp/src/ModelView.tsx
+apps/mcp/src/host/host.test.ts
 apps/mcp/src/host/prompt.ts
+apps/mcp/src/host/server.ts
 apps/mcp/src/host/shell.test.ts
 apps/mcp/src/host/shell.ts
+apps/mcp/src/host/sync.ts
 apps/mcp/src/main.tsx
 apps/mcp/src/shell.ts
 apps/web/README.md
@@ -99,12 +102,14 @@ packages/cad/src/cad_server/plugin/source.py
 packages/cad/src/cad_server/viewer/content_types.py
 packages/cad/src/cad_server/viewer/engine_app.py
 packages/cad/src/cad_server/viewer/exports.py
+packages/cad/src/cad_server/viewer/folders.py
 packages/cad/src/cad_server/viewer/http_app.py
 packages/cad/src/cad_server/viewer/kinds.py
 packages/cad/src/cad_server/viewer/prompt_files.py
 packages/cad/src/cad_server/viewer/recents.py
 packages/cad/src/cad_server/viewer/scanner.py
 packages/core/src/client/client.js
+packages/core/src/client/client.test.js
 packages/core/src/client/promptFiles.js
 packages/core/src/client/promptFiles.test.js
 packages/core/src/client/types.ts
@@ -319,6 +324,7 @@ tests/python/packages/cad_server/test_cli_commands.py
 tests/python/packages/cad_server/test_core_imports.py
 tests/python/packages/cad_server/test_public_surface.py
 tests/python/packages/cad_server/viewer/test_exports.py
+tests/python/packages/cad_server/viewer/test_folders.py
 tests/python/packages/cad_server/viewer/test_http_layer.py
 tests/python/packages/cad_server/viewer/test_prompt_files.py
 tests/python/packages/cad_server/viewer/test_scanner.py

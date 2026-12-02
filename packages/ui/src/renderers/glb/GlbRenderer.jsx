@@ -27,12 +27,13 @@ const NO_REFERENCES = Object.freeze([]);
 const EXPLODE_OFF = Object.freeze({ exploded: { enabled: false, amount: 0 } });
 const CLIP_OFF = Object.freeze({ clip: { enabled: false, axis: "x", invert: false } });
 
-function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
+function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results, carried }) {
   const { t } = useI18n();
   const scene = loaded.scene;
   const shellRef = useRef(null);
-  // A field result's Scene section (its field, colour bar, scheme and surface view); one that does not read is the load's alert.
-  const fieldResult = useFieldResult({ fv: fields, scene, view, shellRef });
+  // A field result's Scene section (its field, colour bar, scheme and surface view), and a simulation result's Model
+  // tab, the results beside it (`results`); one that does not read is the load's alert.
+  const fieldResult = useFieldResult({ fv: fields, scene, view, shellRef, results, carried });
   const loadAlert = useMemo(() => workspaceLoadAlert({
     catalogError: document.catalogError, error: loaded.error || fieldResult.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
   }), [document.catalogError, loaded.error, fieldResult.error, document.modelKey, scene, t]);
@@ -183,7 +184,8 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
   // of one node has its one row, and one with no node its one row too, the file's, which picks nothing.
   const tree = useMemo(() => (scene ? scene.nodeTree?.length ? scene.nodeTree : [{ id: "file", label: view.file.name, part: null, children: [] }] : null),
     [scene, view.file.name]);
-  // A field result's panel is its Scene alone, its layers listed there: no Model tab.
+  // A field result's panel is its Scene, its layers listed there; a simulation result's has Model after it, the results
+  // beside it, in place of the file's nodes.
   const takeSelect = () => { if (shellRef.current?.toolMode !== GLB_TOOL.SELECT) shellRef.current?.selectTool(GLB_TOOL.SELECT); };
   const sidebar = fieldResult.panel ? fieldResult.panel({ selection, onPick: takeSelect })
     : <SceneTreeSection tree={tree} selection={selection} active={!previewing} onPick={takeSelect} />;

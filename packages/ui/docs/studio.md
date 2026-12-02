@@ -167,10 +167,10 @@ fields, their values and recolouring by one are the FEA viewer's own, shared (`f
 UniversalAGI's platform shows a result:
 
 - **The view** is a plain GLB's (`GlbRenderer.jsx`), its tools included, with the FEA viewer's chunk loaded for it
-  (`glb/useFieldResult.jsx`). Its panel is **Scene** alone, no Model tab and no tab strip, its name the panel's
-  heading (`FieldResultSection` in `glb/FieldPicker.jsx`): the field, then the colour bar, then the colour scheme and
-  the surface view, each a settings row of the panel (`PanelSelectRow`) whose label is never cut, at the panel's
-  narrowest in every language.
+  (`glb/useFieldResult.jsx`). Its panel is **Scene** alone, no tab strip, its name the panel's heading
+  (`FieldResultSection` in `glb/FieldPicker.jsx`): the field, then the colour bar, then the colour scheme and the
+  surface view, each a settings row of the panel (`PanelSelectRow`) whose label is never cut, at the panel's narrowest
+  in every language. A simulation result (below) has **Model** after it.
 - **Layers**: a file of more than one layer (a surface and its slices, a mesh each) lists them under those rows, under
   the heading Layers, a tree row each (`FieldLayers`, the eye `glb/RowEye.jsx`): the layer's name, as the file's node
   tree names it, picks it; its eye hides it, in the view and in Preview's. The source file's own node is not a row,
@@ -209,6 +209,21 @@ UniversalAGI's platform shows a result:
   format; a point beside a vertex without a value reads "no value". Geometry, no field, has no Probe.
 - A vertex without a value is grey. The field, the map, the surface view and each field's typed range are the file's
   view (the `field` slice).
+- **A simulation result's others** (`glb/cfdResults.js`, `glb/useCfdResults.js`, `glb/CfdResultsSection.jsx`). CADx
+  writes a result as its picture, `<name>.cfd.glb`, and its numbers beside it, `<name>.cfd.json` (generator "CADx
+  simulation result": the conditions it was run at, the verdict's headline, the part it was run on). Such a result's
+  panel has **Model** after Scene, the kit's tab (`tree`, "Model"): every result in its folder, a two-line row each, its
+  conditions ("30 m/s · 4 deg"; its name where it has none) over the headline, muted, the open one marked current;
+  under a heading per part where the folder holds results of more than one; in one order, by part, then by each
+  condition's value in the order the file lists them, then by name (`compareCfdResults`). A picture whose numbers are
+  missing or do not read is no row. The folder is listed for as long as the result is open (`watchFolder` on the
+  workspace's client: read as the files on screen are in the web viewer, told by the sync in the CAD app's views,
+  `cad_sync`'s `watch.folder`), so a result written or removed there comes and goes on its own; only the small JSON
+  files are read (`glb/besideJson.js`, the CAM plan's reader too), each once until it is written again, and a result's
+  picture only once its row is pressed. A press (or Enter, the rows walked by the tree keys) shows that result in the
+  same view (`navigation.openFile(path, { replace: true })`): the next view takes this one's camera, display, field,
+  colours, surface view and bar range, and its panel on Model (`glb/resultCarry.js`); Reset gives the shown result's
+  own range. A view that cannot open a file in place (a file handler with no host to point it) has no Model tab.
 - **Colours.** Every vertex carries its value as its texture coordinate and the part is drawn through the colour
   scheme's ramp texture (`rampTexture`, `drawField`), read at each pixel from the value there; the bar's ends are the
   texture's transform alone. A field's colours are data (`userData.cadDataColors`, `userData.cadDataRamp`, core's

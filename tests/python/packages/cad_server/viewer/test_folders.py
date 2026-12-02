@@ -29,14 +29,44 @@ class FoldersTest(unittest.TestCase):
     def test_a_folder_lists_its_subfolders_then_its_cad_files_in_natural_order(self) -> None:
         listed = list_folder(str(self.root))
         self.assertEqual(listed["path"], slashed(self.root))
-        self.assertEqual(listed["entries"], [{"name": "arm", "kind": "directory"}, {"name": "Parts", "kind": "directory"},
-                                             {"name": "base.stl", "kind": "file"}])
+        self.assertEqual([{key: entry[key] for key in ("name", "kind")} for entry in listed["entries"]],
+                         [{"name": "arm", "kind": "directory"}, {"name": "Parts", "kind": "directory"}, {"name": "base.stl", "kind": "file"}])
         # Hidden and build folders, and files CAD does not open, are not listed.
         self.assertEqual([entry["name"] for entry in list_folder(str(self.root / "arm"))["entries"]], ["link2.step", "link10.step"])
         self.assertFalse(listed["truncated"])
         with mock.patch.object(folders, "LIST_LIMIT", 1):
-            self.assertEqual(list_folder(str(self.root)), {"path": slashed(self.root), "entries": [{"name": "arm", "kind": "directory"}],
-                                                          "truncated": True})
+            first = list_folder(str(self.root))
+            self.assertEqual({key: first[key] for key in ("path", "entries", "truncated")},
+                             {"path": slashed(self.root), "entries": [{"name": "arm", "kind": "directory"}], "truncated": True})
+
+    def test_a_folders_revision_moves_when_a_file_is_added_written_again_or_removed(self) -> None:
+        arm = str(self.root / "arm")
+        listed = list_folder(arm)
+        self.assertEqual(list_folder(arm)["revision"], listed["revision"])
+        link2 = self.root / "arm" / "link2.step"
+        self.assertEqual(next(entry for entry in listed["entries"] if entry["name"] == "link2.step")["mtime"],
+                         os.stat(link2).st_mtime_ns // 1_000_000)
+        revisions = {listed["revision"]}
+        (self.root / "arm" / "link3.step").write_bytes(b"x")
+        revisions.add(list_folder(arm)["revision"])
+        os.utime(link2, ns=(os.stat(link2).st_atime_ns, os.stat(link2).st_mtime_ns + 5_000_000))
+        revisions.add(list_folder(arm)["revision"])
+        (self.root / "arm" / "link3.step").unlink()
+        revisions.add(list_folder(arm)["revision"])
+        self.assertEqual(len(revisions), 4)
+        # A file CAD does not open changes nothing the view lists.
+        (self.root / "arm" / "notes.txt").write_bytes(b"y")
+        self.assertIn(list_folder(arm)["revision"], revisions)
+        # A result's numbers, beside its picture: not listed, but written after it they move the revision.
+        (self.root / "arm" / "wing.cfd.glb").write_bytes(b"g")
+        picture = list_folder(arm)
+        self.assertNotIn("beside", next(entry for entry in picture["entries"] if entry["name"] == "wing.cfd.glb"))
+        (self.root / "arm" / "wing.cfd.json").write_text("{}")
+        numbers = list_folder(arm)
+        self.assertNotIn("wing.cfd.json", [entry["name"] for entry in numbers["entries"]])
+        self.assertEqual(next(entry for entry in numbers["entries"] if entry["name"] == "wing.cfd.glb")["beside"],
+                         os.stat(self.root / "arm" / "wing.cfd.json").st_mtime_ns // 1_000_000)
+        self.assertNotEqual(numbers["revision"], picture["revision"])
 
     def test_only_an_existing_absolute_folder_is_read(self) -> None:
         with self.assertRaises(ValueError):
@@ -79,7 +109,7 @@ class FoldersTest(unittest.TestCase):
 
     def test_an_xbf_is_listed_wherever_it_is_the_engines_cache_included(self) -> None:
         (self.root / "arm" / "arm.xbf").write_bytes(b"x")
-        self.assertIn({"name": "arm.xbf", "kind": "file"}, list_folder(str(self.root / "arm"))["entries"])
+        self.assertIn("arm.xbf", [entry["name"] for entry in list_folder(str(self.root / "arm"))["entries"]])
         # The engine's cache, a hidden folder, is reached from the folders above it, and only it:
         # each model's document.xbf is under it.
         home = self.root / "home"

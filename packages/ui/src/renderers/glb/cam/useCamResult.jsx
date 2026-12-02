@@ -3,6 +3,7 @@ import { readFileView } from "../../kit/shell/fileView.js";
 import { ViewerHostContext } from "../../../host/context.js";
 import { useI18n } from "@cad/ui/i18n";
 import { CAM_PLAN_JSON, camResultKind } from "./detect.js";
+import { readBesideJson } from "../besideJson.js";
 
 /**
  * What GlbRenderer needs to show a CAM result (a 0.11 plan's `result.glb` with its `result.json`, or a 0.10
@@ -23,14 +24,6 @@ const NO_CAM_CHOICE = Object.freeze({ result: null, id: "" });
 let camView = null;
 /** Loads the CAM result viewer: its own chunk, which a plain GLB never fetches. */
 export const loadCamView = () => import("../camView.jsx").then((module) => { camView = module; return module; });
-
-/** A plan's `result.json`, read through the workspace from beside its `result.glb` (as a glTF's own files are). */
-async function readPlanJson(resources, url, signal) {
-  if (typeof resources?.readJson !== "function" || typeof resources?.resolveDependency !== "function" || !url) {
-    throw new Error("this view has no workspace to read it from");
-  }
-  return resources.readJson(resources.resolveDependency(url, CAM_PLAN_JSON), { signal });
-}
 
 const isAbort = (error) => error?.name === "AbortError";
 
@@ -60,7 +53,7 @@ export function useCamView(document, { resources = null, url = "" } = {}) {
   useEffect(() => {
     if (kind !== "plan") return undefined;
     const controller = new AbortController();
-    readPlanJson(resources, url, controller.signal).then(
+    readBesideJson(resources, url, CAM_PLAN_JSON, { signal: controller.signal }).then(
       (json) => { if (!controller.signal.aborted) setPlan({ document, json, error: null }); },
       (error) => { if (!controller.signal.aborted && !isAbort(error)) setPlan({ document, json: null, error: error || new Error("it did not load") }); });
     return () => controller.abort();

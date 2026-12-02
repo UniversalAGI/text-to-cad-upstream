@@ -133,6 +133,56 @@ test('a file the server does not have is a missing file, said so', async (t) => 
   assert.equal(isMissingFileError(new Error('offline')), false);
 });
 
+test('a folder a view lists is read as the files on screen are, polled or told, and kept, unread, once its last view lets go', async (t) => {
+  // Polled (the web viewer's client): read when it is first listed, then on each poll; published only when it moved.
+  let listing = { path: '/m', entries: [{ name: 'a.cfd.glb', kind: 'file', mtime: 1 }], truncated: false, revision: 'r1' };
+  const reads = [];
+  const polled = createCadClient({ origin: 'http://one.test', pollIntervalMs: 5, fetch: async (url) => {
+    const asked = new URL(url);
+    if (asked.pathname === '/api/v1/local/folder') { reads.push(asked.searchParams.get('path')); return json(listing); }
+    return docs([]);
+  } });
+  t.after(() => polled.dispose());
+  let published = 0;
+  t.after(polled.subscribe(() => published++));
+  const release = polled.watchFolder('/m');
+  const second = polled.watchFolder('/m');
+  assert.deepEqual(polled.getSnapshot().folders['/m'], { path: '/m', entries: null, truncated: false, revision: '' });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.deepEqual(polled.getSnapshot().folders['/m'].entries.map((entry) => entry.name), ['a.cfd.glb']);
+  const settled = published;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(published, settled, 'a folder that did not move publishes nothing');
+  assert.ok(reads.length >= 3 && reads.every((path) => path === '/m'));
+  listing = { ...listing, entries: [...listing.entries, { name: 'b.cfd.glb', kind: 'file', mtime: 2 }], revision: 'r2' };
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.deepEqual(polled.getSnapshot().folders['/m'].entries.map((entry) => entry.name), ['a.cfd.glb', 'b.cfd.glb']);
+  release();
+  assert.ok(polled.getSnapshot().folders['/m'], 'kept while another view lists it');
+  second();
+  const after = reads.length;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(reads.length, after, 'a folder nobody lists is not read');
+  // The next view of it (the next file beside it) starts from its last listing, and reads it again.
+  const kept = polled.getSnapshot().folders['/m'];
+  assert.equal(kept.revision, 'r2');
+  t.after(polled.watchFolder('/m'));
+  assert.equal(polled.getSnapshot().folders['/m'], kept);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.ok(reads.length > after);
+
+  // Told (the CAD app's client, which polls nothing: its sync says when the folder changed).
+  const asked = [];
+  const told = createCadClient({ origin: 'http://two.test', pollIntervalMs: 0, fetch: async (url) => { asked.push(url); return docs([]); } });
+  t.after(() => told.dispose());
+  told.applyFolder('/m', listing);
+  assert.equal(told.getSnapshot().folders['/m'], undefined, 'a folder nobody lists is not kept');
+  t.after(told.watchFolder('/m'));
+  told.applyFolder('/m', listing);
+  assert.deepEqual(told.getSnapshot().folders['/m'], { path: '/m', entries: listing.entries, truncated: false, revision: 'r2' });
+  assert.deepEqual(asked, [], 'nothing is requested of the server');
+});
+
 test('a folder is read one at a time, and a search under it asks the server with its query', async (t) => {
   const calls = [];
   const client = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: async (url) => {

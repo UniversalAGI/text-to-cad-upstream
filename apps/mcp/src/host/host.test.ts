@@ -239,6 +239,33 @@ describe('a view\'s one call each second', () => {
       stop.abort();
     } finally { vi.useRealTimers(); }
   });
+  it('lists the watched file\'s folder where the view asks, its listing handed on whenever the sync brings one', async () => {
+    vi.useFakeTimers();
+    try {
+      const listing = { path: '/p', entries: [{ name: 'a.cfd.glb', kind: 'file' as const, mtime: 1 }], truncated: false, revision: 'f1' };
+      const { server, requests } = syncing([{}, { folder: listing }, { folder: { path: '/p', revision: 'f1' } }]);
+      let held: string | null = null;
+      const told: unknown[] = [];
+      const stop = new AbortController();
+      const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => '/p/a.cfd.glb' },
+        { show() {}, capture: async () => new Blob(), state: () => ({}) });
+      sync.watch({ file: () => '/p/a.cfd.glb', revision: () => '', refresh: async () => {},
+        folder: () => held, folderChanged: next => { told.push(next); held = next.revision; } });
+      sync.run(stop.signal);
+      await vi.advanceTimersByTimeAsync(0);
+      // A view that lists nothing yet asks for nothing.
+      expect(requests[0].watch).toEqual({ file: '/p/a.cfd.glb' });
+      held = '';
+      await vi.advanceTimersByTimeAsync(SYNC_MS);
+      expect(requests[1].watch).toEqual({ file: '/p/a.cfd.glb', folder: '' });
+      await vi.advanceTimersByTimeAsync(SYNC_MS);
+      expect(requests[2].watch).toEqual({ file: '/p/a.cfd.glb', folder: 'f1' });
+      await vi.advanceTimersByTimeAsync(SYNC_MS);
+      // The listing is handed on once; a revision alone (the folder as the view holds it) is not.
+      expect(told).toEqual([listing]);
+      stop.abort();
+    } finally { vi.useRealTimers(); }
+  });
 });
 
 describe('the page\'s own calls', () => {

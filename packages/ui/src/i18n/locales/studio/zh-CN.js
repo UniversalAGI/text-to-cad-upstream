@@ -40,6 +40,7 @@ export default {
   "cam.stepPerSecond": "每秒一道工序",
   "fea.study": "分析",
   "fea.scene": "场景",
+  "fea.otherResults": "其他结果",
   "fea.geometry": "几何",
   "fea.colourMap": "配色",
   "fea.surfaceView": "表面",
