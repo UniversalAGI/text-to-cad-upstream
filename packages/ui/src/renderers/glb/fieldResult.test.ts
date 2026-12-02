@@ -5,8 +5,7 @@ import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMateri
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildGlbDocumentFromBuffer } from '@cad/core/lib/render/glbMeshData.js';
 import { carriesFeaResult, carriesFieldResult } from './fea/generator.js';
-import { fieldControl } from './fea/controls.js';
-import { feaRamp, fieldValues, readFieldResult, recolorByField } from './fieldResult.js';
+import { feaRamp, fieldGroups, fieldValues, paintPlain, readFieldResult, recolorByField } from './fieldResult.js';
 import { colourMap } from './colourMaps.js';
 
 const { ramp: JET } = colourMap('jet');
@@ -55,11 +54,10 @@ describe('a real field result', () => {
       ['_wallshearstress_z', 'Wall Shear Stress (z)', 'Pa'], ['_cf', 'Skin Friction Coefficient', '']]);
     expect(result.fields[0]).toMatchObject({ min: -306.25, component: null, noValue: null });
     expect(result.fields[0].max).toBeCloseTo(240.307, 3);
-    // The picker lists them all, opening on the field the file was painted with.
-    const control = fieldControl(result.fields);
-    expect(control.options.map((option: any) => option.label)).toEqual(['Pressure', 'Pressure Coefficient', 'Wall Shear Stress',
-      'Wall Shear Stress (x)', 'Wall Shear Stress (y)', 'Wall Shear Stress (z)', 'Skin Friction Coefficient']);
-    expect(control.defaultValue).toBe('_pressure');
+    // The picker lists them as the platform does: Pressure with its coefficient, Wall Shear Stress with its parts and its.
+    expect(fieldGroups(result.fields).map(({ field, members }: any) => [field.name, members.map((member: any) => member.label)])).toEqual([
+      ['Pressure', ['Pressure Coefficient']], ['Wall Shear Stress', ['x', 'y', 'z', 'Skin Friction Coefficient']]]);
+    expect(result.fields[0].shown).toBe(true);
   });
 
   it('recolours from its texture to the field chosen: each field\'s lowest vertex in Jet\'s navy and its highest in its dark red, a vector by its magnitude', async () => {
@@ -122,7 +120,6 @@ describe('a field result as a writer gives it', () => {
     const [u] = readFieldResult(rootOf(mesh))!.fields;
     expect([u.name, u.component, u.min, u.max]).toEqual(['U[1]', 1, 0, 4]);
     expect(Array.from(fieldValues(mesh, u))).toEqual([4, Number.NaN, 0]);
-    expect(fieldControl(readFieldResult(rootOf(mesh))!.fields).options[0].label).toBe('U[1]');
   });
 
   it('recolours every layer it has; one without a field the first lists does not read', () => {
@@ -135,8 +132,22 @@ describe('a field result as a writer gives it', () => {
   it('opens on the field it was painted with wherever the file lists it', () => {
     const mesh = layer({ ...EXTRAS, shown: { attribute: '_U', component: null, range: [0, 5] } }, ATTRIBUTES);
     const { fields } = readFieldResult(rootOf(mesh))!;
-    expect(fields.map((field: any) => field.attribute)).toEqual(['_p', '_u']);
-    expect(fieldControl(fields).defaultValue).toBe('_u');
+    expect(fields.map((field: any) => [field.attribute, field.shown ?? false])).toEqual([['_p', false], ['_u', true]]);
+  });
+
+  it('groups fields under the field they name as their parent, a part named for its group by what tells it apart', () => {
+    const field = (attribute: string, name: string, parent: string | null = null) => ({ attribute, name, parent });
+    expect(fieldGroups([field('_u', 'Velocity'), field('_t', 'T'), field('_u_x', 'Velocity (x)', '_u'), field('_c', 'Courant', '_u'),
+      field('_q', 'Orphan', '_missing')]).map(({ field: head, members }: any) => [head.name, members.map((member: any) => member.label)]))
+      .toEqual([['Velocity', ['x', 'Courant']], ['T', []], ['Orphan', []]]);
+  });
+
+  it('draws a mesh in no field plain: one grey everywhere, once', () => {
+    const mesh = layer(EXTRAS, ATTRIBUTES);
+    recolorByField(mesh, readFieldResult(rootOf(mesh))!.fields[0], JET);
+    expect(paintPlain(mesh)).toBe(true);
+    expect(paintPlain(mesh)).toBe(false);
+    expect(new Set([0, 1, 2].map((index) => colourAt(mesh, index).join()))).toEqual(new Set(['125,125,125']));
   });
 
   it('opens on its first field over its own range where it says nothing of what it shows', () => {

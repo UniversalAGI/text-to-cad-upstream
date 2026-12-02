@@ -89,12 +89,15 @@ const FIELD_RESULT = { generator: 'CADx simulation result', ramp: [[0, [0, 0, 1]
   shown: { attribute: '_PRESSURE', component: null, range: [-270.5, 388.1] } };
 const FIELDS = { _pressure: [-270.5, 0, 388.1], _cp: [-1.2, 0, 1] };
 
-it('a field result loads the results viewer, then shows its colour bar and Result over its Model, and no Study', async () => {
+it('a field result loads the results viewer, then shows its colour bar with its field\'s dropdown under it, its Model tab alone, and no Study', async () => {
   mount(FIELD_RESULT, FIELDS);
   const bar = await screen.findByRole('group', { name: 'Pressure colour bar' }, { timeout: 30000 });
-  expect([...bar.querySelectorAll('span')].map((span) => span.textContent)).toEqual(['Pressure', '\u2212271', '388 Pa']);
-  expect(screen.getByRole('combobox', { name: 'Result field' }).textContent).toBe('Pressure');
-  expect(screen.getAllByRole('tab').map((tab) => tab.querySelector('[data-flat-panel-tab-name]')!.textContent)).toEqual(['Result', 'Model']);
+  expect(['[data-fea-field]', '[data-fea-min]', '[data-fea-max]'].map((at) => bar.querySelector(at)!.textContent)).toEqual(['Pressure [Pa]', '\u2212271', '388']);
+  expect(bar.querySelector('[data-field-picker]')!.textContent).toBe('Pressure');
+  expect(bar.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colour scheme: Jet');
+  // One tab, the Model, a plain title: no Result tab.
+  expect(screen.queryAllByRole('tab')).toEqual([]);
+  expect(screen.queryByText('Result')).toBeNull();
   expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();
 });
 

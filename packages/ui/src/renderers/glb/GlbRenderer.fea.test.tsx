@@ -116,7 +116,7 @@ it('puts the field and deformation in Study, the view panel\'s, and on the view 
   const { container } = mount(RESULT);
   const bar = container.querySelector('[role="group"][aria-label="von Mises stress colour bar"]')!;
   // The field in Show's words and its range; what it means for the part is the verdict's.
-  expect(bar.textContent).toBe('Stress0.047.3 MPa');
+  expect(bar.textContent).toBe('Stress [MPa]0.047.3');
   // The bar is a reading: nothing on it to press or drag.
   expect(bar.querySelectorAll('button, input, [role="slider"], [role="combobox"]').length).toBe(0);
   expect(screen.getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
@@ -139,8 +139,8 @@ it('the field switch recolours the mesh and changes the bar\'s field and range',
   act(() => { fireEvent.click(screen.getByRole('option', { name: 'Displacement' })); });
   expect(colourBytes(mesh)).not.toEqual(stress);
   const bar = container.querySelector('[role="group"][aria-label="displacement colour bar"]')!;
-  expect(bar.querySelector('[data-fea-field]')!.textContent).toBe('Displacement');
-  expect(bar.querySelector('[data-fea-max]')!.textContent).toBe('0.0288 mm');
+  expect(bar.querySelector('[data-fea-field]')!.textContent).toBe('Displacement [mm]');
+  expect(bar.querySelector('[data-fea-max]')!.textContent).toBe('0.0288');
 });
 
 it('the deformation value rescales the drawn displacement from the file\'s positions, and the choice is saved with the file', () => {
@@ -177,7 +177,7 @@ it('a GLB that is not a result has no colour bar, no Study and its colours untou
 it('the colour bar stands just above Quick Edit\'s bar (on Preview\'s playbar line without one), and a stored scale is held to the slider\'s range', () => {
   const stored = writeFileView({ renderer: { fea: { field: null, scale: 9999 } }, signatures: { fea: '_von_mises,_displacement:10' } });
   const { container, mesh } = mount(RESULT, stored);
-  expect((container.querySelector('[aria-label$="colour bar"]')!.parentElement as HTMLElement).style.bottom).toBe('var(--cad-quick-edit-reserve, 1rem)');
+  expect((container.querySelector('[aria-label$="colour bar"]') as HTMLElement).style.bottom).toBe('var(--cad-quick-edit-reserve, 1rem)');
   // The slider tops out at four times the file's own 10x.
   expect(mesh.geometry.getAttribute('position').getZ(2)).toBeCloseTo(0.06, 6);
 });
@@ -546,7 +546,7 @@ it('at twice the load, the bar and the deformation are twice the solved ones, wh
   // The load is Study's, under its tab.
   openTab('Study');
   setValue('Load value', '2');
-  expect(container.querySelector('[data-fea-max]')!.textContent).toBe('94.6 MPa');
+  expect(container.querySelector('[data-fea-max]')!.textContent).toBe('94.6');
   expect(partDetails()).toEqual(['Steel · holds 2.9×', 'Steel · yields']);
   // The colours keep their place on a bar that now reads twice as high; the displacement is drawn twice as far.
   expect(colourBytes(mesh)).toEqual(colours);

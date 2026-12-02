@@ -83,6 +83,8 @@ export default function FeaSurface({ view, document, loaded, fv }) {
   const activeScale = fea ? finiteOr(values.deformation, fea.deformationScale) : null;
   // The load as a multiple of the solved one (a linear study scales exactly).
   const loadScale = fea ? finiteOr(values.load_scale, 1) : 1;
+  // The range the field is drawn over, and its colour bar reads: the field's own at the load shown.
+  const shownRange = useMemo(() => (activeField ? [activeField.min * loadScale, activeField.max * loadScale] : null), [activeField, loadScale]);
   const markersOn = typeof choice.markers === "boolean" ? choice.markers : true;
   const choiceRef = useRef(choice);
   choiceRef.current = choice;
@@ -299,8 +301,8 @@ export default function FeaSurface({ view, document, loaded, fv }) {
   const previewAnimation = useGlbAnimation(previewScene?.document || null, () => requestRenderRef.current?.(), ownClips);
   const previewView = useMemo(() => ({
     scene: previewScene, animation: previewAnimation,
-    overlay: () => (fea ? <fv.FeaColourBar result={fea} field={activeField} loadScale={loadScale} raised={Boolean(previewAnimation)} /> : null),
-  }), [previewScene, previewAnimation, fea, activeField, loadScale]);
+    overlay: () => (fea ? <fv.FeaColourBar ramp={fea.ramp} field={activeField} range={shownRange} raised={Boolean(previewAnimation)} /> : null),
+  }), [previewScene, previewAnimation, fea, activeField, shownRange]);
 
   // Export converts the result shown to the other mesh kinds, as a plain GLB's does (`GlbRenderer.jsx`).
   const exportView = useMemo(() => scene && loaded.revision && document.modelKey && !host.environment.compact ? {
@@ -320,7 +322,7 @@ export default function FeaSurface({ view, document, loaded, fv }) {
       {fea ? <>
         <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />
         <PointerPick viewport={viewport} scene={pickScene} enabled={selectActive} onPick={handlePick} />
-        <fv.FeaColourBar result={fea} field={activeField} loadScale={loadScale} raised={false} />
+        <fv.FeaColourBar ramp={fea.ramp} field={activeField} range={shownRange} />
         {markers ? <fv.FeaLoadLabels runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} mesh={fea.mesh} labels={loadLabels}
           colours={{ ink: colours.load, halo: colours.halo }} /> : null}
       </> : null}
