@@ -10,7 +10,7 @@ import { ROW_NAME_UNDER_ACTIONS, TREE_GLYPH_STROKE, TREE_ROW_DENSE_ICON_CLASS, T
 import { FLOATING_SURFACE_CLASS } from "../../lib/floatingSurface.js";
 import ToolPanel from "../kit/tools/ToolPanel.jsx";
 import { useFlatPanel, useFlatPanelSection } from "../kit/shell/FlatPanel.jsx";
-import { PANEL_DROPDOWN_CLASS, PanelSelectRow } from "../kit/inspector/panelRows.jsx";
+import { PANEL_DROPDOWN_CLASS, PANEL_SELECT_ROW_CLASS, PanelSelectRow } from "../kit/inspector/panelRows.jsx";
 import { ColourBar } from "./FeaColourBar.jsx";
 import { RowEye } from "./RowEye.jsx";
 import { feaRampGradient } from "./fieldResult.js";
@@ -23,9 +23,7 @@ import { COLOUR_MAPS } from "./colourMaps.js";
 const CHOSEN = "data-[state=checked]:bg-accent/60 data-[state=checked]:before:absolute data-[state=checked]:before:inset-y-1.5 data-[state=checked]:before:left-0 data-[state=checked]:before:w-0.5 data-[state=checked]:before:rounded-full data-[state=checked]:before:bg-primary";
 export const NO_FIELD = "";
 /** The section's id in the file sidebar, the only one a field result's panel has. */
-export const FIELD_RESULT_PANEL_ID = "results";
-// The panel's settings row, as `PanelSelectRow` draws it: the label never cut, the dropdown at least half the row.
-const SETTINGS_ROW_CLASS = "grid h-control min-w-0 grid-cols-[minmax(max-content,1fr)_minmax(50%,max-content)] items-center gap-2";
+const FIELD_SCENE_PANEL_ID = "scene";
 
 /**
  * A field result's field, as on UniversalAGI's platform: a settings row of the file sidebar, "Field" and its dropdown
@@ -40,7 +38,7 @@ function FieldPicker({ groups, value, onChange }) {
   const [opened, setOpened] = useState(() => ({}));
   const shown = groups.flatMap((group) => [group.field, ...group.members.map((member) => member.field)]).find((field) => field.attribute === value);
   const toggle = (attribute, open) => setOpened((now) => ({ ...now, [attribute]: !open }));
-  return <div className={SETTINGS_ROW_CLASS}>
+  return <div className={PANEL_SELECT_ROW_CLASS}>
     <FieldLabel className="leading-(--cad-leading-xs)">{t("fea.field")}</FieldLabel>
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -86,7 +84,7 @@ const SWATCHES = Object.freeze(Object.fromEntries(COLOUR_MAPS.map((map) => [map.
 const SURFACE_VIEW_WORDS = Object.freeze({ smooth: ["fea.surfaceSmooth", "fea.surfaceSmoothHint"], computed: ["fea.surfaceComputed", "fea.surfaceComputedHint"] });
 
 /**
- * A field result's layers (its surface and each slice, a mesh each), under Results' settings, where the file has more
+ * A field result's layers (its surface and each slice, a mesh each), under Scene's settings, where the file has more
  * than one: each the tree's row (`primitives/tree-row.jsx`), its name picking the layer as a press on the model does
  * (Shift, Ctrl or Cmd adds), its eye hiding it in the view and Preview, kept while it is hidden.
  *
@@ -117,7 +115,7 @@ function FieldLayers({ layers, hidden, onToggle, picked, onPick }) {
 }
 
 /**
- * A field result's section of the file sidebar, **Results**, the panel's one section (no tabs, its name the panel's
+ * A field result's section of the file sidebar, **Scene**, the panel's one section (no tabs, its name the panel's
  * heading): the field (`FieldPicker`), then the colour bar (`ColourBar`: its title, the ramp between its two handles,
  * the typed ends and Reset), then the colour scheme the part and the bar are drawn in (each map's swatch and name,
  * `COLOUR_MAPS`) and the surface view (Smooth: the values averaged where the mesh's triangles meet; As computed: each
@@ -135,11 +133,11 @@ function FieldLayers({ layers, hidden, onToggle, picked, onPick }) {
 export function FieldResultSection({ groups, value, onField, bar, map, onMap, view, onView, onShown, layers }) {
   const { t } = useI18n();
   const inPanel = useFlatPanel() !== null;
-  const shown = useFlatPanelSection(FIELD_RESULT_PANEL_ID) && inPanel;
+  const shown = useFlatPanelSection(FIELD_SCENE_PANEL_ID) && inPanel;
   // Before the frame is painted, so the bar never shows in both places, nor in neither.
   useLayoutEffect(() => { onShown(shown); }, [onShown, shown]);
   useLayoutEffect(() => () => onShown(false), [onShown]);
-  return <ToolPanel id={FIELD_RESULT_PANEL_ID} title={t("fea.results")} label={t("fea.results")} fit="fixed" collapsible={false}>
+  return <ToolPanel id={FIELD_SCENE_PANEL_ID} title={t("fea.scene")} label={t("fea.scene")} fit="fixed" collapsible={false}>
     <div className="flex min-w-0 flex-col gap-2 pb-2" data-field-result="">
       <FieldPicker groups={groups} value={value} onChange={onField} />
       {bar && shown ? <ColourBar {...bar} inline /> : null}

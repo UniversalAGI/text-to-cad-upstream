@@ -33,7 +33,7 @@ export const surfaceView = (id) => (SURFACE_VIEWS.includes(id) ? id : DEFAULT_SU
  */
 export const CREASE_DEGREES = 60;
 /** Corners closer than this share of the mesh's diagonal are one place (a file's copies of a point are exact). */
-export const WELD_TOLERANCE = 1e-6;
+const WELD_TOLERANCE = 1e-6;
 
 // The ramp texture: this many texels across, sampled linearly, so a value between two stops reads as the ramp does
 // between them; a second row, grey (sRGB 128), for a vertex without a value.
@@ -136,7 +136,7 @@ export function smoothValues(mesh, values, { creaseDegrees = CREASE_DEGREES, tol
 }
 
 /** The values a mesh draws `field` with in `view`: as stored, or smooth (computed once per field and kept). */
-export function surfaceValues(mesh, field, view) {
+function surfaceValues(mesh, field, view) {
   if (view !== "smooth") return fieldValues(mesh, field);
   const store = kept(mesh).smooth;
   const key = `${field.attribute}:${field.component}`;

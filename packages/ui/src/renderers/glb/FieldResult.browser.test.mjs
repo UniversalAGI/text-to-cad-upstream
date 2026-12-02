@@ -10,13 +10,13 @@ import { PNG } from 'pngjs';
 
 // A field result end to end in a real browser (`fieldResult.js`, `useFieldResult.jsx`), as UniversalAGI's platform shows
 // one: a simulation result converter's real quick look of a body's surface fields (`surface-fields.result.glb`,
-// `fieldResult.test.ts` says what it holds) opens on Results, the file sidebar's one section: the field's dropdown (its
+// `fieldResult.test.ts` says what it holds) opens on Scene, the file sidebar's one section: the field's dropdown (its
 // grouped list), the colour bar (the field and its units, the range's ends), the colour scheme and the surface view.
 // Picking a field, Geometry, another colour map or the other surface view recolours the part and the bar; a field
 // opens over the platform's range (2% to 95% of its values) between two handles, dragged, moved by their keys or set by
 // typing an end, the part recolouring over the range set, every entry not applied saying why, and Reset setting the
-// data's own range. The bar is drawn in one place at a time: in Results while it is on screen; over the view's foot,
-// the bar alone, while it is not (the panel closed or collapsed, Preview). Results is the panel's one section, no tab
+// data's own range. The bar is drawn in one place at a time: in Scene while it is on screen; over the view's foot,
+// the bar alone, while it is not (the panel closed or collapsed, Preview). Scene is the panel's one section, no tab
 // strip; a file of more than one layer lists them under its settings, each picked or hidden from its row.
 // A real stress result (`cantilever.result.glb`) keeps Study, its own colours and a bar
 // without a dropdown, just above Quick Edit's bar.
@@ -95,7 +95,7 @@ function cellData(glb) {
 }
 
 // The panel opens by itself from 872px of view (`viewer-ux.md`, The panel): 1000 wide unless a test asks (`?width=`),
-// so a field result opens on Results.
+// so a field result opens on Scene.
 const HARNESS_SIZE = width => `<style>#root > div { width: ${width}px !important; height: 560px !important; }</style>`;
 let server, browser;
 before(async () => {
@@ -186,7 +186,7 @@ async function changedFrom(page, before) {
   }
   return capture(page);
 }
-// The field's dropdown at the head of Results, and its list.
+// The field's dropdown at the head of Scene, and its list.
 const picker = pane => pane.locator('[data-field-picker]');
 async function pick(page, pane, field) {
   await picker(pane).click();
@@ -194,7 +194,7 @@ async function pick(page, pane, field) {
   await page.getByRole('menu').waitFor({ state: 'detached' });
 }
 const listed = page => page.getByRole('menuitemradio').allInnerTexts();
-// A setting of Results picked from its dropdown (`PanelSelectRow`): the colour scheme's or the surface view's.
+// A setting of Scene picked from its dropdown (`PanelSelectRow`): the colour scheme's or the surface view's.
 async function choose(page, trigger, option) {
   await trigger.click();
   await page.getByRole('menuitemradio', { name: option, exact: true }).click();
@@ -202,7 +202,7 @@ async function choose(page, trigger, option) {
 }
 const colours = pane => pane.locator('[data-colour-map-picker]');
 const surface = pane => pane.locator('[data-surface-view] [data-panel-dropdown]');
-// Where each colour bar drawn is: "section" in Results, "floating" over the view.
+// Where each colour bar drawn is: "section" in Scene, "floating" over the view.
 const places = pane => pane.locator('[data-colour-bar]').evaluateAll((bars) => bars.filter((bar) => bar.getClientRects().length)
   .map((bar) => (bar.closest('[data-flat-panel]') ? 'section' : 'floating')));
 // The bar in one place: waits for it there, nowhere else.
@@ -213,7 +213,7 @@ async function barIn(page, pane, place) {
   }, place, { timeout: 5000 }).catch(() => {});
   assert.deepEqual(await places(pane), [place]);
 }
-// The floating bar is the bar alone: no field, scheme or surface view in or beside it, none of Results' settings shown.
+// The floating bar is the bar alone: no field, scheme or surface view in or beside it, none of Scene's settings shown.
 async function barAlone(pane) {
   const inside = await pane.locator('[data-colour-bar]').evaluateAll((bars) => bars
     .filter((bar) => bar.getClientRects().length && !bar.closest('[data-flat-panel]'))
@@ -226,17 +226,17 @@ const clear = async (page, pane) => {
   const box = await pane.locator('[aria-busy="false"] > div > canvas').first().boundingBox();
   await page.mouse.move(box.x + box.width - 8, box.y + 8);
 };
-// Results, the panel's one section; the panel's own Hide panel and Show panel.
-const results = pane => pane.locator('[data-flat-panel-section="results"]');
+// Scene, the panel's one section; the panel's own Hide panel and Show panel.
+const scene = pane => pane.locator('[data-flat-panel-section="scene"]');
 const panelButton = (pane, name) => pane.getByRole('button', { name: new RegExp(`^${name}`) }).first();
 
-test('a field result opens on Results in Jet on the field it was painted with: the dropdown, then the bar naming it with its units and the platform\'s range between its handles, then the scheme and the surface view; nothing floats', async (t) => {
+test('a field result opens on Scene in Jet on the field it was painted with: the dropdown, then the bar naming it with its units and the platform\'s range between its handles, then the scheme and the surface view; nothing floats', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
-  // (a) The panel open on Results, its one section: the bar in it, none over the view.
+  // (a) The panel open on Scene, its one section: the bar in it, none over the view.
   await barIn(page, pane, 'section');
-  assert.equal(await results(pane).getByRole('group', { name: 'Pressure colour bar' }).count(), 1);
+  assert.equal(await scene(pane).getByRole('group', { name: 'Pressure colour bar' }).count(), 1);
   // The platform's range: from the value 2% of the field's values lie below (here its least: its lowest 2% hold it) to
   // the one 95% lie below, about 178.5 Pa; each end under its handle.
   const [low, high] = await handles(bar, 'Pressure');
@@ -250,7 +250,7 @@ test('a field result opens on Results in Jet on the field it was painted with: t
   // Jet's two ends: its dark navy at the low end and its dark red at the high one.
   const ramp = await bar.locator('[data-fea-ramp] > div').evaluateAll((parts) => parts.map((part) => getComputedStyle(part).backgroundImage));
   assert.match(ramp[1], /^linear-gradient\(to right, rgb\(0, 0, 128\) 0%, rgb\(0, 0, 255\) 20%, rgb\(0, 255, 255\) 40%, rgb\(255, 255, 0\) 60%, rgb\(255, 0, 0\) 80%, rgb\(128, 0, 0\) 100%\)$/);
-  // In order down Results: the field, the bar, the scheme, the surface view.
+  // In order down Scene: the field, the bar, the scheme, the surface view.
   const [field, box, scheme, view] = [await picker(pane).boundingBox(), await bar.boundingBox(), await colours(pane).boundingBox(), await surface(pane).boundingBox()];
   assert.ok(field.y + field.height <= box.y && box.y + box.height <= scheme.y && scheme.y + scheme.height <= view.y,
     `field ${field.y}, bar ${box.y}, scheme ${scheme.y}, surface view ${view.y}`);
@@ -425,7 +425,7 @@ test('the colour bar\'s ends are typed: the part recolours over the range at onc
   assert.deepEqual(marks.map((x) => Math.round(((x - ramp.x) / ramp.width) * 100)), [38, 74]);
   const narrowed = await changedFrom(page, own);
   assert.ok(share(own, narrowed) > 0.02, `the part recoloured over the range typed: ${(share(own, narrowed) * 100).toFixed(1)}% of the view changed`);
-  // Every entry not applied says why under the ends, toward its end, after Enter too, over no control of Results; the
+  // Every entry not applied says why under the ends, toward its end, after Enter too, over no control of Scene; the
   // bar's ramp and the part as they were.
   const low = bar.getByRole('textbox', { name: 'Pressure low end' });
   const hint = bar.locator('[data-fea-range-hint]');
@@ -582,23 +582,23 @@ test('a stress result\'s colour bar takes a typed range too, through the same ba
   assert.deepEqual(errors, []);
 });
 
-// The bar is drawn in exactly one place at a time: in Results while Results is on screen, over the view's foot (the bar
+// The bar is drawn in exactly one place at a time: in Scene while Scene is on screen, over the view's foot (the bar
 // alone, as a stress result's) wherever it is not.
-test('a result of one layer: the panel is Results alone, its name the heading, no tab strip, no Model tab, no search and no layer list', async (t) => {
+test('a result of one layer: the panel is Scene alone, its name the heading, no tab strip, no Model tab, no search and no layer list', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   const panel = pane.locator('[data-flat-panel]');
-  assert.deepEqual(await panel.locator('[data-flat-panel-section]').evaluateAll((all) => all.map((section) => section.getAttribute('data-flat-panel-section'))), ['results']);
+  assert.deepEqual(await panel.locator('[data-flat-panel-section]').evaluateAll((all) => all.map((section) => section.getAttribute('data-flat-panel-section'))), ['scene']);
   assert.equal(await panel.getByRole('tab').count(), 0);
   assert.equal(await panel.getByRole('tablist').count(), 0);
   assert.equal(await panel.getByText('Model', { exact: true }).count(), 0);
-  assert.equal(await panel.locator('[data-flat-panel-heading]').textContent(), 'Results');
+  assert.equal(await panel.locator('[data-flat-panel-heading]').textContent(), 'Scene');
   assert.equal(await panel.locator('[data-flat-panel-search-open]').count(), 0);
   assert.equal(await pane.locator('[data-field-layers]').count(), 0);
   assert.deepEqual(errors, []);
 });
 
-test('a result of two layers lists both under Results\' settings, not the file\'s group; hiding one hides it in the picture, its name picks it', async (t) => {
+test('a result of two layers lists both under Scene\'s settings, not the file\'s group; hiding one hides it in the picture, its name picks it', async (t) => {
   const { page, errors, pane } = await open(t, 'layers.glb');
   await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   const layers = pane.locator('[data-flat-panel] [data-field-layers]');
@@ -606,7 +606,7 @@ test('a result of two layers lists both under Results\' settings, not the file\'
   assert.deepEqual(await layers.locator('[data-field-layer]').evaluateAll((rows) => rows.map((row) => row.textContent.trim())), ['surface', 'slice']);
   assert.equal(await pane.locator('[data-flat-panel]').getByText('surface-fields.vtp', { exact: true }).count(), 0);
   // Under the controls, in the same section.
-  assert.equal(await results(pane).locator('[data-field-layers]').count(), 1);
+  assert.equal(await scene(pane).locator('[data-field-layers]').count(), 1);
   const [controls, list] = [await surface(pane).boundingBox(), await layers.boundingBox()];
   assert.ok(list.y >= controls.y + controls.height, 'under the controls');
 
@@ -632,7 +632,7 @@ test('a result of two layers lists both under Results\' settings, not the file\'
   assert.deepEqual(errors, []);
 });
 
-test('with the panel closed by the person the bar floats over the view\'s foot, the bar alone, above Quick Edit; Show panel puts it back in Results', async (t) => {
+test('with the panel closed by the person the bar floats over the view\'s foot, the bar alone, above Quick Edit; Show panel puts it back in Scene', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   await barIn(page, pane, 'section');
@@ -646,7 +646,7 @@ test('with the panel closed by the person the bar floats over the view\'s foot, 
   assert.deepEqual(errors, []);
 });
 
-test('in a view under the width the panel opens in, the bar floats, the bar alone; Show panel puts it in Results and nothing floats', async (t) => {
+test('in a view under the width the panel opens in, the bar floats, the bar alone; Show panel puts it in Scene and nothing floats', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb', null, 'light', { width: 700 });
   await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   await barIn(page, pane, 'floating');
@@ -656,7 +656,7 @@ test('in a view under the width the panel opens in, the bar floats, the bar alon
   assert.deepEqual(errors, []);
 });
 
-test('in Preview the bar floats over the view, the bar alone; leaving Preview puts it back in Results', async (t) => {
+test('in Preview the bar floats over the view, the bar alone; leaving Preview puts it back in Scene', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   await barIn(page, pane, 'section');
@@ -677,7 +677,7 @@ test('the range is one: set by a handle or a typed end in either place, the othe
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
   const ends = async () => (await handles(bar, 'Pressure')).map(({ now }) => now);
-  // In Results: a typed low end and the high handle a tenth down by its key.
+  // In Scene: a typed low end and the high handle a tenth down by its key.
   await barIn(page, pane, 'section');
   const rest = await capture(page);
   await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), '-100');
@@ -698,7 +698,7 @@ test('the range is one: set by a handle or a typed end in either place, the othe
   assert.ok(moved[1] === 100 && moved[0] > -100, `set from the floating bar: ${moved}`);
   const floatingText = await barText(bar);
   assert.ok(share(recoloured, await changedFrom(page, recoloured)) > 0.005, 'the part recoloured from the floating bar');
-  // Back in Results: what the floating bar set.
+  // Back in Scene: what the floating bar set.
   await panelButton(pane, 'Show panel').click();
   await barIn(page, pane, 'section');
   assert.deepEqual([await ends(), await barText(bar)], [moved, floatingText]);
@@ -722,9 +722,9 @@ test('the surface view changes the picture of cell data: As computed draws each 
   assert.deepEqual(errors, []);
 });
 
-// The panel at its narrowest (`MIN_PANEL_WIDTH`, 200 px): every label of Results whole, in each language.
+// The panel at its narrowest (`MIN_PANEL_WIDTH`, 200 px): every label of Scene whole, in each language.
 for (const locale of ['en', 'ja', 'ko', 'zh-CN', 'zh-TW']) {
-  test(`at the panel's narrowest, 200 px, in ${locale}, no label of Results is cut and no control runs past its edge`, async (t) => {
+  test(`at the panel's narrowest, 200 px, in ${locale}, no label of Scene is cut and no control runs past its edge`, async (t) => {
     const { page, errors, pane } = await open(t, 'fields.glb', null, 'light', { locale });
     await pane.locator('[data-colour-bar]').waitFor();
     const grip = pane.locator('[data-flat-panel] [role="separator"]').first();

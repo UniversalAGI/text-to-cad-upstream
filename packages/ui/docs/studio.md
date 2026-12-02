@@ -167,7 +167,7 @@ fields, their values and recolouring by one are the FEA viewer's own, shared (`f
 UniversalAGI's platform shows a result:
 
 - **The view** is a plain GLB's (`GlbRenderer.jsx`), its tools included, with the FEA viewer's chunk loaded for it
-  (`glb/useFieldResult.jsx`). Its panel is **Results** alone, no Model tab and no tab strip, its name the panel's
+  (`glb/useFieldResult.jsx`). Its panel is **Scene** alone, no Model tab and no tab strip, its name the panel's
   heading (`FieldResultSection` in `glb/FieldPicker.jsx`): the field, then the colour bar, then the colour scheme and
   the surface view, each a settings row of the panel (`PanelSelectRow`) whose label is never cut, at the panel's
   narrowest in every language.
@@ -176,7 +176,7 @@ UniversalAGI's platform shows a result:
   tree names it, picks it; its eye hides it, in the view and in Preview's. The source file's own node is not a row,
   and a file of one layer lists none.
 - **Colour maps** (`glb/colourMaps.js`): the platform's Jet, Seismic and Viridis, each also reversed (starred), picked
-  in Results' **Colours** row, each with its swatch. A field result opens in Jet, recoloured from its values (the file's
+  in Scene's **Colours** row, each with its swatch. A field result opens in Jet, recoloured from its values (the file's
   texture is only its first paint); a value below the range drawn takes the map's first colour, one above it its last.
 - **The colour bar** (`glb/FeaColourBar.jsx`, `ColourBar`): the field's name with its units in brackets, the map from
   the low end of the data to the high end with the range drawn between its two handles, and the range's two ends
@@ -186,16 +186,16 @@ UniversalAGI's platform shows a result:
   platform's `LOW_PERCENTILE` and `HIGH_PERCENTILE` and its 1024-bin histogram), so the handles stand inside the bar
   at rest and the part past them is in the map's end colours, as the bar is; Reset sets the data's own range. A
   stress result's bar is the same body, in its own ramp, floating.
-- **One place at a time.** The bar is in Results while Results is on screen: the panel open and not put away for
+- **One place at a time.** The bar is in Scene while Scene is on screen: the panel open and not put away for
   Preview (`useFlatPanelSection`). Wherever it is not (the panel closed, or collapsed in a view too narrow for it,
   Preview), the same bar floats at the view's foot, just above Quick Edit's
   bar, in a stress result's place: the bar alone, with no field, scheme or surface view; in Preview over Preview's view
   only, one playbar up while a routine plays. One range: a handle or an end set in either place is the range the other
   shows. The camera frames the part above the floating bar (Framing, above).
-- **The field's dropdown**, Results' first row (`FieldPicker`): it reads the field shown; its list opens under it:
+- **The field's dropdown**, Scene's first row (`FieldPicker`): it reads the field shown; its list opens under it:
   Geometry (the part plain and lit, no bar anywhere), then each field with the fields listed under it, the group of the
   field shown open, a chevron opening or shutting any, the chosen row tinted and marked at its left.
-- **The surface view**, Results' **Surface** row (`glb/fieldSurface.js`): Smooth, the default, each corner the
+- **The surface view**, Scene's **Surface** row (`glb/fieldSurface.js`): Smooth, the default, each corner the
   area-weighted mean of the values about its place (welded by position, never across a crease past 60 degrees nor from
   one part to another); As computed, each corner the value the file stores. A file holding a value per point draws
   alike in both; one holding a value per triangle is flat facets As computed and smooth in Smooth.

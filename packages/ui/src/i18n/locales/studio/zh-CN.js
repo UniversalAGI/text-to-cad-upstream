@@ -39,7 +39,7 @@ export default {
   "cam.realTime": "实时",
   "cam.stepPerSecond": "每秒一道工序",
   "fea.study": "分析",
-  "fea.results": "结果",
+  "fea.scene": "场景",
   "fea.geometry": "几何",
   "fea.colourMap": "配色",
   "fea.surfaceView": "表面",

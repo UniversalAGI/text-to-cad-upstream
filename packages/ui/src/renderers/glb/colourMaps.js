@@ -21,7 +21,7 @@ export const COLOUR_MAPS = Object.freeze([
 ].map(([id, label, stops]) => Object.freeze({ id, label, ramp: evenly(stops) })));
 
 /** The map a result opens in. */
-export const DEFAULT_COLOUR_MAP = "jet";
+const DEFAULT_COLOUR_MAP = "jet";
 
 /** The map `id` names, else the one a result opens in. */
 export const colourMap = (id) => COLOUR_MAPS.find((map) => map.id === id) || COLOUR_MAPS.find((map) => map.id === DEFAULT_COLOUR_MAP);

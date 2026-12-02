@@ -31,7 +31,7 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
   const { t } = useI18n();
   const scene = loaded.scene;
   const shellRef = useRef(null);
-  // A field result's Results section (its field, colour bar, scheme and surface view); one that does not read is the load's alert.
+  // A field result's Scene section (its field, colour bar, scheme and surface view); one that does not read is the load's alert.
   const fieldResult = useFieldResult({ fv: fields, scene, view, shellRef });
   const loadAlert = useMemo(() => workspaceLoadAlert({
     catalogError: document.catalogError, error: loaded.error || fieldResult.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
@@ -183,7 +183,7 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
   // of one node has its one row, and one with no node its one row too, the file's, which picks nothing.
   const tree = useMemo(() => (scene ? scene.nodeTree?.length ? scene.nodeTree : [{ id: "file", label: view.file.name, part: null, children: [] }] : null),
     [scene, view.file.name]);
-  // A field result's panel is its Results alone, its layers listed there: no Model tab.
+  // A field result's panel is its Scene alone, its layers listed there: no Model tab.
   const takeSelect = () => { if (shellRef.current?.toolMode !== GLB_TOOL.SELECT) shellRef.current?.selectTool(GLB_TOOL.SELECT); };
   const sidebar = fieldResult.panel ? fieldResult.panel({ selection, onPick: takeSelect })
     : <SceneTreeSection tree={tree} selection={selection} active={!previewing} onPick={takeSelect} />;

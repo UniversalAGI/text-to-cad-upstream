@@ -69,7 +69,7 @@ export function markerChosen(faces, site) {
 
 /**
  * A result's camera frames the model right of the chrome on its left (the file sidebar, Study, Parts or a field
- * result's Results open in it) and above a floating colour bar (a stress result's, or a field result's while its Results is
+ * result's Scene open in it) and above a floating colour bar (a stress result's, or a field result's while its Scene is
  * not on screen): the viewport reads what they cover whenever it fits the camera
  * (`runtime.framingInset`, read at the fit, so a section opened or widened since counts as it is then). Installed before the shell's first fit of the result: a child's layout effect runs first.
  */

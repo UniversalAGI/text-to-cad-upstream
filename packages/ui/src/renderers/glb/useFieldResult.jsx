@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { readFileView } from "../kit/shell/fileView.js";
 import { sceneNodeName } from "../kit/inspector/studioSceneNames.js";
 import { studioNames } from "../../tab-store/studioNames.js";
-import { DEFAULT_COLOUR_MAP, colourMap } from "./colourMaps.js";
+import { colourMap } from "./colourMaps.js";
 
 // The file's view of a field result: the field chosen (null: the one it was painted with; "" none, Geometry), the
 // colour map it is drawn in (null: Jet), the surface view (null: the one a result opens in, `fieldSurface.js`) and, by
@@ -14,10 +14,10 @@ const NONE_HIDDEN = Object.freeze(new Set());
  * What GlbRenderer needs to show a field result (`fieldResult.js`: a GLB whose meshes carry fields, as a converter of
  * simulation results writes one) with every GLB's tools, as UniversalAGI's platform shows one: every mesh of the file
  * recoloured in the field chosen and the colour map chosen (the platform's, `colourMaps.js`; the file's own texture is
- * only its first paint), and **Results**, the file sidebar's one section (`FieldResultSection`): the field's dropdown,
+ * only its first paint), and **Scene**, the file sidebar's one section (`FieldResultSection`): the field's dropdown,
  * the colour bar a stress result has (`ColourBar`), the colour scheme, the surface view and, where the file has more than
  * one, its layers (each mesh's node: its surface, each slice), named as a node is, each picked or hidden from its row.
- * The bar is drawn in one place at a time: in Results while the panel is on screen; wherever it is not (closed,
+ * The bar is drawn in one place at a time: in Scene while the panel is on screen; wherever it is not (closed,
  * collapsed under its width, Preview), the same bar over the view in a stress result's place (`FeaColourBar`), with no
  * settings, so the colours never show without their scale. The camera frames the model right of the sidebar and above
  * a floating bar. Geometry, no field, draws the part plain with no bar. `fv` is the results viewer's chunk
@@ -29,7 +29,7 @@ const NONE_HIDDEN = Object.freeze(new Set());
  * the field chosen on every mesh at the range the bar shows, for the scene's tools; none for Geometry); and what is
  * drawn: `panel({ selection, onPick })`, the sidebar's section (a layer's row picks through the scene's `selection`,
  * `onPick` first), `overlay(viewport)`, the camera's framing, `floatingBar(raised)`, the bar over the view (one playbar
- * up while Preview plays a routine), null while Results shows it, which the renderer draws over one view at a time, and
+ * up while Preview plays a routine), null while Scene shows it, which the renderer draws over one view at a time, and
  * `showLayers(root)`, which hides the layers hidden in another copy of the scene (Preview's). `shellRef` is the
  * renderer's, filled once the shell exists: its frames and its view saves.
  */
@@ -59,7 +59,7 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   const [from, to] = shown?.extent || [];
   const [dataLow, dataHigh] = shown?.data || [];
   const choiceRef = useRef(null);
-  // Whether Results, and the bar in it, is on screen (`FieldResultSection`'s `onShown`).
+  // Whether Scene, and the bar in it, is on screen (`FieldResultSection`'s `onShown`).
   const [docked, setDocked] = useState(false);
   choiceRef.current = { field: value, map: map.id, view: surface, ranges: choice.ranges };
   const rendererState = useMemo(() => (result ? { signatures: { field: signature }, read: () => ({ field: choiceRef.current }) } : null),
@@ -94,7 +94,7 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   const probe = useMemo(() => (field ? fv.probedField(result.meshes, field, { valueScale: 1, rest: fv.ownPositions, range: [low, high] }) : null),
     [fv, result, field, low, high]);
 
-  // The bar, its ends dragged or typed (each field's range its own), in Results or, while Results is not on screen, over
+  // The bar, its ends dragged or typed (each field's range its own), in Scene or, while Scene is not on screen, over
   // the view: one condition decides where.
   const bar = useMemo(() => (field ? { ramp: map.ramp, field, range: [low, high], extent: [from, to], data: [dataLow, dataHigh],
     onRange: (range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) }) } : null),

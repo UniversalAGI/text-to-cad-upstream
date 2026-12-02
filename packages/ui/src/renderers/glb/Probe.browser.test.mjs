@@ -52,7 +52,7 @@ after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
 });
 
-// `width`: the view's; from 872 px a field result opens with its panel open on Results (`viewer-ux.md`, The panel).
+// `width`: the view's; from 872 px a field result opens with its panel open on Scene (`viewer-ux.md`, The panel).
 async function open(t, file = 'cantilever.result.glb', width = 800) {
   const page = await browser.newPage({ viewport: { width, height: 500 }, deviceScaleFactor: 1 });
   t.after(() => page.close());
@@ -402,7 +402,7 @@ for (const width of [1280, 700, 420]) {
       const more = row?.querySelector('[data-quick-edit-ref-more]')?.textContent.match(/\d+/)?.[0];
       return Boolean(row) && row.querySelectorAll('[data-probe-number]').length + Number(more ?? 0) === 3;
     });
-    // The row within the view and clear of the bar: the bar in Results beside the view where the panel opens (1280),
+    // The row within the view and clear of the bar: the bar in Scene beside the view where the panel opens (1280),
     // over the view's foot, the bar alone, where it does not, the row above it. What the row has no room for is under
     // "+N more", each with its number there too.
     const view = await pane.boundingBox();
@@ -410,7 +410,7 @@ for (const width of [1280, 700, 420]) {
     assert.ok(room.x >= view.x && room.x + room.width <= view.x + view.width, 'the row within the view');
     const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
     const [stack, docked] = [await bar.boundingBox(), await bar.evaluate((group) => Boolean(group.closest('[data-flat-panel]')))];
-    assert.equal(docked, width === 1280, `the bar ${docked ? 'in Results' : 'floating'} at ${width} px`);
+    assert.equal(docked, width === 1280, `the bar ${docked ? 'in Scene' : 'floating'} at ${width} px`);
     if (docked) {
       const panel = await pane.locator('[data-flat-panel]').boundingBox();
       assert.ok(room.x >= panel.x + panel.width, `the row ${JSON.stringify(room)} right of the panel ${JSON.stringify(panel)}`);
@@ -470,7 +470,7 @@ test('on a simulation result, Probe reads the field shown, pressure in pascals, 
   await page.mouse.click(...at);
   const row = pane.locator('[data-probe-readings]');
   await row.getByText(/^Pressure \u2212?[\d.]+ Pa$/).waitFor();
-  // The field picked in Results' dropdown: Probe reads Pressure Coefficient, which has no units, and the pin, a place,
+  // The field picked in Scene's dropdown: Probe reads Pressure Coefficient, which has no units, and the pin, a place,
   // reads it there too.
   await pane.locator('[data-field-picker]').click();
   await page.getByRole('menuitemradio', { name: 'Pressure Coefficient', exact: true }).click();

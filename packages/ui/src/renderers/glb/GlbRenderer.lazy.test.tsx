@@ -90,21 +90,21 @@ const FIELD_RESULT = { generator: 'CADx simulation result', ramp: [[0, [0, 0, 1]
   shown: { attribute: '_PRESSURE', component: null, range: [-270.5, 388.1] } };
 const FIELDS = { _pressure: [-270.5, 0, 388.1], _cp: [-1.2, 0, 1] };
 
-it('a field result loads the results viewer, then shows its colour bar in Results, the sidebar\'s one section, and no Study', async () => {
+it('a field result loads the results viewer, then shows its colour bar in Scene, the sidebar\'s one section, and no Study', async () => {
   const { container } = mount(FIELD_RESULT, FIELDS);
   const bar = await screen.findByRole('group', { name: 'Pressure colour bar' }, { timeout: 30000 });
   expect([bar.querySelector('[data-fea-field]')!.textContent, ...[...bar.querySelectorAll('input')].map((end) => end.value)])
     .toEqual(['Pressure [Pa]', '\u2212271', '388']);
-  // Results, the sidebar's one section (no Model tab, no tabs at all), holds the field, the bar and the scheme; the bar
+  // Scene, the sidebar's one section (no Model tab, no tabs at all), holds the field, the bar and the scheme; the bar
   // is drawn there alone, nothing over the view.
   const sections = [...container.querySelectorAll('[data-flat-panel-section]')].map((section) => section.getAttribute('data-flat-panel-section'));
-  expect(sections).toEqual(['results']);
+  expect(sections).toEqual(['scene']);
   expect(screen.queryAllByRole('tab')).toEqual([]);
-  const results = container.querySelector('[data-flat-panel-section="results"]')!;
-  expect(results.contains(bar)).toBe(true);
+  const scene = container.querySelector('[data-flat-panel-section="scene"]')!;
+  expect(scene.contains(bar)).toBe(true);
   expect(container.querySelectorAll('[data-colour-bar]').length).toBe(1);
-  expect(results.querySelector('[data-field-picker]')!.textContent).toBe('Pressure');
-  expect(results.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colours: Jet');
+  expect(scene.querySelector('[data-field-picker]')!.textContent).toBe('Pressure');
+  expect(scene.querySelector('[data-colour-map-picker]')!.getAttribute('aria-label')).toBe('Colours: Jet');
   expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();
 });
 
