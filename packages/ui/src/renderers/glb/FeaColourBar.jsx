@@ -67,10 +67,12 @@ export default function FeaColourBar({ ramp, field, range, extent = range, typed
 function Bar({ ramp, field, range, extent, typed, onRange, scheme }) {
   const { t } = useI18n();
   const shown = colourBarText(field, range);
-  // Why an end's entry was not applied, said beside that end while the field and the range are as they were then.
+  // Why an end's entry was not applied, said beside that end while the field, the range and the map are as they were
+  // then.
   const [refused, setRefused] = useState(null);
-  const refuse = (end) => (reason) => setRefused({ attribute: field.attribute, range: range.join(), end, reason });
-  const reason = (end) => (refused?.attribute === field.attribute && refused.range === range.join() && refused.end === end ? refused.reason : "");
+  const now = `${field.attribute}|${range.join()}|${feaRampGradient(ramp)}`;
+  const refuse = (end) => (reason) => setRefused({ now, end, reason });
+  const reason = (end) => (refused?.now === now && refused.end === end ? refused.reason : "");
   const apply = (end) => (text) => {
     const next = rangeWithEnd(range, end, numberValue(text));
     if (next) onRange(next);
