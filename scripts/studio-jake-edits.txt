@@ -19,6 +19,7 @@ apps/mcp/README.md
 apps/mcp/src/App.test.tsx
 apps/mcp/src/App.tsx
 apps/mcp/src/ModelView.tsx
+apps/mcp/src/host/bridge.ts
 apps/mcp/src/host/host.test.ts
 apps/mcp/src/host/prompt.ts
 apps/mcp/src/host/server.ts

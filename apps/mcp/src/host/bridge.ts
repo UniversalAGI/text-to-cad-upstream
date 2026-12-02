@@ -64,6 +64,15 @@ interface Pending { resolve(value: unknown): void; reject(error: Error): void; c
 
 const PROTOCOL_VERSION = '2026-01-26';
 
+/**
+ * The most requests this page has waiting on the host at once; the rest wait here, in the order asked, each sent as
+ * one is answered. A host may refuse a request past a limit of its own, and none says what its limit is
+ * (`ui/initialize` answers no such thing): CADx's MCP App host (T3 Code's `client-runtime/src/mcpApps/host.ts`,
+ * `MAX_PENDING_REQUESTS = 16`) answers the 17th "Too many requests in flight." Half that keeps this page well inside
+ * it, and leaves the host's other slots free.
+ */
+export const MAX_REQUESTS_IN_FLIGHT = 8;
+
 /** A random first request id: 52 bits, so every id stays a safe integer for hosts that want numbers. */
 function firstId(): number {
   const [high, low] = crypto.getRandomValues(new Uint32Array(2));
@@ -88,17 +97,44 @@ export function createBridge(host: Pick<Window, 'postMessage'>, self: Pick<Windo
   const post = (message: Message) => host.postMessage({ jsonrpc: '2.0', ...message }, '*');
   const notify = (method: string, params?: Record<string, unknown>) => post({ method, ...(params ? { params } : {}) });
 
+  // The requests waiting their turn (`MAX_REQUESTS_IN_FLIGHT`), first asked first: each sends itself, or fails.
+  const queued = new Set<{ start(): void; reject(error: Error): void }>();
+  let closed = false;
+  const sendQueued = () => {
+    for (const next of queued) {
+      if (closed || pending.size >= MAX_REQUESTS_IN_FLIGHT) return;
+      queued.delete(next);
+      next.start();
+    }
+  };
+
   function request<T>(method: string, params: Record<string, unknown> = {}, { signal, timeoutMs }: CallOptions = {}): Promise<T> {
     if (signal?.aborted) return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
-    const id = nextId++;
     return new Promise<T>((resolve, reject) => {
-      const timer = timeoutMs ? setTimeout(() => fail(new HostError(`${method} timed out`, undefined, 'timeout')), timeoutMs) : undefined;
-      const abort = () => { notify('notifications/cancelled', { requestId: id }); fail(signal?.reason ?? new DOMException('Aborted', 'AbortError')); };
-      const cleanup = () => { pending.delete(id); if (timer) clearTimeout(timer); signal?.removeEventListener('abort', abort); };
+      // Its id and its time to answer from when it is sent: a request waiting its turn has not reached the host.
+      let id: number | null = null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const start = () => {
+        id = nextId++;
+        if (timeoutMs) timer = setTimeout(() => fail(new HostError(`${method} timed out`, undefined, 'timeout')), timeoutMs);
+        pending.set(id, { resolve: value => { cleanup(); resolve(value as T); }, reject: fail, cleanup });
+        post({ id, method, params });
+      };
+      const abort = () => {
+        if (id !== null) notify('notifications/cancelled', { requestId: id });
+        fail(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+      };
+      const cleanup = () => {
+        signal?.removeEventListener('abort', abort);
+        if (id === null) { queued.delete(turn); return; }
+        if (timer) clearTimeout(timer);
+        if (pending.delete(id)) sendQueued();
+      };
       const fail = (error: Error) => { cleanup(); reject(error); };
-      pending.set(id, { resolve: value => { cleanup(); resolve(value as T); }, reject: fail, cleanup });
+      const turn = { start, reject: fail };
       signal?.addEventListener('abort', abort, { once: true });
-      post({ id, method, params });
+      queued.add(turn);
+      sendQueued();
     });
   }
 
@@ -163,8 +199,9 @@ export function createBridge(host: Pick<Window, 'postMessage'>, self: Pick<Windo
       for (const listener of [...contexts]) listener(hostContext);
     },
     dispose() {
+      closed = true;
       self.removeEventListener('message', receive as EventListener);
-      for (const waiting of [...pending.values()]) waiting.reject(new HostError('The page closed.', undefined, 'closed'));
+      for (const waiting of [...queued, ...pending.values()]) waiting.reject(new HostError('The page closed.', undefined, 'closed'));
     },
   };
 }

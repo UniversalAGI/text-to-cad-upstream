@@ -24,7 +24,7 @@ const glyph = <TreeRowGlyph><Wind className={TREE_ROW_DENSE_ICON_CLASS} strokeWi
 
 function ResultRow({ node, current, cursor = false, indices = null, onOpen }) {
   const { result, label } = node;
-  const headline = result.numbers.headline;
+  const headline = result.numbers?.headline;
   return <li className="min-w-0" data-search-row={indices ? node.id : undefined}>
     <TreeRowSurface dense depth={0} active={current} cursor={cursor} className="group/row" style={TWO_LINES} data-cfd-result={result.name}
       data-cfd-result-current={current ? "" : undefined}>
@@ -60,7 +60,7 @@ export function CfdResultsSection({ groups, current, onOpen }) {
   // The rows as a tree, for the panel's search: a group a branch where there are several, its results its rows.
   const roots = useMemo(() => {
     const rows = (results) => results.map((result) => ({ id: result.path, label: cfdRowTitle(result.numbers, result.stem), result, children: [],
-      searchAliases: [result.numbers.headline, result.stem].filter(Boolean) }));
+      searchAliases: [result.numbers?.headline, result.stem].filter(Boolean) }));
     return grouped ? groups.map((group) => ({ id: `part:${group.document}`, label: group.part || t("fea.otherResults"), children: rows(group.results) }))
       : rows(groups[0]?.results || []);
   }, [groups, grouped, t]);

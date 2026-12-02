@@ -3,21 +3,27 @@ import { useViewerHost } from "../../host/context.js";
 import { readBesideJson } from "./besideJson.js";
 import { cfdFolder, cfdNumbersName, cfdResultGroups, cfdStem, isCfdResult, readCfdNumbers } from "./cfdResults.js";
 
-// Each result's numbers once read (null: not a result's, or not there), by the workspace that read them, then by the
-// file and when it was written (`beside`): the rows of a folder are read once each, and again only once rewritten,
-// whichever result of the folder is open. A few hundred at most are kept.
+// Each result's numbers once read (null: the file is not there, or not a result's), by the workspace that read them,
+// then by the file and when it was written (`beside`): the rows of a folder are read once each, and again only once
+// rewritten, whichever result of the folder is open. A few hundred at most are kept. A read the way to the file failed
+// (the host, the connection: anything but an answer about the file) is `UNREAD`, never kept as an answer: the next
+// read of the folder's rows asks again.
 const READS = new WeakMap();
 const READ_LIMIT = 512;
+const UNREAD = Symbol("unread");
 const readKey = (entry) => `${cfdNumbersName(entry.name)}\u0000${entry.beside ?? ""}`;
 const peekNumbers = (resources, entry) => READS.get(resources)?.get(readKey(entry));
+// An answer about the file itself: it is not there, or it is not JSON.
+const answered = (error) => error?.status === 404 || error instanceof SyntaxError;
 
 function readNumbers(resources, url, entry) {
   let reads = READS.get(resources);
   if (!reads) READS.set(resources, reads = new Map());
   const key = readKey(entry);
-  if (!reads.has(key)) {
-    if (reads.size >= READ_LIMIT) reads.delete(reads.keys().next().value);
-    reads.set(key, readBesideJson(resources, url, cfdNumbersName(entry.name), { version: entry.beside ?? null }).then(readCfdNumbers, () => null)
+  if (!reads.has(key) || reads.get(key) === UNREAD) {
+    if (!reads.has(key) && reads.size >= READ_LIMIT) reads.delete(reads.keys().next().value);
+    reads.set(key, readBesideJson(resources, url, cfdNumbersName(entry.name), { version: entry.beside ?? null })
+      .then(readCfdNumbers, (error) => (answered(error) ? null : UNREAD))
       .then((numbers) => { if (reads.get(key) instanceof Promise) reads.set(key, numbers); return numbers; }));
   }
   return reads.get(key);
@@ -34,9 +40,11 @@ const noSnapshot = () => null;
  * Model tab: every result in its folder, listed by the workspace's client for as long as the result is open
  * (`watchFolder`: the web viewer's client reads the folder as it reads the files on screen, the CAD app's is told by
  * its sync, one shape either way), and each one's numbers, the small JSON beside its picture, read through the one
- * reader of them (`besideJson.js`), never its picture. A result's picture whose numbers are missing or do not read is
- * not a row. A result whose own numbers do not read has no Model tab, and its folder is not listed; nor has one in a
- * view that cannot open another file in place (`navigation.openFile`).
+ * reader of them (`besideJson.js`), never its picture: every one, as the rows' order and parts are their numbers'
+ * (a host's limit on requests in flight is the host bridge's to keep). A result's picture whose numbers are missing or
+ * are not a result's is not a row; one whose numbers could not be read (the way to them failed) is a row by its name,
+ * read again with the folder's next listing. A result whose own numbers are not a result's has no Model tab, and its
+ * folder is not listed; nor has one in a view that cannot open another file in place (`navigation.openFile`).
  *
  * Returns `pending` while the open result's own numbers are read (the view waits for them as for its picture, so the
  * tab is there from the first frame), and `results`, null for any other file: `groups` (`cfdResultGroups`), `current`
@@ -74,14 +82,14 @@ export function useCfdResults({ path, client, url }) {
     return () => { live = false; };
   }, [wanted, resources, url, listed]);
 
-  // Each listed result's numbers, as read. A result read again (its numbers rewritten) keeps its row, and the open one
-  // its tab, until the new numbers are in.
+  // Each listed result's numbers, as read. A result read again (its numbers rewritten, or a read that failed asked
+  // again) keeps its row, and the open one its tab, until the new numbers are in; one never read is `UNREAD`.
   const last = useRef(new Map());
   const shown = useMemo(() => {
     const now = new Map();
     for (const entry of listed) {
       const numbers = peekNumbers(resources, entry);
-      const kept = numbers === undefined || numbers instanceof Promise ? last.current.get(entry.name) : numbers;
+      const kept = numbers === undefined || numbers instanceof Promise || numbers === UNREAD ? last.current.get(entry.name) ?? (numbers === UNREAD ? UNREAD : undefined) : numbers;
       if (kept !== undefined) now.set(entry.name, kept);
     }
     return (last.current = now);
@@ -95,7 +103,8 @@ export function useCfdResults({ path, client, url }) {
     if (!wanted) return NONE;
     if (own === undefined) return PENDING;
     if (!own) return NONE;
-    const results = [...shown].filter(([, numbers]) => numbers).map(([entry, numbers]) => ({ path: `${folder}/${entry}`, name: entry, stem: cfdStem(entry), numbers }));
+    const results = [...shown].filter(([, numbers]) => numbers).map(([entry, numbers]) => ({ path: `${folder}/${entry}`, name: entry, stem: cfdStem(entry),
+      numbers: numbers === UNREAD ? null : numbers }));
     return { pending: false, results: {
       groups: cfdResultGroups(results), current: file,
       open: (next) => openFile(next, { replace: true }),

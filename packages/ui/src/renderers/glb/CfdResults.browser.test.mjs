@@ -80,6 +80,8 @@ const FILES = new Map();
 // `sent` in full, or `dropped`, the page letting go of it before it came.
 const HOLDS = new Map();
 const pictures = { sent: [], dropped: [] };
+// Numbers files whose next read the server fails, as a host refusing a request or a dropped connection would: once each.
+const REFUSE = new Set();
 function hold(name) {
   let release;
   HOLDS.set(name, new Promise((resolve) => { release = resolve; }));
@@ -89,6 +91,7 @@ const put = (name, bytes) => FILES.set(name, { bytes, mtime: Date.now() + FILES.
 function reset() {
   FILES.clear();
   HOLDS.clear();
+  REFUSE.clear();
   pictures.sent.length = 0; pictures.dropped.length = 0;
   for (const run of RUNS) { put(`${run.name}.cfd.glb`, scaled(QUICK_LOOK, run.scale)); put(`${run.name}.cfd.json`, numbers(run.part, run.velocity, run.angle)); }
   // A picture whose numbers are missing; a field result that is no simulation result's; a stress result; a plain part.
@@ -135,6 +138,8 @@ before(async () => {
         if (response.destroyed || !FILES.has(name)) return;
         response.setHeader('Content-Type', 'model/gltf-binary'); response.end(FILES.get(name).bytes);
       });
+    } else if (REFUSE.delete(name)) {
+      response.statusCode = 503; response.end();
     } else if (FILES.has(name)) {
       response.setHeader('Content-Type', 'application/json'); response.end(FILES.get(name).bytes);
     } else if (/\.(json|glb)$/.test(name)) {
@@ -595,6 +600,48 @@ test('the rows walk by the tree\'s keys: Down and Up move along them, Enter show
   await page.keyboard.press(' ');
   await showing(page, `${ORDER[2].name}.cfd.glb`);
   assert.equal(await named(pane), `${ORDER[2].name}.cfd.glb`);
+  assert.deepEqual(errors, []);
+});
+
+test('a hundred results: every one a row, under its part, in the one order', async (t) => {
+  const { page, pane, errors, tell } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
+  await pane.locator('[data-flat-panel-tab="tree"]').click();
+  await rowsAre(page, 30);
+  // Seventy more, written at once: thirty-five of each part, at speeds the thirty's lie between.
+  const more = Array.from({ length: 70 }, (_, at) => ({ part: at % 2 ? 'wing' : 'tail', velocity: 6 + Math.floor(at / 2), angle: 1 }))
+    .map((run) => ({ ...run, name: `${run.part}-${run.velocity}mps-${run.angle}deg` }));
+  for (const run of more) { put(`${run.name}.cfd.glb`, scaled(QUICK_LOOK, 1)); put(`${run.name}.cfd.json`, numbers(run.part, run.velocity, run.angle)); }
+  await tell();
+  await rowsAre(page, 100);
+  const all = [...RUNS, ...more].sort((a, b) => a.part.localeCompare(b.part) || a.velocity - b.velocity || a.angle - b.angle);
+  assert.deepEqual(await rows(pane), all.map((run) => `${run.name}.cfd.glb`));
+  assert.deepEqual(await headings(pane), ['tail.step', 'wing.step']);
+  assert.deepEqual(await pane.locator('[data-cfd-results-part] [data-tree-heading]').evaluateAll((all) => all.map((heading) => heading.textContent)), ['tail.step45', 'wing.step55']);
+  assert.deepEqual(errors, []);
+});
+
+test('a result whose numbers could not be read is a row by its name, and read again with the folder\'s next listing: its row then in its place', async (t) => {
+  const refused = ORDER.filter((_, at) => at % 7 === 3).map((run) => `${run.name}.cfd.json`);
+  const { page, pane, errors, tell } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told', told: false, prepare: () => refused.forEach((name) => REFUSE.add(name)) });
+  await pane.locator('[data-flat-panel-tab="tree"]').click();
+  await tell();
+  await rowsAre(page, 30);
+  // Every result a row: the ones not read by their names, under no part, after the parts.
+  const stems = refused.map((name) => name.replace(/\.cfd\.json$/, ''));
+  const first = await rows(pane);
+  const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
+  assert.deepEqual(first.slice(-refused.length), [...stems].sort(byName).map((stem) => `${stem}.cfd.glb`));
+  assert.deepEqual(await headings(pane), ['tail.step', 'wing.step', 'Other results']);
+  for (const stem of stems) assert.equal(await pane.locator(`[data-cfd-result="${stem}.cfd.glb"] [data-cfd-result-row]`).innerText(), stem);
+  // The folder listed again (a result written beside them): each read again, every row in its place.
+  put('wing-45mps-2deg.cfd.glb', scaled(QUICK_LOOK, 3));
+  put('wing-45mps-2deg.cfd.json', numbers('wing', 45, 2));
+  await tell();
+  await rowsAre(page, 31);
+  await page.waitForFunction(() => !document.querySelector('[data-testid="one"] [data-cfd-results-part="Other results"]'));
+  const all = [...RUNS, { part: 'wing', velocity: 45, angle: 2, name: 'wing-45mps-2deg' }].sort((a, b) => a.part.localeCompare(b.part) || a.velocity - b.velocity || a.angle - b.angle);
+  assert.deepEqual(await rows(pane), all.map((run) => `${run.name}.cfd.glb`));
+  assert.deepEqual(await headings(pane), ['tail.step', 'wing.step']);
   assert.deepEqual(errors, []);
 });
 
