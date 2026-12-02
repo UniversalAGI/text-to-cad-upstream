@@ -727,6 +727,7 @@ export default {
   "field.number": "Enter a number",
   "field.numberBetween": "Enter a number, {min}–{max}",
   "field.unknownUnit": "Unknown unit: {unit}",
+  "field.decimalPoint": "Use a point for decimals",
   "position.title": "Joints",
   "position.controls": "Joint controls",
   "position.sliderValue": "{name} slider value",

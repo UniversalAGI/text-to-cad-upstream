@@ -193,31 +193,38 @@ it('a range typed on the colour bar recolours the part over it, is kept per fiel
   expect(typed).not.toEqual(own);
   expect(typed.slice(12, 16)).toEqual(typed.slice(8, 12));
   expect(typed.slice(4, 8)).toEqual(own.slice(8, 12));
-  // Escape puts an end back; an end not leaving the low one below the high one is refused, the bar as it was, a line saying so.
+  // Escape puts an end back. Every entry not applied says why where the end's hints are, the bar and the part as they
+  // were: an end not leaving the low one below the high one, no number, an empty end, a decimal comma, another unit.
   typeEnd('von Mises stress low end', '10', 'Escape');
-  typeEnd('von Mises stress low end', '30');
-  expect(barEnds(bar())).toEqual(['0', '25.0']);
-  expect(colourBytes(mesh)).toEqual(typed);
-  expect(document.querySelector('[data-fea-range-refused]')!.textContent).toBe('The low end must be below the high end');
+  const refusal = () => document.querySelector('[data-slider-field-hint][data-hint-kind="refused"]')?.textContent;
+  for (const [text, reason] of [['30', 'The low end must be below the high end'], ['abc', 'Enter a number'], ['', 'Enter a number'],
+    ['-20,5', 'Use a point for decimals'], ['5 kPa', 'Unknown unit: kPa']]) {
+    typeEnd('von Mises stress low end', text);
+    expect([text, refusal()]).toEqual([text, reason]);
+    expect(barEnds(bar())).toEqual(['0', '25.0']);
+    expect(colourBytes(mesh)).toEqual(typed);
+  }
   // Another field keeps its own range; back on stress, the range typed for it.
   act(() => { fireEvent.click(screen.getByRole('combobox', { name: 'Result field' })); });
   act(() => { fireEvent.click(screen.getByRole('option', { name: 'Displacement' })); });
   expect(barEnds(bar())).toEqual(['0', '0.0288']);
-  expect(document.querySelector('[data-fea-range-refused]')).toBeNull();
-  typeEnd('displacement high end', '0.01');
+  expect(refusal()).toBeUndefined();
+  // The number typed is the range, whole, however the end rounds it.
+  typeEnd('displacement high end', '0.0123456');
+  expect(barEnds(bar())).toEqual(['0', '0.0123']);
   act(() => { fireEvent.click(screen.getByRole('combobox', { name: 'Result field' })); });
   act(() => { fireEvent.click(screen.getByRole('option', { name: 'Stress' })); });
   expect(barEnds(bar())).toEqual(['0', '25.0']);
   expect(colourBytes(mesh)).toEqual(typed);
   act(() => { vi.advanceTimersByTime(500); });
-  expect(save.mock.calls.at(-1)![0].renderer.fea.value.ranges).toEqual({ _von_mises: [0, 25], _displacement: [0, 0.01] });
+  expect(save.mock.calls.at(-1)![0].renderer.fea.value.ranges).toEqual({ _von_mises: [0, 25], _displacement: [0, 0.0123456] });
   // Reset: the field's own range and colours, the other field's range kept.
   act(() => { fireEvent.click(screen.getByRole('button', { name: 'Reset range' })); });
   expect(barEnds(bar())).toEqual(['0', '47.3']);
   expect(colourBytes(mesh)).toEqual(own);
   act(() => { vi.advanceTimersByTime(500); });
   vi.useRealTimers();
-  expect(save.mock.calls.at(-1)![0].renderer.fea.value.ranges).toEqual({ _displacement: [0, 0.01] });
+  expect(save.mock.calls.at(-1)![0].renderer.fea.value.ranges).toEqual({ _displacement: [0, 0.0123456] });
 });
 
 it('opens with the range kept for each field, a typed one over any load', () => {

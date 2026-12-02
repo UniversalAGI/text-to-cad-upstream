@@ -57,13 +57,14 @@ after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
 });
 
-async function open(t, file) {
+// `record`: the tab's stored record the page opens with (`window.__cadTabRecord`), as a host hands a viewer the file's saved view.
+async function open(t, file, record = null) {
   const page = await browser.newPage({ viewport: { width: 1000, height: 560 }, deviceScaleFactor: 1 });
   t.after(() => page.close());
   page.setDefaultTimeout(20000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => { window.Worker = undefined; });
+  await page.addInitScript((stored) => { window.Worker = undefined; if (stored) window.__cadTabRecord = stored; }, record);
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=${file}&scheme=light&background=light`);
   const pane = page.getByTestId('one');
   await pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
@@ -182,26 +183,45 @@ test('the colour bar\'s ends are typed: the part recolours over the range at onc
   assert.deepEqual(await barText(bar), ['Pressure', '-100', '100 Pa']);
   const narrowed = await changedFrom(page, own);
   assert.ok(share(own, narrowed) > 0.02, `the part recoloured over the range typed: ${(share(own, narrowed) * 100).toFixed(1)}% of the view changed`);
-  // Not a number: said under the end as it is typed, and not applied; the bar and the part as they were.
+  // Every entry not applied says why where the end's hints are, after Enter too; the bar and the part as they were.
   const low = bar.getByRole('textbox', { name: 'Pressure low end' });
-  await low.click();
-  await page.keyboard.type('abc');
-  assert.equal(await page.locator('[data-slider-field-hint]').innerText(), 'Enter a number');
-  await page.keyboard.press('Enter');
-  // An end that would put the low end above the high one: refused, a line under the bar saying so.
-  await typeEnd(page, low, '500');
-  assert.equal(await bar.locator('[data-fea-range-refused]').innerText(), 'The low end must be below the high end');
-  assert.deepEqual(await barText(bar), ['Pressure', '-100', '100 Pa']);
+  const hint = page.locator('[data-slider-field-hint]');
+  for (const [text, reason] of [['abc', 'Enter a number'], ['', 'Enter a number'], ['-20,5', 'Use a point for decimals'],
+    ['5 kPa', 'Unknown unit: kPa'], ['500', 'The low end must be below the high end']]) {
+    await low.click();
+    await page.keyboard.press('Backspace');
+    if (text) await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+    assert.deepEqual([text, await hint.innerText(), await hint.getAttribute('data-hint-kind')], [text, reason, 'refused']);
+    assert.deepEqual(await barText(bar), ['Pressure', '-100', '100 Pa']);
+  }
   await page.waitForTimeout(300);
   assert.ok(share(narrowed, await capture(page)) < 0.002, 'the part unchanged by what was refused');
   // Reset: the field's own range, its colours as they opened.
   await reset.click();
   assert.deepEqual(await barText(bar), ['Pressure', '-306', '240 Pa']);
-  assert.equal(await bar.locator('[data-fea-range-refused]').count(), 0);
+  assert.equal(await hint.count(), 0);
   const back = await changedFrom(page, narrowed);
   assert.ok(share(own, back) < 0.002, `Reset draws the field's own colours: ${(share(own, back) * 100).toFixed(2)}% of the view differs`);
   assert.equal(await reset.isDisabled(), true);
   assert.deepEqual(errors, []);
+});
+
+test('the range typed is the file\'s saved view, kept whole: a viewer opening the file with the record it wrote draws it again', async (t) => {
+  const first = await open(t, 'fields.glb');
+  const bar = first.pane.getByRole('group', { name: 'Pressure colour bar' });
+  await bar.waitFor();
+  await typeEnd(first.page, bar.getByRole('textbox', { name: 'Pressure high end' }), '0.0123456');
+  await first.page.waitForFunction(() => JSON.stringify(window.cadHarness.tabStore.getSnapshot().files).includes('[-306.25,0.0123456]'));
+  const record = await first.page.evaluate(() => window.cadHarness.tabStore.getSnapshot());
+  await first.page.close();
+  const again = await open(t, 'fields.glb', record);
+  const reopened = again.pane.getByRole('group', { name: 'Pressure colour bar' });
+  await reopened.waitFor();
+  // The end shows it to three figures; the record and the colours hold it whole.
+  assert.deepEqual(await barText(reopened), ['Pressure', '-306', '0.0123 Pa']);
+  assert.equal(await reopened.getByRole('button', { name: 'Reset range' }).isDisabled(), false);
+  assert.deepEqual([...first.errors, ...again.errors], []);
 });
 
 test('a stress result\'s colour bar takes a typed range too, through the same bar', async (t) => {

@@ -117,9 +117,11 @@ displacement), per field one of `fields.js`, Study's setup in `setup.js`, What y
   the field and the range it is drawn over. **Its ends are typed** (the slider control's number field,
   `kit/inspector/SliderValueField.jsx`): Enter or leaving one applies it and the part recolours over the
   range at once, a value past an end taking that end's colour (`shownRange`, `recolorByField`'s `range`);
-  Escape puts it back; no number is not applied, and an end that would not leave the low end below the high
-  one is refused, the bar as it was and a line under it saying so. Reset goes back to the field's own
-  range (at the load shown). The range is kept per field in the file's view. **Findings** stay in the file for the agent: the viewer raises no alert for them.
+  Escape puts it back. The number typed is applied whole, however the end rounds it. An entry not applied
+  says why where the end's hints are, the bar as it was: no number, an empty end, a decimal comma ("Use a
+  point for decimals"), another unit, or an end that would not leave the low end below the high one. Reset
+  goes back to the field's own range (at the load shown). The range is kept per field in the file's view.
+  **Findings** stay in the file for the agent: the viewer raises no alert for them.
 - **Loads and fixtures on the model** (`glb/feaMarkers.js`, one row of `MARKER_KINDS` per kind): arrows
   on each loaded face (one through the middle for a body load) labelled with the amount at the load shown,
   never on or inside the part (`glb/FeaLoadLabels.jsx`); grey cones into each fixed face, on a plate for a

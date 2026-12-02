@@ -702,6 +702,7 @@ export default {
   "field.number": "숫자를 입력하세요",
   "field.numberBetween": "숫자를 입력하세요({min}–{max})",
   "field.unknownUnit": "알 수 없는 단위: {unit}",
+  "field.decimalPoint": "소수점에는 마침표를 사용하세요",
   "position.title": "조인트",
   "position.controls": "조인트 컨트롤",
   "position.sliderValue": "{name} 슬라이더 값",

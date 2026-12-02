@@ -217,6 +217,16 @@ describe('a range typed on the colour bar', () => {
     expect(colours(mesh)).toEqual([bytesOf(feaRamp(0, RAMP)), bytesOf(feaRamp(128 / 255, RAMP)), bytesOf(feaRamp(1, RAMP))]);
   });
 
+  it('draws over the number typed, whole, not the end as it shows it', () => {
+    const mesh = layer({ ...EXTRAS, fields: [{ ...P, min: 0, max: 1 }], shown: undefined }, { _p: [[0, 0.0123, 0.0123456], 1], _u: ATTRIBUTES._u });
+    const [p] = readFieldResult(rootOf(mesh))!.fields;
+    // 0.0123 of 0..0.0123456 is just under the top (254 of 255); over 0..0.0123, as "0.0123" shows it, it would be the top.
+    recolorByField(mesh, p, RAMP, null, null, null, { range: [0, 0.0123456] });
+    expect([colourAt(mesh, 1), colourAt(mesh, 2)]).toEqual([bytesOf(feaRamp(254 / 255, RAMP)), bytesOf(feaRamp(1, RAMP))]);
+    recolorByField(mesh, p, RAMP, null, null, null, { range: [0, 0.0123] });
+    expect(colourAt(mesh, 1)).toEqual(bytesOf(feaRamp(1, RAMP)));
+  });
+
   it('takes an end only where it leaves the low end below the high one; a saved range that is not one is the field\'s own', () => {
     expect(rangeWithEnd([-100, 100], 0, -200)).toEqual([-200, 100]);
     expect(rangeWithEnd([-100, 100], 1, 50)).toEqual([-100, 50]);

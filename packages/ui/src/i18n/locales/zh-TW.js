@@ -703,6 +703,7 @@ export default {
   "field.number": "請輸入數字",
   "field.numberBetween": "請輸入數字（{min}–{max}）",
   "field.unknownUnit": "未知單位：{unit}",
+  "field.decimalPoint": "小數請用小數點（.）",
   "position.title": "關節",
   "position.controls": "關節控制項",
   "position.sliderValue": "{name}滑桿的值",

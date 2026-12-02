@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@cad/ui/primitives/tooltip";
 import { useI18n } from "@cad/ui/i18n";
 import { cn } from "@cad/ui/utils";
-import { clampNumber, decimalsOf, formatNumber, readTyped, splitValueText } from "./numberText.js";
+import { clampNumber, decimalsOf, formatNumber, numberValue, readTyped, splitValueText } from "./numberText.js";
 
 // The field, Figma's number field (`docs/design-system.md`, "The slider control"): as wide as what it holds (the number and
 // its unit, 22px tall), 32px at least (two or three digits) and 96px at most, its right edge on the slider's, so a longer
@@ -24,17 +24,21 @@ const INPUT_CLASS = "m-0 min-w-0 shrink border-0 bg-transparent p-0 text-right t
  * The slider control's value (`SliderField.jsx`): the number a slider sets, typed. A click selects the number (its
  * unit is outside the selection); a later click places the caret. Enter or leaving it commits, Escape puts back
  * what it held; Up and Down step it by the control's step, Shift by ten. A length typed in another unit ("5 in" in a
- * millimetre field) is converted, an angle likewise; another unit, or no number, is said under it (the field's edge
- * red), and goes back on Enter. A number past the range says the bound ("Max 9 mm") and is set to it on Enter. While
- * a valid number is typed the slider follows it (`onValueChange`, in the slider's own scale).
+ * millimetre field) is converted, an angle likewise; another unit, a decimal comma, or no number, is said under it
+ * (the field's edge red), and goes back on Enter, telling `onRefuse` why. A number past the range says the bound
+ * ("Max 9 mm") and is set to it on Enter. While a valid number is typed the slider follows it (`onValueChange`, in
+ * the slider's own scale). A number may be shown with a true minus sign ("−2.5").
  *
  * @param {{ text: string, onTextCommit(text: string): void, value: number, onValueChange?(value: number): void,
- *   min?: number, max?: number, step?: number, scale?: number, disabled?: boolean, ariaLabel: string }} props
+ *   min?: number, max?: number, step?: number, scale?: number, disabled?: boolean, ariaLabel: string,
+ *   onRefuse?(reason: string): void, message?: string }} props
  *   `text`: the value as shown, its unit after the number ("7.3 mm", "45°", "60%"); a commit hands back the same
  *   shape. `scale`: how many of the shown number one of the slider's value is (a percentage shown for 0–1: 100);
- *   the bounds and the stride are the slider's. Other props (`data-*`) go on the field.
+ *   the bounds and the stride are the slider's. `message`: why its owner refused what was entered, said where its
+ *   own hints are while it is not edited. Other props (`data-*`) go on the field.
  */
-export function SliderValueField({ text, onTextCommit, value, onValueChange, min, max, step = 1, scale = 1, disabled = false, ariaLabel, className, ...props }) {
+export function SliderValueField({ text, onTextCommit, value, onValueChange, min, max, step = 1, scale = 1, disabled = false, ariaLabel,
+  onRefuse, message = "", className, ...props }) {
   const { t } = useI18n();
   const shown = splitValueText(text);
   const input = useRef(null);
@@ -61,6 +65,7 @@ export function SliderValueField({ text, onTextCommit, value, onValueChange, min
     if (result.kind === "invalid") return { ...result, hint: Number.isFinite(low) && Number.isFinite(high)
       ? t("field.numberBetween", { min: bound(low), max: withUnit(bound(high)) }) : t("field.number") };
     if (result.kind === "unit") return { ...result, hint: t("field.unknownUnit", { unit: result.unit }) };
+    if (result.kind === "comma") return { ...result, hint: t("field.decimalPoint") };
     if (result.value > high) return { ...result, hint: t("field.max", { value: withUnit(bound(high)) }) };
     if (result.value < low) return { ...result, hint: t("field.min", { value: withUnit(bound(low)) }) };
     return { ...result, hint: "" };
@@ -73,7 +78,7 @@ export function SliderValueField({ text, onTextCommit, value, onValueChange, min
     const result = readTyped(typed, unit);
     if (result.kind !== "number") return;
     // The number the field held typed again is the value it held, not that number rounded (123° for 123.4°).
-    const next = result.value === Number(start.current.number) ? start.current.value : clampNumber(result.value, low, high) / scale;
+    const next = result.value === numberValue(start.current.number) ? start.current.value : clampNumber(result.value, low, high) / scale;
     if (live.current === next || (live.current === null && next === start.current.value)) return;
     live.current = next;
     onValueChange?.(next);
@@ -93,10 +98,14 @@ export function SliderValueField({ text, onTextCommit, value, onValueChange, min
     if (!editing) return;
     const result = readTyped(draft, unit);
     setDraft(null);
-    if (!commit || result.kind !== "number") { putBack(); return; }
+    if (!commit || result.kind !== "number") {
+      putBack();
+      if (commit) onRefuse?.(read(draft).hint);
+      return;
+    }
     const next = clampNumber(result.value, low, high);
     // A value left as it shows commits nothing: its text may round the value it shows (123.4° as 123).
-    if (next === Number(start.current.number)) { putBack(); return; }
+    if (next === numberValue(start.current.number)) { putBack(); return; }
     live.current = null;
     // Committed as typed where it is a plain number in range; a bound it was set to at the field's precision; a
     // converted one ("5 in": 127) to four decimals at most, nothing after the point that says nothing.
@@ -110,7 +119,7 @@ export function SliderValueField({ text, onTextCommit, value, onValueChange, min
   // A step from what is typed (or, where that is no number, from what the field held), Shift's ten of them.
   const stepBy = (direction, shift) => {
     const result = readTyped(draft, unit);
-    const from = result.kind === "number" ? result.value : Number(start.current.number) || 0;
+    const from = result.kind === "number" ? result.value : numberValue(start.current.number) || 0;
     const next = clampNumber(from + direction * shownStep * (shift ? 10 : 1), low, high);
     const typed = formatNumber(next, decimals);
     setDraft(typed);
@@ -179,12 +188,12 @@ export function SliderValueField({ text, onTextCommit, value, onValueChange, min
       }} />
     {unit ? <span aria-hidden="true" className="pointer-events-none shrink-0 text-muted-foreground" data-slider-field-unit="">{unit}</span> : null}
   </div>;
-  const hint = state?.hint || "";
+  const hint = editing ? state.hint : message;
   return <TooltipProvider delayDuration={0}>
     <Tooltip open={Boolean(hint)}>
       <TooltipTrigger asChild>{field}</TooltipTrigger>
       {hint ? <TooltipContent side="bottom" align="end" sideOffset={4} className="pointer-events-none" data-slider-field-hint=""
-        data-hint-kind={state.kind === "number" ? "range" : state.kind}>{hint}</TooltipContent> : null}
+        data-hint-kind={!editing ? "refused" : state.kind === "number" ? "range" : state.kind}>{hint}</TooltipContent> : null}
     </Tooltip>
   </TooltipProvider>;
 }

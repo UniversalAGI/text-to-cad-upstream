@@ -703,6 +703,7 @@ export default {
   "field.number": "请输入数字",
   "field.numberBetween": "请输入数字（{min}–{max}）",
   "field.unknownUnit": "未知单位：{unit}",
+  "field.decimalPoint": "小数请用小数点（.）",
   "position.title": "关节",
   "position.controls": "关节控件",
   "position.sliderValue": "{name}滑块的值",
