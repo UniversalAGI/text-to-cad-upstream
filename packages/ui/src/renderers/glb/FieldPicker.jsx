@@ -24,10 +24,8 @@ const CHOSEN = "data-[state=checked]:bg-accent/60 data-[state=checked]:before:ab
 export const NO_FIELD = "";
 /** The section's id in the file sidebar, the only one a field result's panel has. */
 export const FIELD_RESULT_PANEL_ID = "results";
-// The panel's settings row (`PanelSelectRow`'s): the label and its dropdown each half the row, the label never cut (its
-// words fit the panel's narrowest), the dropdown's value cut first where it is long.
-const ROW_COLUMNS = "grid-cols-[minmax(max-content,1fr)_minmax(0,1fr)]";
-const SETTINGS_ROW_CLASS = `grid h-control min-w-0 ${ROW_COLUMNS} items-center gap-2`;
+// The panel's settings row, as `PanelSelectRow` draws it: the label never cut, the dropdown at least half the row.
+const SETTINGS_ROW_CLASS = "grid h-control min-w-0 grid-cols-[minmax(max-content,1fr)_minmax(50%,max-content)] items-center gap-2";
 
 /**
  * A field result's field, as on UniversalAGI's platform: a settings row of the file sidebar, "Field" and its dropdown
@@ -146,10 +144,10 @@ export function FieldResultSection({ groups, value, onField, bar, map, onMap, vi
       <FieldPicker groups={groups} value={value} onChange={onField} />
       {bar && shown ? <ColourBar {...bar} inline /> : null}
       {bar ? <>
-        <PanelSelectRow label={t("fea.colourMap")} value={map} onChange={onMap} className={ROW_COLUMNS}
+        <PanelSelectRow label={t("fea.colourMap")} value={map} onChange={onMap}
           options={COLOUR_MAPS.map((entry) => ({ value: entry.id, label: entry.label, Icon: SWATCHES[entry.id] }))}
           triggerProps={{ "data-colour-map-picker": "" }} />
-        <PanelSelectRow label={t("fea.surfaceView")} value={view} onChange={onView} className={ROW_COLUMNS} rowProps={{ "data-surface-view": view }}
+        <PanelSelectRow label={t("fea.surfaceView")} value={view} onChange={onView} rowProps={{ "data-surface-view": view }}
           options={SURFACE_VIEWS.map((id) => ({ value: id, label: t(SURFACE_VIEW_WORDS[id][0]) }))}
           optionProps={(option) => ({ title: t(SURFACE_VIEW_WORDS[option.value][1]), "data-surface-view-option": option.value })} />
       </> : null}

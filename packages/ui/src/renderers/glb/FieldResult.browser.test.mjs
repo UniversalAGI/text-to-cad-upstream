@@ -724,7 +724,7 @@ test('the surface view changes the picture of cell data: As computed draws each 
 
 // The panel at its narrowest (`MIN_PANEL_WIDTH`, 200 px): every label of Results whole, in each language.
 for (const locale of ['en', 'ja', 'ko', 'zh-CN', 'zh-TW']) {
-  test(`at the panel's narrowest, 200 px, in ${locale}, no label of Results is cut`, async (t) => {
+  test(`at the panel's narrowest, 200 px, in ${locale}, no label of Results is cut and no control runs past its edge`, async (t) => {
     const { page, errors, pane } = await open(t, 'fields.glb', null, 'light', { locale });
     await pane.locator('[data-colour-bar]').waitFor();
     const grip = pane.locator('[data-flat-panel] [role="separator"]').first();
@@ -738,6 +738,13 @@ for (const locale of ['en', 'ja', 'ko', 'zh-CN', 'zh-TW']) {
     const cut = await pane.locator('[data-field-result]').evaluate((section) => [...section.querySelectorAll('[data-field-label], [data-fea-field], [data-fea-range-reset]')]
       .filter((label) => label.scrollWidth > label.clientWidth).map((label) => `${label.textContent} (${label.scrollWidth} > ${label.clientWidth})`));
     assert.deepEqual(cut, []);
+    // Nor does a control run past the section's edge: each row ends where the bar does.
+    const over = await pane.locator('[data-field-result]').evaluate((section) => {
+      const edge = section.getBoundingClientRect().right;
+      return [...section.querySelectorAll('button, [data-colour-bar]')].filter((element) => element.getBoundingClientRect().right > edge + 0.5)
+        .map((element) => `${element.getAttribute('aria-label') || element.textContent} (${element.getBoundingClientRect().right} > ${edge})`);
+    });
+    assert.deepEqual(over, []);
     assert.deepEqual(errors, []);
   });
 }
