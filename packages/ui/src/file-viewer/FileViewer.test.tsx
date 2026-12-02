@@ -770,12 +770,14 @@ it('keeps the view on screen, mounted, while a file its renderer takes in place 
   const slow = { ...host, files: { id: 'slow', stat: (path: string) => new Promise(resolve => {
     const read = () => resolve({ path, name: path.split('/').pop()!, kind: 'file', extension: 'glb', size: 1 });
     if (path === '/runs/a.glb') read(); else answer = read; }) } };
+  // The renderer's module, one component however often it is loaded, as an import is.
+  const View = ({ file, data }: { file: { path: string }; data: string }) => {
+    React.useEffect(() => { mounts += 1; }, []);
+    return <p>{`${file.path} as ${data}`}</p>;
+  };
   const run = defineFileRenderer({ id: 'run', priority: 1, matches: () => true, prepare: async ({ file }) => ({ data: file.name }),
     continues: (from, to) => from.path.startsWith('/runs/') && to.startsWith('/runs/'),
-    load: async () => ({ default: ({ file, data }: { file: { path: string }; data: string }) => {
-      React.useEffect(() => { mounts += 1; }, []);
-      return <p>{`${file.path} as ${data}`}</p>;
-    } }) });
+    load: async () => ({ default: View }) });
   const show = (file: string) => <FileViewer file={file} host={slow as any} renderers={[run]} state={{}} onStateChange={() => {}} />;
   const view = render(show('/runs/a.glb'));
   await screen.findByText('/runs/a.glb as a.glb');
