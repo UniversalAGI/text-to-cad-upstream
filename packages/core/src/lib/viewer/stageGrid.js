@@ -163,7 +163,8 @@ export function gridScreenMap({ projection, view, viewport, floorZ = 0, minorSte
       return null;
     }
   } else {
-    const eyeZ = -(v[2] * v[12] + v[6] * v[13] + v[10] * v[14]);
+    // The eye is -R^T t, so its height uses the view matrix's third column of rotation (v[8..10], column-major).
+    const eyeZ = -(v[8] * v[12] + v[9] * v[13] + v[10] * v[14]);
     if (!(Math.abs(eyeZ - floorZ) > EDGE_ON * Math.max(1, Math.hypot(v[12], v[13], v[14])))) {
       return null;
     }

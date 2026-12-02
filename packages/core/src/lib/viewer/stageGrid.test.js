@@ -229,6 +229,33 @@ test("the grid falls back to the sheet's own position where the floor is edge-on
   assert.deepEqual(gridMapFor(away, new THREE.Vector4(0, 0, 800, 800), 0)?.anchor, [0, 0]);
 });
 
+// A tilted perspective view from (0, -20, 7) at (0, 0, `lookAtZ`): the eye's height is 7 whichever way it looks.
+function tiltedPerspective(lookAtZ) {
+  const camera = new THREE.PerspectiveCamera(35, 16 / 9, 0.1, 500);
+  camera.up.set(0, 0, 1);
+  camera.position.set(0, -20, 7);
+  camera.lookAt(0, 0, lookAtZ);
+  return camera;
+}
+
+test("a tilted perspective view with its eye in a raised floor has no map, and one above it has", () => {
+  const viewport = new THREE.Vector4(0, 0, 1280, 720);
+  const camera = tiltedPerspective(-3);
+  assert.equal(gridMapFor(camera, viewport, 7), null, "the eye in the floor is edge-on");
+  assert.ok(gridMapFor(camera, viewport, 0), "the eye 7 above a floor at 0 is not");
+});
+
+test("the eye's height is the camera's position, not the view matrix's third row applied to it", () => {
+  const viewport = new THREE.Vector4(0, 0, 1280, 720);
+  const camera = tiltedPerspective(5);
+  camera.updateMatrixWorld(true);
+  const v = camera.matrixWorldInverse.elements;
+  // What the third row of the view matrix times its translation comes to: -2.9 here, not the eye's 7.
+  const notTheEyeHeight = -(v[2] * v[12] + v[6] * v[13] + v[10] * v[14]);
+  assert.ok(Math.abs(notTheEyeHeight - 7) > 9, `${notTheEyeHeight}`);
+  assert.ok(gridMapFor(camera, viewport, notTheEyeHeight), "a floor at that height is well below the eye, not edge-on");
+});
+
 test("each draw gives the grid's shader its map for that camera and viewport", () => {
   const grid = createGridMesh(THREE, { ...buildGridConfig(3110, VIEWER_SCENE_SCALE.CAD), ...style });
   grid.updateMatrixWorld(true);

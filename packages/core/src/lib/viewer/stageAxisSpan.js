@@ -16,10 +16,9 @@ const PARALLEL = 1e-9;
  */
 export function createAxisSpan(THREE) {
   const clipFromWorld = new THREE.Matrix4();
-  const worldFromView = new THREE.Matrix4();
 
   return function visibleAxisSpan(camera, x, y, lowest, highest) {
-    clipFromWorld.multiplyMatrices(camera.projectionMatrix, worldFromView.copy(camera.matrixWorld).invert());
+    clipFromWorld.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const e = clipFromWorld.elements;
     let low = lowest;
     let high = highest;
