@@ -185,7 +185,9 @@ test('a pin keeps its number for its life: removing pin 2 leaves pins 1 and 3, o
   await row.locator('[aria-label^="Reading 2: "]').waitFor({ state: 'detached' });
   assert.deepEqual(await row.locator('[aria-label^="Reading "]').evaluateAll(chips => chips.map(chip => chip.getAttribute('aria-label').split(':')[0])),
     ['Reading 1', 'Reading 3'], 'pin 3 is still 3');
-  // A new pin takes a number not given before.
+  // A new pin takes a number not given before (the pointer first off the chips, so no chip's card stands over the bar).
+  await page.mouse.move(1, 1);
+  await page.locator('[data-quick-edit-ref-card]').waitFor({ state: 'detached' });
   await pinAt(page, pane, 0.35);
   await row.locator('[aria-label^="Reading 4: "]').waitFor();
   assert.deepEqual(errors, []);
