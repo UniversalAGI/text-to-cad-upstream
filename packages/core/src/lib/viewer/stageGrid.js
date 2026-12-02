@@ -116,6 +116,95 @@ export function buildGridConfig(radius, sceneScaleMode, floorSettings = {}) {
   };
 }
 
+// How near edge-on the floor may be and still have a map (`gridScreenMap`).
+const EDGE_ON = 1e-4;
+
+// `value` within its cell of `step`, from the nearest line: between -step/2 and step/2.
+function fromNearestLine(value, step) {
+  return value - Math.round(value / step) * step;
+}
+
+// The inverse of a 3x3 matrix given by its rows, as rows, or null where it has none.
+function invert3([a, b, c, d, e, f, g, h, i]) {
+  const A = e * i - f * h, B = f * g - d * i, C = d * h - e * g;
+  const det = a * A + b * B + c * C;
+  if (!Number.isFinite(det) || det === 0) {
+    return null;
+  }
+  return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map(value => value / det);
+}
+
+/**
+ * The map from a pixel to the floor for one draw, for the grid's shader: with `screenToPlane` (a
+ * 3x3 matrix by rows) and `p` the pixel's offset from `viewCentre` in drawing-buffer pixels,
+ * `screenToPlane * [p.x, p.y, 1]` divided by its third part is the floor point under the pixel as
+ * an offset from `anchor`, the floor point at the view's centre. `anchorMinor` and `anchorMajor`
+ * are `anchor` from its nearest minor and major line. Null where the floor is edge-on to the view
+ * and has no such map; the shader then uses the sheet's own interpolated position.
+ *
+ * It is worked out here in JavaScript's double precision and the shader only adds small offsets,
+ * so the lines stay straight however small the view: the shader's single precision is spent on
+ * the view's width, not on the sheet's. `projection` and `view` are the camera's matrices as
+ * three.js keeps them (column-major, 16 numbers), `viewport` its `{ x, y, z: width, w: height }`
+ * in drawing-buffer pixels, and `floorZ` the grid's height.
+ */
+export function gridScreenMap({ projection, view, viewport, floorZ = 0, minorStep = 1, majorStep = 1 }) {
+  const width = viewport?.z, height = viewport?.w;
+  if (!(width > 0) || !(height > 0)) {
+    return null;
+  }
+  const p = projection, v = view;
+  // Edge-on, the floor has no place under a pixel and its map would be rounding alone. Parallel
+  // views are edge-on by their direction; the shader has faded the grid out long before this, at
+  // a hundredth. A view in perspective is edge-on only with the eye in the floor itself.
+  if (p[15] !== 0) {
+    if (!(Math.abs(v[10]) > EDGE_ON * Math.hypot(v[2], v[6], v[10]))) {
+      return null;
+    }
+  } else {
+    const eyeZ = -(v[2] * v[12] + v[6] * v[13] + v[10] * v[14]);
+    if (!(Math.abs(eyeZ - floorZ) > EDGE_ON * Math.max(1, Math.hypot(v[12], v[13], v[14])))) {
+      return null;
+    }
+  }
+  // Rows x, y and w of projection * view: all the floor's place on screen needs.
+  const row = r => [0, 1, 2, 3].map(c => p[r] * v[c * 4] + p[r + 4] * v[c * 4 + 1] + p[r + 8] * v[c * 4 + 2] + p[r + 12] * v[c * 4 + 3]);
+  const rows = [row(0), row(1), row(3)];
+  // The floor point `at + (u, v)` on screen, as [x, y, w] before the divide, is `toClip(at) * [u, v, 1]`.
+  const toClip = at => rows.flatMap(r => [r[0], r[1], r[0] * at[0] + r[1] * at[1] + r[2] * floorZ + r[3]]);
+  // The floor point at the view's centre, where the eye's own line meets the floor in front of it;
+  // the origin where it does not (a view along the floor or away from it).
+  let anchor = [0, 0];
+  const fromOrigin = invert3(toClip(anchor));
+  if (!fromOrigin) {
+    return null;
+  }
+  const centre = [fromOrigin[2] / fromOrigin[8], fromOrigin[5] / fromOrigin[8]];
+  const centreW = rows[2][0] * centre[0] + rows[2][1] * centre[1] + rows[2][2] * floorZ + rows[2][3];
+  if (centre.every(Number.isFinite) && centreW > 0) {
+    anchor = centre;
+  }
+  const fromClip = invert3(toClip(anchor));
+  if (!fromClip) {
+    return null;
+  }
+  // A pixel's offset from the centre to x and y of the device's square, then to the floor.
+  const sx = 2 / width, sy = 2 / height;
+  const map = [fromClip[0] * sx, fromClip[1] * sy, fromClip[2], fromClip[3] * sx, fromClip[4] * sy, fromClip[5], fromClip[6] * sx, fromClip[7] * sy, fromClip[8]];
+  // Only the ratio to the third part matters: scaled so that part is 1 at the centre.
+  const scale = map[8];
+  if (!Number.isFinite(scale) || scale === 0) {
+    return null;
+  }
+  return {
+    screenToPlane: map.map(value => value / scale),
+    viewCentre: [viewport.x + width / 2, viewport.y + height / 2],
+    anchor,
+    anchorMinor: anchor.map(value => fromNearestLine(value, minorStep)),
+    anchorMajor: anchor.map(value => fromNearestLine(value, majorStep))
+  };
+}
+
 const GRID_VERTEX_SHADER = /* glsl */ `
 #include <common>
 #include <logdepthbuf_pars_vertex>
@@ -139,12 +228,20 @@ uniform float minorStep;
 uniform float majorStep;
 uniform float fadeStart;
 uniform float fadeEnd;
+uniform float screenMapped;
+uniform mat3 screenToPlane;
+uniform vec2 viewCentre;
+uniform vec2 planeAnchor;
+uniform vec2 anchorMinor;
+uniform vec2 anchorMajor;
 varying vec3 vWorld;
 
-// Lines every cell of \`coord\`; each direction fades out as its cells crowd under \`crowd\` pixels.
-float gridLines(vec2 coord, float width, float crowd) {
-  vec2 cellsPerPixel = max(fwidth(coord), vec2(1e-7));
-  vec2 dist = abs(fract(coord - 0.5) - 0.5) / cellsPerPixel;
+// Lines every cell of \`coord\`, which moves \`cellsPerPixel\` across a pixel; each direction fades
+// out as its cells crowd under \`crowd\` pixels.
+float gridLines(vec2 coord, vec2 cellsPerPixel, float width, float crowd) {
+  // From the nearest line. Taken off the line's own number, not through a half-cell shift, which
+  // would round a place a ten-millionth of a cell from its line onto it.
+  vec2 dist = abs(coord - floor(coord + 0.5)) / cellsPerPixel;
   vec2 cellPixels = 1.0 / cellsPerPixel;
   vec2 keep = smoothstep(vec2(crowd), vec2(crowd * 2.5), cellPixels);
   // A box filtered by the pixel: a line thinner than a pixel is fainter rather than broken.
@@ -154,11 +251,29 @@ float gridLines(vec2 coord, float width, float crowd) {
 
 void main() {
   #include <logdepthbuf_fragment>
+  // Where this pixel is on the floor. A position interpolated across the whole sheet keeps only
+  // the sheet's precision (a few thousandths of a model unit on a sheet tens of metres wide), so a
+  // view a fraction of a unit across drew the lines stepped. \`screenToPlane\` (\`gridScreenMap\`)
+  // gives it from the pixel instead, as a small offset \`rel\` from the floor point at the view's
+  // centre, and the lines are found from that offset: \`anchorMinor\` and \`anchorMajor\` are that
+  // centre point's own place within its cell, worked out in full precision.
   vec2 plane = vWorld.xy;
-  float minor = gridLines(plane / minorStep, ${MINOR_WIDTH.toFixed(2)}, ${MINOR_CROWD.toFixed(2)});
-  float major = gridLines(plane / majorStep, ${MAJOR_WIDTH.toFixed(2)}, ${MAJOR_CROWD.toFixed(2)});
+  vec2 rel = plane;
+  vec2 minorAt = plane;
+  vec2 majorAt = plane;
+  if (screenMapped > 0.5) {
+    vec3 onPlane = screenToPlane * vec3(gl_FragCoord.xy - viewCentre, 1.0);
+    rel = onPlane.xy / onPlane.z;
+    plane = planeAnchor + rel;
+    minorAt = anchorMinor + rel;
+    majorAt = anchorMajor + rel;
+  }
+  // A pixel's size on the floor, from the offset: it stays smooth where a place far from the
+  // origin or from a line is rounded.
+  vec2 unitsPerPixel = max(fwidth(rel), vec2(1e-7));
+  float minor = gridLines(minorAt / minorStep, unitsPerPixel / minorStep, ${MINOR_WIDTH.toFixed(2)}, ${MINOR_CROWD.toFixed(2)});
+  float major = gridLines(majorAt / majorStep, unitsPerPixel / majorStep, ${MAJOR_WIDTH.toFixed(2)}, ${MAJOR_CROWD.toFixed(2)});
   // The axes: X runs along y = 0, Y along x = 0. They fade where the majors crowd, never smear.
-  vec2 unitsPerPixel = max(fwidth(plane), vec2(1e-7));
   vec2 axisDistance = abs(plane.yx) / unitsPerPixel.yx;
   vec2 axisKeep = smoothstep(vec2(2.0), vec2(8.0), vec2(majorStep) / unitsPerPixel.yx);
   float halfAxis = 0.5 * ${AXIS_WIDTH.toFixed(2)} + 0.5;
@@ -207,7 +322,13 @@ export function createGridMesh(THREE, config) {
       minorStep: { value: 1 },
       majorStep: { value: 10 },
       fadeStart: { value: 0 },
-      fadeEnd: { value: 1 }
+      fadeEnd: { value: 1 },
+      screenMapped: { value: 0 },
+      screenToPlane: { value: new THREE.Matrix3() },
+      viewCentre: { value: new THREE.Vector2() },
+      planeAnchor: { value: new THREE.Vector2() },
+      anchorMinor: { value: new THREE.Vector2() },
+      anchorMajor: { value: new THREE.Vector2() }
     },
     vertexShader: GRID_VERTEX_SHADER,
     fragmentShader: GRID_FRAGMENT_SHADER,
@@ -225,6 +346,30 @@ export function createGridMesh(THREE, config) {
   mesh.userData.cadGrid = true;
   // Scene furniture: never what a pick lands on.
   mesh.raycast = () => {};
+  // The pixel-to-floor map is the camera's and the viewport's, so it is made for each draw.
+  const viewport = new THREE.Vector4();
+  mesh.onBeforeRender = (renderer, _scene, camera) => {
+    const { uniforms } = material;
+    const map = typeof renderer?.getCurrentViewport === "function" && camera
+      ? gridScreenMap({
+          projection: camera.projectionMatrix.elements,
+          view: camera.matrixWorldInverse.elements,
+          viewport: renderer.getCurrentViewport(viewport),
+          floorZ: mesh.matrixWorld.elements[14],
+          minorStep: uniforms.minorStep.value,
+          majorStep: uniforms.majorStep.value
+        })
+      : null;
+    uniforms.screenMapped.value = map ? 1 : 0;
+    if (map) {
+      uniforms.screenToPlane.value.set(...map.screenToPlane);
+      uniforms.viewCentre.value.set(...map.viewCentre);
+      uniforms.planeAnchor.value.set(...map.anchor);
+      uniforms.anchorMinor.value.set(...map.anchorMinor);
+      uniforms.anchorMajor.value.set(...map.anchorMajor);
+    }
+    material.uniformsNeedUpdate = true;
+  };
   updateGridMesh(mesh, config);
   return mesh;
 }
