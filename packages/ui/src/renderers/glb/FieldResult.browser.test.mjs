@@ -10,13 +10,14 @@ import { PNG } from 'pngjs';
 
 // A field result end to end in a real browser (`fieldResult.js`, `useFieldResult.jsx`), as UniversalAGI's platform shows
 // one: a simulation result converter's real quick look of a body's surface fields (`surface-fields.result.glb`,
-// `fieldResult.test.ts` says what it holds) opens on Results, the file sidebar's first tab: the field's dropdown (its
+// `fieldResult.test.ts` says what it holds) opens on Results, the file sidebar's one section: the field's dropdown (its
 // grouped list), the colour bar (the field and its units, the range's ends), the colour scheme and the surface view.
 // Picking a field, Geometry, another colour map or the other surface view recolours the part and the bar; a field
 // opens over the platform's range (2% to 95% of its values) between two handles, dragged, moved by their keys or set by
 // typing an end, the part recolouring over the range set, every entry not applied saying why, and Reset setting the
 // data's own range. The bar is drawn in one place at a time: in Results while it is on screen; over the view's foot,
-// the bar alone, while it is not (the Model tab in front, the panel closed or collapsed, Preview).
+// the bar alone, while it is not (the panel closed or collapsed, Preview). Results is the panel's one section, no tab
+// strip; a file of more than one layer lists them under its settings, each picked or hidden from its row.
 // A real stress result (`cantilever.result.glb`) keeps Study, its own colours and a bar
 // without a dropdown, just above Quick Edit's bar.
 const FIXTURES = new URL('./__tests__/', import.meta.url);
@@ -25,6 +26,23 @@ const FILES = {
   'stress.glb': readFileSync(new URL('cantilever.result.glb', FIXTURES)),
 };
 FILES['cells.glb'] = cellData(FILES['fields.glb']);
+FILES['layers.glb'] = twoLayers(FILES['fields.glb']);
+
+// The fixture with a second layer, `slice`, beside its `surface` under the source file's node: the same mesh and fields
+// (its accessors shared), moved clear of the first along y, as a converter writes a surface and a slice of one result.
+function twoLayers(glb) {
+  const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString());
+  const binChunk = glb.subarray(20 + glb.readUInt32LE(12));
+  json.meshes.push({ ...structuredClone(json.meshes[0]), name: 'slice' });
+  json.nodes.push({ name: 'slice', mesh: json.meshes.length - 1, translation: [0, 1.4, 0] });
+  json.nodes.find((node) => node.children).children.push(json.nodes.length - 1);
+  const text = Buffer.from(JSON.stringify(json));
+  const jsonChunk = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
+  const head = Buffer.alloc(20);
+  head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(12 + 8 + jsonChunk.length + binChunk.length, 8);
+  head.writeUInt32LE(jsonChunk.length, 12); head.writeUInt32LE(0x4e4f534a, 16);
+  return Buffer.concat([head, jsonChunk, binChunk]);
+}
 
 // The fixture's Pressure as a converter writes cell data: each triangle its own three corners, all at one value (the
 // mean of its stored corners), so Smooth (the values averaged where triangles meet) and As computed (each triangle
@@ -203,16 +221,22 @@ async function barAlone(pane) {
   assert.deepEqual(inside, [0]);
   for (const control of [picker(pane), colours(pane), surface(pane)]) assert.equal(await control.isVisible(), false);
 }
-const tab = (pane, name) => pane.getByRole('tab', { name, exact: true });
+// The pointer off the part and the panel: the view's top right corner, so no hover marks the picture.
+const clear = async (page, pane) => {
+  const box = await pane.locator('[aria-busy="false"] > div > canvas').first().boundingBox();
+  await page.mouse.move(box.x + box.width - 8, box.y + 8);
+};
+// Results, the panel's one section; the panel's own Hide panel and Show panel.
+const results = pane => pane.locator('[data-flat-panel-section="results"]');
+const panelButton = (pane, name) => pane.getByRole('button', { name: new RegExp(`^${name}`) }).first();
 
 test('a field result opens on Results in Jet on the field it was painted with: the dropdown, then the bar naming it with its units and the platform\'s range between its handles, then the scheme and the surface view; nothing floats', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
-  // (a) Results open, its first tab: the bar in it, none over the view.
+  // (a) The panel open on Results, its one section: the bar in it, none over the view.
   await barIn(page, pane, 'section');
-  assert.equal(await tab(pane, 'Results').getAttribute('aria-selected'), 'true');
-  assert.equal(await pane.getByRole('tabpanel', { name: 'Results' }).getByRole('group', { name: 'Pressure colour bar' }).count(), 1);
+  assert.equal(await results(pane).getByRole('group', { name: 'Pressure colour bar' }).count(), 1);
   // The platform's range: from the value 2% of the field's values lie below (here its least: its lowest 2% hold it) to
   // the one 95% lie below, about 178.5 Pa; each end under its handle.
   const [low, high] = await handles(bar, 'Pressure');
@@ -560,27 +584,74 @@ test('a stress result\'s colour bar takes a typed range too, through the same ba
 
 // The bar is drawn in exactly one place at a time: in Results while Results is on screen, over the view's foot (the bar
 // alone, as a stress result's) wherever it is not.
-test('with the Model tab in front the bar floats over the view\'s foot, the bar alone, above Quick Edit; Results puts it back in the section', async (t) => {
+test('a result of one layer: the panel is Results alone, its name the heading, no tab strip, no Model tab, no search and no layer list', async (t) => {
+  const { page, errors, pane } = await open(t, 'fields.glb');
+  await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
+  const panel = pane.locator('[data-flat-panel]');
+  assert.deepEqual(await panel.locator('[data-flat-panel-section]').evaluateAll((all) => all.map((section) => section.getAttribute('data-flat-panel-section'))), ['results']);
+  assert.equal(await panel.getByRole('tab').count(), 0);
+  assert.equal(await panel.getByRole('tablist').count(), 0);
+  assert.equal(await panel.getByText('Model', { exact: true }).count(), 0);
+  assert.equal(await panel.locator('[data-flat-panel-heading]').textContent(), 'Results');
+  assert.equal(await panel.locator('[data-flat-panel-search-open]').count(), 0);
+  assert.equal(await pane.locator('[data-field-layers]').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test('a result of two layers lists both under Results\' settings, not the file\'s group; hiding one hides it in the picture, its name picks it', async (t) => {
+  const { page, errors, pane } = await open(t, 'layers.glb');
+  await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
+  const layers = pane.locator('[data-flat-panel] [data-field-layers]');
+  assert.equal(await layers.getByText('Layers', { exact: true }).count(), 1);
+  assert.deepEqual(await layers.locator('[data-field-layer]').evaluateAll((rows) => rows.map((row) => row.textContent.trim())), ['surface', 'slice']);
+  assert.equal(await pane.locator('[data-flat-panel]').getByText('surface-fields.vtp', { exact: true }).count(), 0);
+  // Under the controls, in the same section.
+  assert.equal(await results(pane).locator('[data-field-layers]').count(), 1);
+  const [controls, list] = [await surface(pane).boundingBox(), await layers.boundingBox()];
+  assert.ok(list.y >= controls.y + controls.height, 'under the controls');
+
+  await clear(page, pane);
+  await page.waitForTimeout(300);
+  const both = await capture(page);
+  await layers.locator('[data-field-layer]').nth(1).hover();
+  await pane.getByRole('button', { name: 'Hide slice' }).click();
+  await clear(page, pane);
+  await page.waitForTimeout(300);
+  const one = await capture(page);
+  assert.equal(await layers.locator('[data-field-layer-hidden]').count(), 1);
+  assert.ok(differing(both, one) / (both.width * both.height) > 0.01, 'the slice is gone from the picture');
+  await pane.getByRole('button', { name: 'Reveal slice' }).click();
+  await clear(page, pane);
+  await page.waitForTimeout(300);
+  assert.ok(differing(both, await capture(page)) / (both.width * both.height) < 0.002, 'back as it was');
+
+  const name = pane.getByRole('button', { name: 'Select slice' });
+  await name.click();
+  assert.equal(await name.getAttribute('aria-pressed'), 'true');
+  assert.equal(await pane.getByRole('button', { name: 'Select surface' }).getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(errors, []);
+});
+
+test('with the panel closed by the person the bar floats over the view\'s foot, the bar alone, above Quick Edit; Show panel puts it back in Results', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   await barIn(page, pane, 'section');
-  await tab(pane, 'Model').click();
+  await panelButton(pane, 'Hide panel').click();
   await barIn(page, pane, 'floating');
   await barAlone(pane);
   const [box, quickEdit] = [await pane.getByRole('group', { name: 'Pressure colour bar' }).boundingBox(), await pane.locator('[data-quick-edit]').boundingBox()];
   assert.ok(box.y + box.height <= quickEdit.y, 'above Quick Edit');
-  await tab(pane, 'Results').click();
+  await panelButton(pane, 'Show panel').click();
   await barIn(page, pane, 'section');
   assert.deepEqual(errors, []);
 });
 
-test('in a view under the width the panel opens in, the bar floats, the bar alone; Show panel and Results put it in the section and nothing floats', async (t) => {
+test('in a view under the width the panel opens in, the bar floats, the bar alone; Show panel puts it in Results and nothing floats', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb', null, 'light', { width: 700 });
   await pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   await barIn(page, pane, 'floating');
   await barAlone(pane);
-  await pane.getByRole('button', { name: /^Show panel/ }).click();
-  await tab(pane, 'Results').click();
+  await panelButton(pane, 'Show panel').click();
   await barIn(page, pane, 'section');
   assert.deepEqual(errors, []);
 });
@@ -616,8 +687,8 @@ test('the range is one: set by a handle or a typed end in either place, the othe
   assert.equal(set[0], -100);
   const inSection = await barText(bar);
   const recoloured = await changedFrom(page, rest);
-  // Floating, with the Model tab in front: the same range, which its own handle and end then change.
-  await tab(pane, 'Model').click();
+  // Floating, the panel closed: the same range, which its own handle and end then change.
+  await panelButton(pane, 'Hide panel').click();
   await barIn(page, pane, 'floating');
   assert.deepEqual([await ends(), await barText(bar)], [set, inSection]);
   await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure high end' }), '100');
@@ -628,7 +699,7 @@ test('the range is one: set by a handle or a typed end in either place, the othe
   const floatingText = await barText(bar);
   assert.ok(share(recoloured, await changedFrom(page, recoloured)) > 0.005, 'the part recoloured from the floating bar');
   // Back in Results: what the floating bar set.
-  await tab(pane, 'Results').click();
+  await panelButton(pane, 'Show panel').click();
   await barIn(page, pane, 'section');
   assert.deepEqual([await ends(), await barText(bar)], [moved, floatingText]);
   assert.deepEqual(errors, []);

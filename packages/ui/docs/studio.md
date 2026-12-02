@@ -166,11 +166,15 @@ mesh each, every mesh with every field. `shown` in its extras says what its colo
 fields, their values and recolouring by one are the FEA viewer's own, shared (`fieldResult.js`). It is shown as
 UniversalAGI's platform shows a result:
 
-- **The view** is a plain GLB's (`GlbRenderer.jsx`), its tools and its Model tab included, with the FEA viewer's chunk
-  loaded for it (`glb/useFieldResult.jsx`). **Results** is the panel's first tab, the one the file opens on
-  (`FieldResultSection` in `glb/FieldPicker.jsx`): the field, then the colour bar, then the colour scheme and the
-  surface view, each a settings row of the panel (`PanelSelectRow`) whose label is never cut, at the panel's narrowest
-  in every language.
+- **The view** is a plain GLB's (`GlbRenderer.jsx`), its tools included, with the FEA viewer's chunk loaded for it
+  (`glb/useFieldResult.jsx`). Its panel is **Results** alone, no Model tab and no tab strip, its name the panel's
+  heading (`FieldResultSection` in `glb/FieldPicker.jsx`): the field, then the colour bar, then the colour scheme and
+  the surface view, each a settings row of the panel (`PanelSelectRow`) whose label is never cut, at the panel's
+  narrowest in every language.
+- **Layers**: a file of more than one layer (a surface and its slices, a mesh each) lists them under those rows, under
+  the heading Layers, a tree row each (`FieldLayers`, the eye `glb/RowEye.jsx`): the layer's name, as the file's node
+  tree names it, picks it; its eye hides it, in the view and in Preview's. The source file's own node is not a row,
+  and a file of one layer lists none.
 - **Colour maps** (`glb/colourMaps.js`): the platform's Jet, Seismic and Viridis, each also reversed (starred), picked
   in Results' **Colours** row, each with its swatch. A field result opens in Jet, recoloured from its values (the file's
   texture is only its first paint); a value below the range drawn takes the map's first colour, one above it its last.
@@ -182,9 +186,9 @@ UniversalAGI's platform shows a result:
   platform's `LOW_PERCENTILE` and `HIGH_PERCENTILE` and its 1024-bin histogram), so the handles stand inside the bar
   at rest and the part past them is in the map's end colours, as the bar is; Reset sets the data's own range. A
   stress result's bar is the same body, in its own ramp, floating.
-- **One place at a time.** The bar is in Results while Results is on screen: the panel open, not put away for Preview,
-  and Results the tab in front (`useFlatPanelSection`). Wherever it is not (the panel closed, or collapsed in a view
-  too narrow for it, the Model tab in front, Preview), the same bar floats at the view's foot, just above Quick Edit's
+- **One place at a time.** The bar is in Results while Results is on screen: the panel open and not put away for
+  Preview (`useFlatPanelSection`). Wherever it is not (the panel closed, or collapsed in a view too narrow for it,
+  Preview), the same bar floats at the view's foot, just above Quick Edit's
   bar, in a stress result's place: the bar alone, with no field, scheme or surface view; in Preview over Preview's view
   only, one playbar up while a routine plays. One range: a handle or an end set in either place is the range the other
   shows. The camera frames the part above the floating bar (Framing, above).

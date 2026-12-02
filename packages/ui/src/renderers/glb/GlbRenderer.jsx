@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { MousePointer2 } from "lucide-react";
 import { scenePartCount, viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { useExportView } from "../../export/context.js";
@@ -130,6 +130,13 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
   const fieldBar = fieldResult.floatingBar;
   const previewView = useMemo(() => ({ scene: previewScene, animation: previewAnimation,
     ...(fieldBar ? { overlay: () => fieldBar(Boolean(previewAnimation)) } : {}) }), [previewScene, previewAnimation, fieldBar]);
+  // A field result's layers hidden in the view are hidden in Preview's copy too.
+  const showLayers = fieldResult.showLayers;
+  useEffect(() => {
+    if (!showLayers || !previewScene) return;
+    showLayers(previewScene.object3D);
+    shell.frame.previewViewRef.current?.requestRender?.();
+  }, [showLayers, previewScene, shell.frame.previewViewRef]);
 
   // Export converts the file shown to the other two mesh kinds: its path names it and the bytes on
   // screen (their catalog hash) are its revision; the server refuses a file that has changed since.
@@ -176,12 +183,10 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields }) {
   // of one node has its one row, and one with no node its one row too, the file's, which picks nothing.
   const tree = useMemo(() => (scene ? scene.nodeTree?.length ? scene.nodeTree : [{ id: "file", label: view.file.name, part: null, children: [] }] : null),
     [scene, view.file.name]);
-  // A field result's Results comes first, the tab the file opens on.
-  const sidebar = <>
-    {fieldResult.panel}
-    <SceneTreeSection tree={tree} selection={selection} active={!previewing}
-      onPick={() => { if (shellRef.current?.toolMode !== GLB_TOOL.SELECT) shellRef.current?.selectTool(GLB_TOOL.SELECT); }} />
-  </>;
+  // A field result's panel is its Results alone, its layers listed there: no Model tab.
+  const takeSelect = () => { if (shellRef.current?.toolMode !== GLB_TOOL.SELECT) shellRef.current?.selectTool(GLB_TOOL.SELECT); };
+  const sidebar = fieldResult.panel ? fieldResult.panel({ selection, onPick: takeSelect })
+    : <SceneTreeSection tree={tree} selection={selection} active={!previewing} onPick={takeSelect} />;
   // What is picked, as the frame reads it: the hover tip, and the chips' cards' rows.
   const described = useSceneDescribe(scene);
   const inspect = useSceneInspect({ scene: previewing ? null : scene, selection, describe: described });

@@ -1,31 +1,37 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { readFileView } from "../kit/shell/fileView.js";
+import { sceneNodeName } from "../kit/inspector/studioSceneNames.js";
+import { studioNames } from "../../tab-store/studioNames.js";
 import { DEFAULT_COLOUR_MAP, colourMap } from "./colourMaps.js";
 
 // The file's view of a field result: the field chosen (null: the one it was painted with; "" none, Geometry), the
 // colour map it is drawn in (null: Jet), the surface view (null: the one a result opens in, `fieldSurface.js`) and, by
 // attribute, the range set on the colour bar for each field that has one (`shownRange`).
 const NO_CHOICE = Object.freeze({ field: null, map: null, view: null, ranges: null });
+const NONE_HIDDEN = Object.freeze(new Set());
 
 /**
  * What GlbRenderer needs to show a field result (`fieldResult.js`: a GLB whose meshes carry fields, as a converter of
  * simulation results writes one) with every GLB's tools, as UniversalAGI's platform shows one: every mesh of the file
  * recoloured in the field chosen and the colour map chosen (the platform's, `colourMaps.js`; the file's own texture is
- * only its first paint), and **Results**, the first section of the file sidebar (`FieldResultSection`): the field's
- * dropdown, the colour bar a stress result has (`ColourBar`), the colour scheme and the surface view. The bar is drawn in
- * one place at a time: in Results while that is on screen; wherever it is not (the panel closed or collapsed, another
- * tab in front, Preview), the same bar over the view in a stress result's place (`FeaColourBar`), with no settings, so
- * the colours never show without their scale. The camera frames the model right of the sidebar and above a floating
- * bar. Geometry, no field, draws the part plain with no bar. `fv` is the results viewer's chunk (`feaView.jsx`) for a scene that carries a field result, null
- * for any other GLB, which gets nulls throughout.
+ * only its first paint), and **Results**, the file sidebar's one section (`FieldResultSection`): the field's dropdown,
+ * the colour bar a stress result has (`ColourBar`), the colour scheme, the surface view and, where the file has more than
+ * one, its layers (each mesh's node: its surface, each slice), named as a node is, each picked or hidden from its row.
+ * The bar is drawn in one place at a time: in Results while the panel is on screen; wherever it is not (closed,
+ * collapsed under its width, Preview), the same bar over the view in a stress result's place (`FeaColourBar`), with no
+ * settings, so the colours never show without their scale. The camera frames the model right of the sidebar and above
+ * a floating bar. Geometry, no field, draws the part plain with no bar. `fv` is the results viewer's chunk
+ * (`feaView.jsx`) for a scene that carries a field result, null for any other GLB, which gets nulls throughout.
  *
  * Returns, before the shell: `error` (a field result that does not read: the load's alert, never a plain GLB) and
  * `rendererState` (the field, the map, the surface view and each field's range set on the bar, the renderer's one slice
  * of the file's view, written against the file's fields, so a new result opens on its own); what Probe reads (`probe`,
  * the field chosen on every mesh at the range the bar shows, for the scene's tools; none for Geometry); and what is
- * drawn: `panel`, the sidebar's section, `overlay(viewport)`, the camera's framing, and `floatingBar(raised)`, the
- * bar over the view (one playbar up while Preview plays a routine), null while Results shows it; the renderer draws it
- * over one view at a time. `shellRef` is the renderer's, filled once the shell exists: its frames and its view saves.
+ * drawn: `panel({ selection, onPick })`, the sidebar's section (a layer's row picks through the scene's `selection`,
+ * `onPick` first), `overlay(viewport)`, the camera's framing, `floatingBar(raised)`, the bar over the view (one playbar
+ * up while Preview plays a routine), null while Results shows it, which the renderer draws over one view at a time, and
+ * `showLayers(root)`, which hides the layers hidden in another copy of the scene (Preview's). `shellRef` is the
+ * renderer's, filled once the shell exists: its frames and its view saves.
  */
 export function useFieldResult({ fv, scene, view, shellRef }) {
   const read = useMemo(() => {
@@ -95,11 +101,40 @@ export function useFieldResult({ fv, scene, view, shellRef }) {
   [fv, map, field, low, high, from, to, dataLow, dataHigh, choose]);
   const floatingBar = useMemo(() => (bar && !docked ? (raised) => <fv.FeaColourBar {...bar} raised={raised} /> : null), [fv, bar, docked]);
 
-  if (!result) return { error: read.error, rendererState: null, probe: null, panel: null, overlay: null, floatingBar: null };
+  // The file's layers, a mesh's node each, named as the file's node tree names them (as an engineer reads them in Studio).
+  const studio = useSyncExternalStore(studioNames.subscribe, studioNames.get, studioNames.get);
+  const layers = useMemo(() => {
+    if (!result) return [];
+    const names = new Map();
+    const visit = (nodes) => { for (const node of nodes) { if (node.part) names.set(node.part, node.label); visit(node.children); } };
+    visit(scene?.nodeTree || []);
+    return [...new Set(result.meshes.map((mesh) => mesh.userData.partId).filter(Boolean))].map((part) => {
+      const label = names.get(part) || part;
+      return { part, label: studio ? sceneNodeName(label).name : label };
+    });
+  }, [result, scene, studio]);
+  const [hidden, setHidden] = useState(NONE_HIDDEN);
+  const toggleLayer = useCallback((part) => setHidden((was) => {
+    const next = new Set(was);
+    if (!next.delete(part)) next.add(part);
+    return next;
+  }), []);
+  const showLayers = useCallback((root) => {
+    root?.traverse((object) => { if (object.isMesh && object.userData.partId) object.visible = !hidden.has(object.userData.partId); });
+  }, [hidden]);
+  useEffect(() => {
+    if (!result) return;
+    showLayers(scene.object3D);
+    shellRef.current?.requestRender();
+  }, [result, scene, showLayers, shellRef]);
+
+  if (!result) return { error: read.error, rendererState: null, probe: null, panel: null, overlay: null, floatingBar: null, showLayers: null };
   return {
-    error: null, rendererState, probe, floatingBar,
-    panel: <fv.FieldResultSection groups={groups} value={value} onField={(attribute) => choose({ field: attribute })} bar={bar}
-      map={map.id} onMap={(id) => choose({ map: id })} view={surface} onView={(id) => choose({ view: id })} onShown={setDocked} />,
+    error: null, rendererState, probe, floatingBar, showLayers,
+    panel: ({ selection, onPick }) => <fv.FieldResultSection groups={groups} value={value} onField={(attribute) => choose({ field: attribute })}
+      bar={bar} map={map.id} onMap={(id) => choose({ map: id })} view={surface} onView={(id) => choose({ view: id })} onShown={setDocked}
+      layers={layers.length > 1 ? { layers, hidden, onToggle: toggleLayer, picked: new Set(selection.selected),
+        onPick: (part, event) => { onPick(); selection.select(part, { multiSelect: event.ctrlKey || event.metaKey || event.shiftKey }); } } : null} />,
     overlay: (viewport) => <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />,
   };
 }

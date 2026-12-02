@@ -1,15 +1,18 @@
 import { useLayoutEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Box, ChevronDown } from "lucide-react";
 import { cn } from "@cad/ui/utils";
 import { useI18n } from "@cad/ui/i18n";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
   DropdownMenuTrigger } from "@cad/ui/primitives/dropdown-menu";
 import { FieldLabel } from "@cad/ui/primitives/field-label";
+import { ROW_NAME_UNDER_ACTIONS, TREE_GLYPH_STROKE, TREE_ROW_DENSE_ICON_CLASS, TREE_ROW_NAME_CLASS, TreeRowGlyph, TreeRowHeading, TreeRowLabel,
+  TreeRowSurface } from "@cad/ui/primitives/tree-row";
 import { FLOATING_SURFACE_CLASS } from "../../lib/floatingSurface.js";
 import ToolPanel from "../kit/tools/ToolPanel.jsx";
 import { useFlatPanel, useFlatPanelSection } from "../kit/shell/FlatPanel.jsx";
 import { PANEL_DROPDOWN_CLASS, PanelSelectRow } from "../kit/inspector/panelRows.jsx";
 import { ColourBar } from "./FeaColourBar.jsx";
+import { RowEye } from "./RowEye.jsx";
 import { feaRampGradient } from "./fieldResult.js";
 import { SURFACE_VIEWS } from "./fieldSurface.js";
 import { fieldWord } from "./fea/fields.js";
@@ -19,7 +22,7 @@ import { COLOUR_MAPS } from "./colourMaps.js";
 // The row chosen is tinted and marked at its left edge, as the platform marks it, besides the menu's own check.
 const CHOSEN = "data-[state=checked]:bg-accent/60 data-[state=checked]:before:absolute data-[state=checked]:before:inset-y-1.5 data-[state=checked]:before:left-0 data-[state=checked]:before:w-0.5 data-[state=checked]:before:rounded-full data-[state=checked]:before:bg-primary";
 export const NO_FIELD = "";
-/** The section's id, under which the panel keeps it as a tab. */
+/** The section's id in the file sidebar, the only one a field result's panel has. */
 export const FIELD_RESULT_PANEL_ID = "results";
 // The panel's settings row (`PanelSelectRow`'s): the label and its dropdown each half the row, the label never cut (its
 // words fit the panel's narrowest), the dropdown's value cut first where it is long.
@@ -85,22 +88,53 @@ const SWATCHES = Object.freeze(Object.fromEntries(COLOUR_MAPS.map((map) => [map.
 const SURFACE_VIEW_WORDS = Object.freeze({ smooth: ["fea.surfaceSmooth", "fea.surfaceSmoothHint"], computed: ["fea.surfaceComputed", "fea.surfaceComputedHint"] });
 
 /**
- * A field result's section of the file sidebar, **Results**, where its colours are set, its first tab so the file opens
- * on it: the field (`FieldPicker`), then the colour bar (`ColourBar`: its title, the ramp between its two handles, the
- * typed ends and Reset), then the colour scheme the part and the bar are drawn in (each map's swatch and name,
- * `COLOUR_MAPS`) and the surface view (Smooth: the values averaged where the mesh's triangles meet; As computed: each
- * triangle the value the file stores, `fieldSurface.js`), each the panel's settings row (`PanelSelectRow`). Geometry, no
- * field, has the field's row alone.
+ * A field result's layers (its surface and each slice, a mesh each), under Results' settings, where the file has more
+ * than one: each the tree's row (`primitives/tree-row.jsx`), its name picking the layer as a press on the model does
+ * (Shift, Ctrl or Cmd adds), its eye hiding it in the view and Preview, kept while it is hidden.
  *
- * It says whether it is on screen (`onShown`: the panel open, not put away for Preview, and Results the tab in front,
- * `useFlatPanelSection`), so the bar is drawn in one place at a time: here while it is, over the view while it is not
- * (`useFieldResult.jsx`).
+ * @param {{ layers: { part: string, label: string }[], hidden: ReadonlySet<string>, onToggle(part: string): void,
+ *   picked: ReadonlySet<string>, onPick(part: string, event: MouseEvent): void }} props
+ */
+function FieldLayers({ layers, hidden, onToggle, picked, onPick }) {
+  const { t } = useI18n();
+  return <section aria-label={t("layers.title")} className="flex min-w-0 flex-col" data-field-layers="">
+    <TreeRowHeading>{t("layers.title")}</TreeRowHeading>
+    <ul>
+      {layers.map(({ part, label }) => {
+        const away = hidden.has(part);
+        return <li key={part} className="min-w-0">
+          <TreeRowSurface dense depth={0} actions={1} active={picked.has(part)} className="group/row" data-field-layer={part}
+            data-field-layer-hidden={away ? "" : undefined}>
+            <TreeRowGlyph><Box className={TREE_ROW_DENSE_ICON_CLASS} strokeWidth={TREE_GLYPH_STROKE} /></TreeRowGlyph>
+            <button type="button" aria-label={t("tree.select", { name: label })} aria-pressed={picked.has(part)} onClick={(event) => onPick(part, event)}
+              className={cn(TREE_ROW_NAME_CLASS, away ? ROW_NAME_UNDER_ACTIONS.shown : ROW_NAME_UNDER_ACTIONS.hover, away && "text-muted-foreground")}>
+              <TreeRowLabel>{label}</TreeRowLabel>
+            </button>
+            <RowEye name={label} away={away} onToggle={() => onToggle(part)} />
+          </TreeRowSurface>
+        </li>;
+      })}
+    </ul>
+  </section>;
+}
+
+/**
+ * A field result's section of the file sidebar, **Results**, the panel's one section (no tabs, its name the panel's
+ * heading): the field (`FieldPicker`), then the colour bar (`ColourBar`: its title, the ramp between its two handles,
+ * the typed ends and Reset), then the colour scheme the part and the bar are drawn in (each map's swatch and name,
+ * `COLOUR_MAPS`) and the surface view (Smooth: the values averaged where the mesh's triangles meet; As computed: each
+ * triangle the value the file stores, `fieldSurface.js`), each the panel's settings row (`PanelSelectRow`), then the
+ * file's layers where it has more than one (`FieldLayers`). Geometry, no field, has the field's row and the layers.
+ *
+ * It says whether it is on screen (`onShown`: the panel open and not put away for Preview, `useFlatPanelSection`), so
+ * the bar is drawn in one place at a time: here while it is, over the view while it is not (`useFieldResult.jsx`).
  *
  * @param {{ groups: object[], value: string, onField(attribute: string): void, bar: object | null, map: string,
- *   onMap(id: string): void, view: string, onView(id: string): void, onShown(shown: boolean): void }} props
- *   `bar`: `ColourBar`'s props, null for Geometry.
+ *   onMap(id: string): void, view: string, onView(id: string): void, onShown(shown: boolean): void,
+ *   layers: Parameters<typeof FieldLayers>[0] | null }} props
+ *   `bar`: `ColourBar`'s props, null for Geometry; `layers`: null for a file of one layer.
  */
-export function FieldResultSection({ groups, value, onField, bar, map, onMap, view, onView, onShown }) {
+export function FieldResultSection({ groups, value, onField, bar, map, onMap, view, onView, onShown, layers }) {
   const { t } = useI18n();
   const inPanel = useFlatPanel() !== null;
   const shown = useFlatPanelSection(FIELD_RESULT_PANEL_ID) && inPanel;
@@ -119,6 +153,7 @@ export function FieldResultSection({ groups, value, onField, bar, map, onMap, vi
           options={SURFACE_VIEWS.map((id) => ({ value: id, label: t(SURFACE_VIEW_WORDS[id][0]) }))}
           optionProps={(option) => ({ title: t(SURFACE_VIEW_WORDS[option.value][1]), "data-surface-view-option": option.value })} />
       </> : null}
+      {layers ? <FieldLayers {...layers} /> : null}
     </div>
   </ToolPanel>;
 }
