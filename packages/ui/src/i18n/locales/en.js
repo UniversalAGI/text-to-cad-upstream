@@ -614,6 +614,8 @@ export default {
   "viewCube.step.downTip": "Turn the view down, or drag up or down to turn it freely",
   "viewCube.step.leftTip": "Turn the view left, or drag left or right to turn it freely",
   "viewCube.step.rightTip": "Turn the view right, or drag left or right to turn it freely",
+  "viewCube.home": "Jump to home view",
+  "viewCube.homeTip": "Jump to home view: the whole model, from the front right and above",
 
   // Quick Edit, its chips and cards, and Measure's readings.
   "quickEdit.title": "Quick Edit",

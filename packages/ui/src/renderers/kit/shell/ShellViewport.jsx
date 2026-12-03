@@ -343,6 +343,18 @@ const ShellViewport = forwardRef(function ShellViewport({
     runWithoutPerspectiveEvents, runtimeRef, sceneScaleModeRef, setActiveViewPlaneFace,
     setViewPlaneOrientation, suppressPerspectiveEventsRef
   });
+  // Home: the view it opened with — from the opening direction, what is shown framed whole; the view cube's Home and the
+  // handle's. A board's 3D view eases to it as it opens (`Board3dView.jsx`), and a view seen from another side hands its
+  // own direction (`direction`, from the target to the eye, and its `up`). Stable, as the memoized cube's handlers are.
+  const goHome = useCallback(({ direction = DEFAULT_VIEW_DIRECTION, up = WORLD_UP } = {}) => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return false;
+    const bounds = fitBounds() || runtime.zeroPoseBounds;
+    const moved = zoomRuntimeToBounds(runtime, bounds, sceneScaleModeRef.current, { animate: true, modelOffset: modelTransformRef.current.offset,
+      resetZoomBaseline: true, viewDirection: direction, viewUp: up });
+    if (moved) fitCamera(runtime);
+    return moved;
+  }, []);
   // The open-time fit is taken under the lens the viewport opens with, and the file's own
   // projection arrives a moment later. CONVERTING that fit to the other projection is not the
   // same as fitting under it: a wide, flat model came up at ~89% of its own ruler. So while
@@ -563,19 +575,7 @@ const ShellViewport = forwardRef(function ShellViewport({
     // Frame the model again, from where the camera looks now. A renderer's "Zoom to
     // fit" and the live `resetCamera` command are both this one act.
     resetZoom() { return resetZoomAndPan({ animate: true }); },
-    // Home: the view it opened with — from the opening direction, what is shown framed whole. A board's 3D view
-    // eases to it as it opens (`Board3dView.jsx`). A view seen from another side hands its own direction
-    // (`direction`, from the target to the eye, and its `up`), what is shown framed whole from there.
-    goHome({ direction = DEFAULT_VIEW_DIRECTION, up = WORLD_UP } = {}) {
-      const runtime = runtimeRef.current;
-      if (!runtime) return false;
-      const live = fitSceneRef.current;
-      const bounds = live?.shownBounds?.() || live?.bounds || runtime.zeroPoseBounds;
-      const moved = zoomRuntimeToBounds(runtime, bounds, sceneScaleModeRef.current, { animate: true, modelOffset: modelTransformRef.current.offset,
-        resetZoomBaseline: true, viewDirection: direction, viewUp: up });
-      if (moved) fitCamera(runtime);
-      return moved;
-    },
+    goHome,
     // The zoom's reading (`ZoomControl.jsx`'s `viewportZoom`): the zoom against the authored box (100%, which
     // nothing shown redefines), a step of it about the camera's target, and word of the camera moving.
     zoomPercent() { return runtimeRef.current?.camera ? readRuntimeZoomPercent(runtimeRef.current) : 100; },
@@ -653,7 +653,7 @@ const ShellViewport = forwardRef(function ShellViewport({
       if (zoomed) touchCamera(runtime, CAMERA_TOUCH.ZOOM_TO);
       return zoomed;
     }
-  }), [activateViewPlaneFace, modelKey, normalizedSceneScaleMode, resetZoomAndPan, scene]);
+  }), [activateViewPlaneFace, goHome, modelKey, normalizedSceneScaleMode, resetZoomAndPan, scene]);
 
   // Read-only debug/test seam: the LIVE camera of the view on screen, so a browser test can
   // assert that moving a model leaves the framing exactly where it was.
@@ -1325,6 +1325,7 @@ const ShellViewport = forwardRef(function ShellViewport({
         orbitViewCube={orbitFromViewCube}
         stepView={stepViewFromCube}
         dragView={dragViewFromCube}
+        goHome={goHome}
       />
       </div>}
       <ViewportError message={error} />

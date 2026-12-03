@@ -20,6 +20,8 @@ it('the view cube is drawn in the editor, on a phone as on desktop, and never wh
     <ShellViewport modelKey="part" scene={scene} isLoading={isLoading} /></ViewerMobileContext.Provider>;
   const { rerender } = render(viewport(false));
   expect(screen.getAllByLabelText('View cube')).toHaveLength(1);
+  // The viewport hands its cube the way home, the handle's `goHome`.
+  expect(screen.getAllByRole('button', { name: 'Jump to home view' })).toHaveLength(1);
   const extras = () => [screen.queryAllByRole('button', { name: /^Orbit (?:left|right|up|down)$/ }).length, document.querySelectorAll('[data-cad-camera-controls]').length];
   expect(extras()).toEqual([0, 0]);
   rerender(viewport(true));

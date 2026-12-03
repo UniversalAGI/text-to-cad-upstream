@@ -1891,10 +1891,10 @@ board's, in its corner's zoom (`ZoomControl.jsx`'s `viewportZoom`); the viewport
 `subscribeCamera()` and `zoomBy(factor)` serve that pill, the zoom keys and a phone's Zoom submenu,
 and the `window.__cadCamera()` test seam reads it (`zoomPercent`). The viewport's `goHome()` frames what
 is shown from the opening direction, or from the direction and up a view seen from another side hands it:
-a board's 3D view eases to it as it opens, from its bottom turned over the board, and the live `resetCamera` eases to
-it; there is no Home button on the picture and no camera reset in Display's card. The acts that frame the
-model are every view's context menu (Zoom to fit, Zoom to selection), a double-click on empty space, and the live
-`resetCamera`; the view cube (top-right, absent in Preview) turns
+a board's 3D view eases to it as it opens, from its bottom turned over the board, the live `resetCamera` eases to
+it, and so does the view cube's Home, the house at its ring's bottom right; there is no camera reset in Display's card.
+The acts that frame the model are every view's context menu (Zoom to fit, Zoom to selection), a double-click on empty
+space, the cube's Home and the live `resetCamera`; the rest of the view cube (top-right, absent in Preview) turns
 the camera and keeps its zoom and pan, F frames the model, as the zoom's menu does, and opening a
 file the page has not shown fits the model afresh (a
 reload of the page restores the camera the file on screen was left at, and a file the page left is shown again at the one it was left at).

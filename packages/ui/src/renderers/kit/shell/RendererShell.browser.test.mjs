@@ -989,7 +989,7 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   const snapped = await page.evaluate(() => window.__cadCamera());
   snapped.target.forEach((value, index) => assert.ok(Math.abs(value - beforeSnap.target[index]) < 1e-8));
   assert.equal(snapped.zoom, beforeSnap.zoom);
-  // No Home on the picture: the camera's way back is Zoom to fit (the view's menu and F) and the cube.
+  // No Home on the picture: the camera's way back is Zoom to fit (the view's menu and F) and the cube's Home.
   assert.equal(await pane.locator('[data-view-home]').count(), 0, 'no Home on the picture');
   await page.evaluate(() => window.cadHarness.a.controller.resetCamera());
   const recovered = await settleInk(ink => ink > 0.05, 'Zoom to Fit frames the plate after panning away');
@@ -997,6 +997,27 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   const fitted = await page.evaluate(() => window.__cadCamera());
   assert.ok(Math.hypot(fitted.position[0] - fitted.target[0], fitted.position[1] - fitted.target[1]) / Math.abs(fitted.position[2] - fitted.target[2]) < 0.001,
     'Zoom to fit retains the top-view orientation');
+
+  // The cube's Home: from the top view, zoomed in and driven off the model, back to the view the file opened in, framed
+  // as it opened.
+  await page.evaluate(async () => {
+    const controller = window.cadHarness.a.controller;
+    const camera = controller.readState().camera;
+    await controller.setCamera({ ...camera, target: [camera.target[0] + 4000, camera.target[1] + 4000, camera.target[2]],
+      position: [camera.position[0] + 4000, camera.position[1] + 4000, camera.position[2]], zoom: 9 });
+  });
+  await settleInk(ink => ink < 0.01, 'emptied when the camera was driven off the model again');
+  await pane.getByRole('button', { name: 'Jump to home view', exact: true }).click();
+  await page.waitForFunction(home => {
+    const c = window.__cadCamera(), d = c.position.map((v, i) => v - c.target[i]), l = Math.hypot(...d), h = Math.hypot(...home);
+    return !c.settling && d.every((v, i) => Math.abs(v / l - home[i] / h) < 1e-4);
+  }, [...DEFAULT_VIEW_DIRECTION]);
+  const home = await page.evaluate(() => window.__cadCamera());
+  assert.deepEqual(home.up.map(v => Math.round(v * 1e4) / 1e4 + 0), [...WORLD_UP], 'Home stands the model upright');
+  assert.ok(Math.abs(home.halfHeight - opened.halfHeight) / opened.halfHeight < 0.01,
+    `Home frames the model as the file opened: ${home.halfHeight} vs ${opened.halfHeight}`);
+  assert.equal(Math.round(home.zoomPercent), 100, `Home is 100% of the model's ruler: ${home.zoomPercent}`);
+  assert.ok(await settleInk(ink => ink > 0.05, 'showed the plate again after Home') > lost * 5);
   assert.deepEqual(errors, []);
 });
 
@@ -1191,6 +1212,11 @@ test('a renderer says more about its load than a download: finding the file, edi
   const over = arrowBoxes.filter(box => box.left < cubeBox.x + cubeBox.width - 0.5 && box.right > cubeBox.x + 0.5
     && box.top < cubeBox.y + cubeBox.height - 0.5 && box.bottom > cubeBox.y + 0.5);
   assert.deepEqual(over, [], 'no arrow over the cube\'s box, which holds all it draws');
+  // Home, the ring's bottom-right corner: right of the cube and below it, inside the corner's box.
+  const homeBox = await pane.getByRole('button', { name: 'Jump to home view', exact: true }).boundingBox();
+  assert.ok(homeBox.x >= cubeBox.x + cubeBox.width - 0.5 && homeBox.y >= cubeBox.y + cubeBox.height - 0.5
+    && homeBox.x + homeBox.width <= cornerBox.x + cornerBox.width + 0.5 && homeBox.y + homeBox.height <= cornerBox.y + cornerBox.height + 0.5,
+    `Home in the corner's bottom-right cell: ${JSON.stringify({ homeBox, cubeBox, cornerBox })}`);
   const offTop = cornerBox.y - frameBox.y;
   assert.ok(Math.abs(offTop - 8) < 0.5, `the view cube's corner sits 8px off the top: ${offTop}px`);
   const offRight = frameBox.x + frameBox.width - cornerBox.x - cornerBox.width;
@@ -1703,8 +1729,8 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
     // the right is the corner inset's, past the card's 4px gap, and holds nothing.
     const ink = [...document.querySelectorAll('[data-view-cube] svg[aria-label="View cube"] :is(polygon, line, circle, text)')].map(rect)
       .filter(r => r.width || r.height);
-    // The arrows round it, each a button's box.
-    const arrows = [...document.querySelectorAll('[data-view-cube-step]')].map(rect);
+    // The arrows round it and Home, each a button's box.
+    const arrows = [...document.querySelectorAll('[data-view-cube-step], [data-view-cube-home]')].map(rect);
     const covers = r => [[r.left + 1, r.top + 1], [r.right - 1, r.top + 1], [r.left + 1, r.bottom - 1], [r.right - 1, r.bottom - 1]]
       .every(([x, y]) => card.contains(document.elementFromPoint(x, y)));
     const drawn = { left: Math.min(...ink.map(r => r.left)), top: Math.min(...ink.map(r => r.top)),
@@ -1728,7 +1754,7 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
   assert.equal(at.cube, 96, 'the cube\'s 6rem box');
   assert.ok(at.drawn.every(room => room >= 0), `all the cube draws inside the card's box: ${JSON.stringify(at)}`);
   assert.equal(at.overCube, true, `the card over all the cube draws, its centre and its four corners: ${JSON.stringify(at)}`);
-  assert.deepEqual([at.arrows, at.overArrows], [6, true], `and over every arrow round it, none poking out: ${JSON.stringify(at)}`);
+  assert.deepEqual([at.arrows, at.overArrows], [7, true], `and over every arrow round it and Home, none poking out: ${JSON.stringify(at)}`);
   assert.deepEqual(errors, []);
 });
 

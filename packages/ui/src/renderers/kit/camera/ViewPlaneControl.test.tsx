@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ViewPlaneControl from '../../../../dist/renderers/kit/camera/ViewPlaneControl.js';
 import { VIEW_PLANE_FACES, createViewPlaneOrientationStore } from './viewportCameraKit.js';
+import { ControlUsageProvider } from '../../../../dist/usage/controls.js';
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -204,4 +205,34 @@ it('turns the view as an arrow is dragged its own way, from the press, and swall
   expect(stepView).toHaveBeenLastCalledWith('right');
   expect(dragView).toHaveBeenCalledTimes(8);
   expect(parentPointer).not.toHaveBeenCalled();
+});
+it('stands Home in the ring\'s bottom-right corner: a press goes home, counted as Home, and is disabled with the cube', () => {
+  const goHome = vi.fn(), reports: { control: string; count: number }[][] = [];
+  const props = { showViewPlane: true, meshData: {}, viewPlaneFaces: VIEW_PLANE_FACES, orientation: createViewPlaneOrientationStore(ISO),
+    viewPlaneOffsetRight: 16, activateViewPlaneFace: vi.fn(), stepView: vi.fn(), goHome };
+  const parentPointer = vi.fn();
+  const view = render(<ControlUsageProvider report={(counts: { control: string; count: number }[]) => reports.push(counts)}>
+    <div onPointerDown={parentPointer}><ViewPlaneControl {...props} /></div></ControlUsageProvider>);
+  const home = screen.getByRole('button', { name: 'Jump to home view' });
+  expect(home.style.gridArea).toMatch(/^3 \/ 3/);
+  fireEvent.pointerDown(home, { button: 0 });
+  fireEvent.click(home);
+  // Home goes to its own default view: the click event is never read as a direction.
+  expect(goHome.mock.calls).toEqual([[]]);
+  expect(props.stepView).not.toHaveBeenCalled();
+  expect(parentPointer).not.toHaveBeenCalled();
+  view.unmount();
+  expect(reports.flat().map(({ control, count }) => [control, count])).toEqual([['view_home', 1]]);
+  // No Home without a way home, nor outside the ring; disabled with the cube.
+  cube({ stepView: vi.fn() });
+  expect(screen.queryByRole('button', { name: 'Jump to home view' })).toBeNull();
+  cleanup();
+  cube({ goHome, stepView: vi.fn(), compact: true });
+  expect(screen.queryByRole('button', { name: 'Jump to home view' })).toBeNull();
+  cleanup();
+  cube({ goHome, stepView: vi.fn(), disabled: true });
+  const off = screen.getByRole('button', { name: 'Jump to home view' }) as HTMLButtonElement;
+  expect(off.disabled).toBe(true);
+  fireEvent.click(off);
+  expect(goHome).toHaveBeenCalledTimes(1);
 });
