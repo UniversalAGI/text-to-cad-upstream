@@ -350,7 +350,7 @@ it("a part opened as its STEP names its document, builds it as New part does whe
     editChange: vi.fn(async () => ({ ok: true, document: DOCUMENT, building: { scripts: ['plate.py'], documents: [DOCUMENT], done: 0, error: null } })),
   };
   const { result } = renderHook(() => useEditMode({ client, file: FILE, active: true }), { wrapper: hostWith(() => {}) });
-  await waitFor(() => expect(result.current.model).toEqual({ id: DOCUMENT, built: false, building: false }));
+  await waitFor(() => expect(result.current.model).toEqual({ id: DOCUMENT, built: false, building: false, name: "" }));
   expect(result.current.builds).toBe(0);
   vi.useFakeTimers({ toFake: ['setTimeout'] });
   try {
@@ -379,7 +379,7 @@ it("builds a part opened as its STEP ahead, once and quietly, so Show CAD tools 
     editChange: vi.fn(async () => ({ ok: true, document: DOCUMENT })),
   };
   const { result } = renderHook(() => useEditMode({ client, file: FILE, active: true, reading: false }), { wrapper: hostWith(() => {}) });
-  await waitFor(() => expect(result.current.model).toEqual({ id: DOCUMENT, built: false, building: false }));
+  await waitFor(() => expect(result.current.model).toEqual({ id: DOCUMENT, built: false, building: false, name: "" }));
   await act(async () => { await result.current.warmModel(); await result.current.warmModel(); });
   expect(client.editChange).toHaveBeenCalledTimes(1);
   expect(client.editChange).toHaveBeenCalledWith({ file: FILE, build: true });

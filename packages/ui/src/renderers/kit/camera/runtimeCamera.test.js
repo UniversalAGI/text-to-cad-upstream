@@ -6,6 +6,9 @@ import {
   beginCameraDrag,
   cancelCameraTransition,
   captureRuntimeViewportFitScale,
+  easeSettle,
+  glideRuntimeViewport,
+  readPerspectiveSnapshot,
   stepCameraTransition,
   syncRuntimeViewportFraming,
   transitionCameraByStep,
@@ -245,3 +248,81 @@ for (const orthographic of [true, false]) {
     }
   });
 }
+
+/**
+ * A dock that comes or goes (the CAD tools, the design tree) moves the canvas and resizes it; the model glides to its
+ * new framing from where it stood on the page (`glideRuntimeViewport`), never jumping there.
+ */
+function gliding(orthographic) {
+  const canvas = { clientWidth: 800, clientHeight: 600 };
+  const camera = orthographic ? new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10000) : new THREE.PerspectiveCamera(48, 800 / 600, 0.01, 10000);
+  const syncCameraViewport = (each, width, height) => {
+    if (each.isOrthographicCamera) {
+      const half = each.userData.cadHalfHeight;
+      Object.assign(each, { top: half, bottom: -half, left: -half * width / height, right: half * width / height });
+    } else each.aspect = width / height;
+    each.updateProjectionMatrix();
+  };
+  const runtime = { THREE, camera, renderer: { domElement: canvas }, syncCameraViewport, controls: { target: new THREE.Vector3(10, -20, 0), update() {}, dispatchEvent() {} },
+    ...(orthographic ? { orthographicCamera: camera } : { perspectiveCamera: camera }) };
+  camera.position.set(110, -120, 80);
+  camera.up.set(0, 0, 1);
+  camera.lookAt(runtime.controls.target);
+  if (orthographic) camera.userData.cadHalfHeight = 40;
+  syncCameraViewport(camera, canvas.clientWidth, canvas.clientHeight);
+  return runtime;
+}
+/** Where a point of the model is drawn on the page, in a canvas box. */
+function onPage(runtime, point, box) {
+  runtime.camera.updateMatrixWorld();
+  const ndc = new THREE.Vector3(...point).project(runtime.camera);
+  return [box.left + (ndc.x + 1) / 2 * box.width, box.top + (1 - ndc.y) / 2 * box.height];
+}
+
+for (const orthographic of [true, false]) {
+  test(`a dock coming or going glides the model from where it stood on the page to its new framing (${orthographic ? 'orthographic' : 'perspective'})`, () => {
+    const runtime = gliding(orthographic);
+    // The design tree and the toolbar going: the canvas from past them to the whole view.
+    const from = { left: 256, top: 120, width: 800, height: 600 };
+    const to = { left: 230, top: 0, width: 826, height: 720 };
+    // Points of the model in the target's plane, square to the view, where a perspective picture holds too.
+    const forward = runtime.controls.target.clone().sub(runtime.camera.position).normalize();
+    const across = new THREE.Vector3().crossVectors(forward, runtime.camera.up).normalize();
+    const points = [runtime.controls.target.clone(), runtime.controls.target.clone().addScaledVector(across, 12),
+      runtime.controls.target.clone().addScaledVector(across.clone().cross(forward), -7)].map(point => point.toArray());
+    const stood = points.map(point => onPage(runtime, point, from));
+    const pose = readPerspectiveSnapshot(runtime);
+    // The resize: the canvas at its new size, the camera reframed as a resize reframes it (moved and rescaled).
+    runtime.renderer.domElement.clientWidth = to.width;
+    runtime.renderer.domElement.clientHeight = to.height;
+    runtime.syncCameraViewport(runtime.camera, to.width, to.height);
+    const framed = { target: new THREE.Vector3(10, -14, 3), half: 44 };
+    runtime.camera.position.add(framed.target.clone().sub(runtime.controls.target));
+    runtime.controls.target.copy(framed.target);
+    if (orthographic) { runtime.camera.userData.cadHalfHeight = framed.half; runtime.syncCameraViewport(runtime.camera, to.width, to.height); }
+    runtime.camera.lookAt(framed.target);
+    const end = runtime.camera.position.clone();
+    assert.equal(glideRuntimeViewport(runtime, pose, from, to), true);
+    // The first frame at the new size draws the model where it stood.
+    points.forEach((point, index) => onPage(runtime, point, to).forEach((value, axis) =>
+      assert.ok(Math.abs(value - stood[index][axis]) < 1e-6, `point ${index} stays on the page (${value} against ${stood[index][axis]})`)));
+    // Then it eases on the reservoir's curve, and lands on the framing the resize gave it.
+    const { startTime, durationMs } = runtime.cameraTransition;
+    assert.equal(durationMs, 200);
+    assert.equal(stepCameraTransition(runtime, startTime + durationMs / 2), true);
+    const halfway = runtime.controls.target.distanceTo(framed.target) / runtime.cameraTransition.startTarget.distanceTo(framed.target);
+    assert.ok(Math.abs(halfway - (1 - easeSettle(0.5))) < 1e-9, 'half the time in, the settle has done most of the way');
+    assert.equal(stepCameraTransition(runtime, startTime + durationMs), false);
+    assert.ok(runtime.camera.position.distanceTo(end) < 1e-9 && runtime.controls.target.distanceTo(framed.target) < 1e-9);
+    if (orthographic) assert.ok(Math.abs(runtime.camera.userData.cadHalfHeight - framed.half) < 1e-9);
+  });
+}
+
+test("the reservoir's curve, cubic-bezier(0.2, 0, 0, 1): from 0 to 1, always on, quick away and a long settle", () => {
+  assert.deepEqual([easeSettle(0), easeSettle(1)], [0, 1]);
+  const samples = Array.from({ length: 101 }, (_, index) => easeSettle(index / 100));
+  for (let index = 1; index < samples.length; index += 1) assert.ok(samples[index] >= samples[index - 1]);
+  // CSS's own curve at its half way and a quarter, to three places (the curve's y at the x solved for).
+  assert.ok(Math.abs(easeSettle(0.5) - 0.8778) < 1e-3, `half way: ${easeSettle(0.5)}`);
+  assert.ok(easeSettle(0.25) > 0.5);
+});

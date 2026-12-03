@@ -932,6 +932,8 @@ class ModelsOfTheEngine(unittest.TestCase):
         fresh = root / "parts" / "fresh.py"
         probe = self.service.editable(str(fresh))
         self.assertEqual((probe["document"], probe["partBuilt"], probe["partBuilding"]), (edit.document_of(fresh), False, False))
+        # Named as its read names it, so the design tree has the part's name before the read comes back.
+        self.assertEqual(probe["name"], self.service.state(str(fresh))["name"])
         asked = self.service.change({"file": str(fresh), "build": True})
         self.assertTrue(asked["ok"], asked.get("error"))
         self.assertEqual(asked["document"], edit.document_of(fresh))

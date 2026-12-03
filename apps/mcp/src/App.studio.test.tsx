@@ -3,7 +3,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CadViewerProps } from '@cad/ui/cad-viewer';
-import { editLayoutHost, focusHost, selectHost, workingHost } from '@cad/ui/tab-store';
+import { editLayoutHost, focusHost, selectHost, shownHost, workingHost } from '@cad/ui/tab-store';
 import App from './App';
 import type { HostContext } from './host/bridge';
 import type { Launch } from './host/server';
@@ -201,5 +201,23 @@ it("a host whose agent is working says so to the view, and a host that asks for 
   } finally {
     selectHost.set(null);
     workingHost.set(null);
+  }
+});
+
+it('a host that holds the view out of sight hears once the page shows the whole of what it opened; a host that does not, nothing', () => {
+  const said = (notify: ReturnType<typeof vi.fn>) => notify.mock.calls.filter(([method]) => method === 'studio/notifications/view-shown').length;
+  try {
+    const studio = host({ displayMode: 'fullscreen' }, { studioViewShown: {} });
+    render(<App bridge={studio.bridge as any} server={studio.server as any} launch={home} />);
+    expect(said(studio.bridge.notify)).toBe(0);
+    // FileViewer says the page shows it whole (`shownHost`): the home, a view drawn, or why a file will not open.
+    act(() => shownHost.set(true));
+    expect(said(studio.bridge.notify)).toBe(1);
+    cleanup();
+    const plain = host({ displayMode: 'fullscreen' });
+    render(<App bridge={plain.bridge as any} server={plain.server as any} launch={home} />);
+    expect(said(plain.bridge.notify)).toBe(0);
+  } finally {
+    shownHost.set(false);
   }
 });

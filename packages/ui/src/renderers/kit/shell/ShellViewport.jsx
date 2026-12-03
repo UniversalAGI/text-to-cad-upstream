@@ -22,7 +22,7 @@ import ViewPlaneControl from "../camera/ViewPlaneControl.js";
 import { CAD_DEFAULT_VERTICAL_FOV_DEGREES, explicitViewerFocalLength, perspectiveDistanceScale } from "../camera/cameraLens.js";
 import { PREVIEW_AUTO_ROTATE_SPEED } from "../camera/orbitControls.js";
 import {
-  DEFAULT_DAMPING_FACTOR, applyPerspectiveSnapshot, boundsModelRadius, cancelCameraTransition, captureRuntimeViewportFitScale,
+  DEFAULT_DAMPING_FACTOR, applyPerspectiveSnapshot, boundsModelRadius, cancelCameraTransition, captureRuntimeViewportFitScale, glideRuntimeViewport,
   readOrthographicHalfHeight, readPerspectiveSnapshot, readRuntimeZoomPercent, readScopedPerspectiveSnapshot, resetRuntimeZoomBaseline, setRuntimePerspectiveFocalLength, setRuntimeZoomPercent, CAMERA_ZOOMED_EVENT, stepCameraTransition,
   syncRuntimeCameraClipPlanes, syncRuntimeCameraProjection, syncRuntimeViewportFraming, transitionCameraToPerspectiveSnapshot,
   zoomRuntimeToBounds
@@ -71,6 +71,8 @@ const STORED_CAMERA_COORDINATES = "cad-z-up-v1";
 const THEME_LIGHTS = Object.freeze(["hemisphereLight", "ambientLight", "keyLight", "fillLight", "rimLight", "spotLight", "pointLight"]);
 /** How long after the open-time fit the viewport and projection may still be settling. */
 const OPEN_FIT_SETTLE_MS = 600;
+// How long a dock's word that it moves (`glideNextResize`) waits for the resize it makes, which lands in the same frame.
+const GLIDE_ARMED_MS = 250;
 // The stage group holds only what the look put there.
 function clearGroup(group) {
   for (const child of [...(group?.children || [])]) disposeSceneObject(child);
@@ -396,11 +398,23 @@ const ShellViewport = forwardRef(function ShellViewport({
   const handleViewportResize = useCallback(() => {
     const runtime = runtimeRef.current;
     if (!runtime) return;
+    // The canvas's box, kept from one resize to the next: where the model stood on the page before this one.
+    const from = runtime.viewportBox;
+    const box = runtime.renderer?.domElement?.getBoundingClientRect?.() ?? null;
+    runtime.viewportBox = box;
+    // A dock that came, went or folded (`glideNextResize`) moves the model: it glides there from where it stood, unless
+    // the camera is already on its way somewhere, or the person asks for less motion.
+    const glide = performance.now() - (runtime.glideArmedAt || 0) < GLIDE_ARMED_MS && !runtime.cameraTransition
+      && from?.width > 0 && box?.width > 0 && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    runtime.glideArmedAt = 0;
+    const pose = glide ? readPerspectiveSnapshot(runtime) : null;
     // A covered view (the editor's, under Preview) is resized with the page around it, not by
     // anyone looking at it: it rescales and is never re-fitted to a size it is not seen at. A fit
     // frames in the room under the strip, which depends on the height, so a fit to Preview's
     // height kept after it would leave the view off the open fit when it is uncovered.
-    if (suspendedRef.current || !refitOpenFraming(runtime)) syncRuntimeViewportFraming(runtime);
+    const refitted = !suspendedRef.current && refitOpenFraming(runtime);
+    if (!refitted) syncRuntimeViewportFraming(runtime);
+    if (pose && !refitted && !suspendedRef.current) glideRuntimeViewport(runtime, pose, from, box);
     // The zoom's reading follows: a pane that changed size (a panel docked, the page's chrome gone under Preview and
     // back) rescales an orthographic camera without moving it, which the controls report to no one.
     runtime.controls?.dispatchEvent?.({ type: CAMERA_ZOOMED_EVENT });
@@ -576,6 +590,9 @@ const ShellViewport = forwardRef(function ShellViewport({
     // fit" and the live `resetCamera` command are both this one act.
     resetZoom() { return resetZoomAndPan({ animate: true }); },
     goHome,
+    // The next resize is a dock coming, going or folding (`studioWorkspace.jsx`): the model glides to its new framing
+    // (`glideRuntimeViewport`) where any other resize, a window or a pane dragged, reframes it at once.
+    glideNextResize() { if (runtimeRef.current) runtimeRef.current.glideArmedAt = performance.now(); },
     // The zoom's reading (`ZoomControl.jsx`'s `viewportZoom`): the zoom against the authored box (100%, which
     // nothing shown redefines), a step of it about the camera's target, and word of the camera moving.
     zoomPercent() { return runtimeRef.current?.camera ? readRuntimeZoomPercent(runtimeRef.current) : 100; },

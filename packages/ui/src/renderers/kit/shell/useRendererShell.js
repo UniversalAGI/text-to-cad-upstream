@@ -425,6 +425,15 @@ export function useRendererShell({
     load, alert: viewerAlert, busy: presentationPending,
     previousView: completedView.current && hasContent, preparing: presentationPending && !viewerLoading
   });
+  // The view says it is drawn whole (`onReady`) once the file's first frame is, or it says why it cannot be: FileViewer,
+  // and a host that holds the view out of sight until then (Studio's), hear it. Said once: a rebuild keeps the view.
+  const whole = (hasContent && !presentationPending) || Boolean(viewerAlert);
+  const saidWhole = useRef(false);
+  const { onReady } = view;
+  useEffect(() => {
+    if (whole) saidWhole.current = true;
+    onReady?.(saidWhole.current);
+  }, [whole, onReady]);
 
   // ---- tools ----------------------------------------------------------------
   const idle = viewerLoading || !scene;

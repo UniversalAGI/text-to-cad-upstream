@@ -49,8 +49,13 @@ export const DEFAULT_DAMPING_FACTOR = 0.14;
 
 export const CAMERA_TRANSITION_EASING = Object.freeze({
   EASE_IN_OUT_CUBIC: "ease-in-out-cubic",
-  EASE_IN_OUT_SINE: "ease-in-out-sine"
+  EASE_IN_OUT_SINE: "ease-in-out-sine",
+  // UniversalAGI's reservoir curve (`easeSettle`), as its panes come in: what a dock's coming or going moves.
+  SETTLE: "settle"
 });
+
+/** How long the model takes to settle where a dock coming, going or folding leaves it (`glideRuntimeViewport`). */
+export const VIEWPORT_GLIDE_MS = 200;
 
 export const ZOOM_CONTROL_MIN_PERCENT = 10;
 
@@ -487,10 +492,113 @@ export function easeInOutSine(t) {
   return -(Math.cos(Math.PI * t) - 1) / 2;
 }
 
+/**
+ * UniversalAGI's reservoir curve, CSS's `cubic-bezier(0.2, 0, 0, 1)`, at `t`: quick away, then a long settle. Its x is
+ * solved for the curve's parameter by halving (it rises steadily), and its y read there.
+ */
+export function easeSettle(t) {
+  if (t <= 0) {
+    return 0;
+  }
+  if (t >= 1) {
+    return 1;
+  }
+  let low = 0;
+  let high = 1;
+  let along = t;
+  for (let step = 0; step < 24; step += 1) {
+    along = (low + high) / 2;
+    const x = (0.6 * along * (1 - along) * (1 - along)) + (along * along * along);
+    if (x < t) low = along;
+    else high = along;
+  }
+  return along * along * (3 - (2 * along));
+}
+
 export function easeCameraTransitionProgress(t, easing = CAMERA_TRANSITION_EASING.EASE_IN_OUT_CUBIC) {
+  if (easing === CAMERA_TRANSITION_EASING.SETTLE) {
+    return easeSettle(t);
+  }
   return easing === CAMERA_TRANSITION_EASING.EASE_IN_OUT_SINE
     ? easeInOutSine(t)
     : easeInOutCubic(t);
+}
+
+/**
+ * The model eased to where a resize that moved the canvas left it, in place of a jump: a dock came, went or folded
+ * (the CAD tools, the design tree). `pose` is the camera before the resize reframed it (`readPerspectiveSnapshot`),
+ * `from` and `to` the canvas's boxes before and after it (client pixels). The camera is held where it shows the model
+ * as it stood on the page, at the new size and the same pixels to a unit, and eases from there to the pose the resize
+ * gave it, on the reservoir's curve. The canvas has its new size at once: only the camera moves.
+ */
+export function glideRuntimeViewport(runtime, pose, from, to, durationMs = VIEWPORT_GLIDE_MS) {
+  const camera = runtime?.camera;
+  const target = runtime?.controls?.target;
+  const THREE = runtime?.THREE;
+  if (!camera || !target || !THREE || !pose || !(from?.height > 0) || !(to?.height > 0)) {
+    return false;
+  }
+  const startTarget = new THREE.Vector3(...pose.target);
+  const startPosition = new THREE.Vector3(...pose.position);
+  const up = new THREE.Vector3(...pose.up);
+  const forward = startTarget.clone().sub(startPosition);
+  const distance = forward.length();
+  if (!(distance > 1e-9) || up.lengthSq() <= 1e-9) {
+    return false;
+  }
+  forward.divideScalar(distance);
+  const right = forward.clone().cross(up).normalize();
+  const screenUp = right.clone().cross(forward).normalize();
+  // The same pixels to a unit at the new height: an orthographic camera's half height, or a perspective one's
+  // distance, grows with the canvas's height.
+  const scale = to.height / from.height;
+  const orthographic = Boolean(camera.isOrthographicCamera);
+  const halfHeight = orthographic ? Number(pose.orthographicHalfHeight) : null;
+  const unitsTall = orthographic ? 2 * halfHeight : 2 * distance * Math.tan((Number(camera.fov) || 48) * Math.PI / 360);
+  if (!(unitsTall > 0)) {
+    return false;
+  }
+  const unitsPerPixel = unitsTall / from.height;
+  // The target stays on the page where it was: at the old box's centre, this far off the new one's.
+  const dx = (from.left + (from.width / 2)) - (to.left + (to.width / 2));
+  const dy = (from.top + (from.height / 2)) - (to.top + (to.height / 2));
+  const heldTarget = startTarget.clone()
+    .addScaledVector(right, -dx * unitsPerPixel)
+    .addScaledVector(screenUp, dy * unitsPerPixel);
+  const heldPosition = orthographic
+    ? heldTarget.clone().add(startPosition.clone().sub(startTarget))
+    : heldTarget.clone().addScaledVector(forward, -distance * scale);
+  const heldHalfHeight = orthographic ? halfHeight * scale : null;
+  const endPosition = camera.position.clone();
+  const endTarget = target.clone();
+  const endUp = camera.up.clone();
+  const endHalfHeight = orthographic ? readOrthographicHalfHeight(runtime) : null;
+  camera.position.copy(heldPosition);
+  target.copy(heldTarget);
+  camera.up.copy(up);
+  if (orthographic) {
+    setOrthographicCameraHalfHeight(runtime, heldHalfHeight);
+  }
+  camera.lookAt(heldTarget);
+  camera.updateProjectionMatrix?.();
+  runtime.cameraTransition = {
+    startTime: performance.now(),
+    durationMs,
+    startPosition: heldPosition,
+    endPosition,
+    startTarget: heldTarget.clone(),
+    endTarget,
+    startUp: up,
+    endUp,
+    turn: null,
+    startOrthographicHalfHeight: heldHalfHeight,
+    endOrthographicHalfHeight: endHalfHeight,
+    easing: CAMERA_TRANSITION_EASING.SETTLE
+  };
+  // No drop to the interaction's pixel ratio: a glide this short would pay two buffer reallocations to save nothing.
+  runtime.controls.enableDamping = false;
+  requestSceneFrame(runtime, false);
+  return true;
 }
 
 export function readPerspectiveSnapshot(runtime) {

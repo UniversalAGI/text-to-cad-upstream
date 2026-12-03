@@ -25,6 +25,8 @@ import { readPresentation, type Presentation } from './presentation';
 import { readLaunch, toolText, type Launch, type Refusal } from './server';
 import noticeCss from '../notice.css?inline';
 import { appCapability } from './capability';
+import { applyHostTokens } from './hostTheme';
+import { sayShown } from './viewShown';
 import { OPEN_IN_VIEWER, noticeHeight, refusalOf, unreachableKey, viewerPage } from './unreachable.js';
 
 /** The engine's route that serves the CAD app's code (`cad_server/viewer/http_app.py`). */
@@ -136,10 +138,14 @@ export async function viaEngine(launch: Pick<Launch, 'browser' | 'engine'>, fetc
 /** The engine's CAD app, read and imported: its module starts it on `globalThis.__cadShell`. */
 export async function loadApp(shell: Pick<CadShell, 'bridge' | 'launch' | 'result'>,
   read: { tunnel?: typeof viaTunnel; engine?: typeof viaEngine } = {}): Promise<void> {
-  // Reading the app's code and starting it takes seconds, and a tab's view is opened afresh each time
-  // it comes to the front: the page says so meanwhile, in the viewer's word, rather than stay blank.
-  // The app's first render takes the line's place.
-  say(OPENING);
+  // The app's stylesheet reaches the page before the app itself starts: in the host's light or dark and colours
+  // already, it never paints its own page over the host's meanwhile.
+  takeHostTheme(shell.bridge.hostContext);
+  // Read through a host's tunnel, the app's code takes seconds, and a tab's view is opened afresh each time it comes to
+  // the front: past a moment the page says so, in the viewer's word, rather than stay blank. Read at once (an engine
+  // on this machine), it says nothing, so the view goes straight to the app's own cover. The app's first render takes
+  // the line's place.
+  const opening = setTimeout(() => say(OPENING), OPENING_AFTER_MS);
   const token = appCapability(shell.result, shell.bridge.hostContext);
   let code: string;
   try {
@@ -148,6 +154,8 @@ export async function loadApp(shell: Pick<CadShell, 'bridge' | 'launch' | 'resul
     // A host that refuses the call itself carries none: the engine directly, as the app does then.
     if (!(error instanceof HostError && error.kind === 'refused')) throw error;
     code = await (read.engine ?? viaEngine)(shell.launch);
+  } finally {
+    clearTimeout(opening);
   }
   const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
   await import(/* @vite-ignore */ url);
@@ -155,6 +163,17 @@ export async function loadApp(shell: Pick<CadShell, 'bridge' | 'launch' | 'resul
 
 /** What the page says while the app's code is read and started: the viewer's own word for a file opening. */
 export const OPENING = "Opening…";
+
+/** How long the app's code is read before the page says it is opening: a wait shorter than this needs no words. */
+export const OPENING_AFTER_MS = 400;
+
+/** The host's light or dark and its colours on the page, as the app takes them (`main.tsx`'s `applyTheme`). */
+function takeHostTheme(context: { theme?: unknown; styles?: unknown } | undefined): void {
+  const dark = context?.theme === 'dark';
+  document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  applyHostTokens(document.documentElement.style, (context?.styles as { variables?: Record<string, unknown> } | undefined)?.variables);
+}
 
 /** All a person reads when the app cannot start: what went wrong goes to the console, never onto the page. */
 export const COULD_NOT_OPEN = "The viewer couldn't open this.";
@@ -164,7 +183,8 @@ function styleNotices(): void {
   if (document.getElementById('cad-notice-style')) return;
   const style = document.createElement('style');
   style.id = 'cad-notice-style';
-  style.textContent = noticeCss;
+  // The notice fills a tab's frame, so it stands centred there as the app's does.
+  style.textContent = `${noticeCss}\nhtml, body, #root { height: 100%; margin: 0; }`;
   document.head.append(style);
 }
 
@@ -172,11 +192,13 @@ function styleNotices(): void {
  * Show `notice` (a `.cad-notice`, `notice.css`) as the whole card: inline, the card as tall as it is at
  * the card's width, told to the host again whenever its words reflow.
  */
-function showNotice(notice: HTMLElement, presentation: Presentation | null, bridge?: Pick<Bridge, 'notify'>,
+function showNotice(notice: HTMLElement, presentation: Presentation | null, bridge?: Pick<Bridge, 'notify'> & Partial<Pick<Bridge, 'hostCapabilities'>>,
   root: HTMLElement | null = document.getElementById('root')): void {
   if (!root) return;
   styleNotices();
   root.replaceChildren(notice);
+  // A notice said to the host (never the shell's own "Opening…") is all the page will show: it is whole.
+  if (bridge?.hostCapabilities) sayShown({ hostCapabilities: bridge.hostCapabilities, notify: bridge.notify });
   if (presentation !== 'inline' || !bridge) return;
   let told = 0;
   const tell = () => {
@@ -216,7 +238,7 @@ export function unconnected(bridge: Pick<Bridge, 'hostContext' | 'hostCapabiliti
   const said = words[resolveLocale([bridge.hostContext.locale, ...languages])] ?? words.en;
   const t = (key: string) => said[key] ?? words.en[key] ?? key;
   const page = viewerPage(launch);
-  document.documentElement.style.colorScheme = bridge.hostContext.theme === 'dark' ? 'dark' : 'light';
+  takeHostTheme(bridge.hostContext);
   // The app's notice (`Notice.tsx`'s `Unreachable`), element for element, in the same look (`notice.css`).
   const notice = document.createElement('div');
   notice.className = 'cad-notice';

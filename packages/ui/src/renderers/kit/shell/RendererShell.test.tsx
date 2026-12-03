@@ -222,15 +222,21 @@ it("in Studio centres the strip and Quick Edit's bar on the model's area past a 
   }
 });
 
-it("fades the workspace out as Simple view takes its place, taking no presses while it goes, and puts it away at once with the rest of the tools", async () => {
+it("eases the workspace out as Simple view takes its place, taking no presses while it goes, and puts it away at once with the rest of the tools", async () => {
   const view = shell();
   view.show(WORKSPACE);
   const layer = workspaceLayer()!;
-  // One opacity transition, none where motion is reduced.
-  expect(layer.className).toMatch(/\btransition-opacity\b.*\bduration-150\b.*\bmotion-reduce:transition-none\b/);
+  const docked = (name: string) => layer.querySelector<HTMLElement>(`[data-cad-dock="${name}"]`)!;
+  // As the reservoir's panes move: opacity and translate on its curve over 200ms, none where motion is reduced.
+  for (const moving of [layer, docked('toolbar'), docked('navigator')]) {
+    expect(moving.className).toMatch(/\btransition-\[opacity,translate\].*\bduration-200\b.*\bease-\[cubic-bezier\(0\.2,0,0,1\)\].*\bmotion-reduce:transition-none\b/);
+  }
   expect(layer.hasAttribute('inert')).toBe(false);
   view.show({});
   expect([workspaceLayer(), layer.hasAttribute('inert'), layer.getAttribute('aria-hidden')]).toEqual([layer, true, 'true']);
+  // Going, a little quicker: it fades, the toolbar back up and the design tree back out to the left.
+  expect(layer.className).toMatch(/\bduration-150\b.*\bopacity-0\b/);
+  expect([docked('toolbar').className, docked('navigator').className]).toEqual([expect.stringMatching(/(?:^|\s)-translate-y-2(?:\s|$)/), expect.stringMatching(/(?:^|\s)-translate-x-3(?:\s|$)/)]);
   await waitFor(() => expect(workspaceLayer()).toBeNull());
   // While the model loads, the tools are put away, the workspace with them: at once.
   view.show(WORKSPACE);

@@ -432,12 +432,20 @@ their handle ("#9C").
 - A step line ("Reading model", its count at the right) over a thin bar (its share, or a sliding segment where the
   share is unknown), 240px wide and centred in the view's area. No mark, no spinner, no headline. The steps are a
   closed vocabulary ("Finding file", "Reading model"…), never the engine's own words.
-- It stands on the viewer's Background, in that scheme's ink; Preview's cover stands on Preview's backdrop. Why: a
-  page never flashes from one background to the other.
+- The step line comes 300ms in. Why: most opens are quicker, and they go from the empty view to the model with no
+  words flashing by.
+- It stands on the viewer's Background, the same colour the model is then drawn on, in that scheme's ink; Preview's
+  cover stands on Preview's backdrop. Why: a page never flashes from one background to the other.
 - The navbar, the toggle and the name are there from the first frame, and the panel stands open or shut as it will
   be. A tree with no rows yet shows six placeholder rows on the rows' own lines, fading downward and pulsing gently.
   Why: the navbar names the file and the panel shows it is loading, so the indicator needs no more, and nothing moves
   at the hand-over. The strip, the corner, Quick Edit and the Display button arrive with the model.
+- Studio's CAD layout has no panel while the part opens: its design tree takes the panel's place, and comes with the
+  model. The cover also stays up while the server says whether the part has a script and reads its features (at most
+  2s), so the part first shows in the layout it keeps, its tree whole, never in the AI's for a moment.
+- A host that holds the view out of sight until it is whole (Studio's panel) shows its own one indicator instead, and
+  the view says when it is: its file's first frame drawn, or why it cannot be (a 3D view's `onReady`, FileViewer's
+  `shownHost`). Why: a person sees one wait and then the view, never its steps one after another.
 - A lost connection adds "Waiting for a response. Retrying…", and a step's detail shows after 10s, both hanging under
   the bar so the step line never moves.
 

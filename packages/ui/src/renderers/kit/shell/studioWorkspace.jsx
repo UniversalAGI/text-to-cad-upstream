@@ -46,9 +46,41 @@ const PAST_NAVIGATOR_COLUMN_CLASS = "[&_[data-cad-tool-groups]]:left-[calc(16rem
 const UNDER_TOOLBAR_CLASS = "[&_[data-cad-tool-groups]]:top-[calc(var(--cad-workspace-top,0px)+8px)]! [&_[data-display-settings-dock]]:top-[calc(var(--cad-workspace-top,0px)+8px)]!";
 // The cube stands in the canvas's top-right corner, and the canvas already starts under the toolbar
 // (`CANVAS_UNDER_TOOLBAR`), so the corner needs no lowering of its own (`--cad-viewport-corner-top` stays unset).
-// The workspace fades in as the layout turns to it and out as Simple view takes its place: one opacity
-// transition this long (`duration-150`).
+// The workspace comes and goes as UniversalAGI's reservoir moves its panes (CADx's `universalagi/motion.ts`): as the
+// layout turns to it, in over 200ms on the reservoir's curve, the toolbar down from 0.5rem above and the design tree in
+// from 0.75rem to its left as they fade up; as Simple view takes its place, out the way they came, a little quicker
+// (`duration-150`, this long). Only opacity and transforms move, and nothing does for a person who asks for less motion.
 const WORKSPACE_FADE_MS = 150;
+const WORKSPACE_ENTER = "transition-[opacity,translate] duration-200 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none";
+const WORKSPACE_LEAVE = "transition-[opacity,translate] duration-150 ease-[cubic-bezier(0.4,0,1,1)] motion-reduce:transition-none";
+// What stands over the view and moves as the workspace gives or takes its room (the strip's column, the corner's cube,
+// Display's card, Quick Edit's bar) glides to its new place in step with the model (`glideRuntimeViewport`), and the
+// view's panel fades up where the design tree goes: on the reservoir's curve, by transforms and opacity alone.
+const MOVES_WITH_ROOM = "[data-cad-tool-groups], [data-view-cube], [data-zoom-pill], [data-display-settings-dock], [data-quick-edit-row]";
+const SETTLE = Object.freeze({ duration: 200, easing: "cubic-bezier(0.2,0,0,1)" });
+
+const lessMotion = () => Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+
+/** Each of `elements`' place on the page, by the element. */
+function placesOf(elements) {
+  return new Map(elements.map(element => [element, element.getBoundingClientRect()]));
+}
+
+/**
+ * The layout turned under what moves with the room (`MOVES_WITH_ROOM`): each is drawn where it stood (`before`) and
+ * eases to where it stands now, by a transform added over its own, so nothing is laid out again on the way.
+ */
+function settleMoved(root, before) {
+  for (const element of root.querySelectorAll(MOVES_WITH_ROOM)) {
+    const was = before.get(element);
+    const now = element.getBoundingClientRect();
+    if (!was || !now.width) continue;
+    const dx = was.left - now.left;
+    const dy = was.top - now.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+    element.animate?.([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }], { ...SETTLE, composite: "add" });
+  }
+}
 // The sections docked under the design tree (CAD mode's PMI), always open: nothing sits on the model.
 // `panelHead` draws each as the column's section (`ToolPanel`'s docked mode): no box, the dock's head pinned over it.
 const SECTIONS_DOCKED = Object.freeze({ panelHead: true });
@@ -205,6 +237,39 @@ export function useStudioWorkspace({ ribbon, leftDock, leftDockName, bottomDock,
   // Quick Edit's bar centres on the room past the design tree docked full height (`data-cad-dock-full`, which the
   // frame's measure keeps it clear of, `ViewFrame.jsx`): measured again as the tree comes, goes or folds.
   useLayoutEffect(() => { measureColumn.current?.(); }, [navigatorUp, navigatorFolded, toolbarUp]);
+  // The room turning as a person asked (the layout to the workspace or from it, the design tree folded or unfolded),
+  // not as a load or Preview puts the tools away: what moves with it is where it stood, read before the turn is drawn.
+  const room = `${toolbarUp}:${pastNavigator}:${navigatorFolded}`;
+  const drawnRoom = useRef(room);
+  const drawnFolded = useRef(navigatorFolded);
+  const placesBefore = useRef(null);
+  const turning = room !== drawnRoom.current && Boolean(workspace?.fadeIn || workspace?.leaving || navigatorFolded !== drawnFolded.current);
+  if (turning && frame.hostRef.current) placesBefore.current = placesOf([...frame.hostRef.current.querySelectorAll(MOVES_WITH_ROOM)]);
+  useLayoutEffect(() => {
+    const before = placesBefore.current;
+    const root = frame.hostRef.current;
+    placesBefore.current = null;
+    drawnRoom.current = room;
+    drawnFolded.current = navigatorFolded;
+    if (!before || !root || lessMotion()) return;
+    // The model glides with them, from where it stood, as the canvas takes its new room (`glideNextResize`).
+    frame.viewerRef?.current?.glideNextResize?.();
+    settleMoved(root, before);
+  }, [room]);
+  // Going, the workspace stays where it stood over the frame: the view's panel comes back beside the stage, which would
+  // carry the leaving design tree and toolbar along, so the layer is drawn back by as much, and the panel fades up
+  // under the tree as it goes.
+  const layerRef = useRef(null);
+  const leaving = Boolean(workspace?.leaving);
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    const root = frame.hostRef.current;
+    if (!leaving || !layer || !root) return undefined;
+    const offset = layer.parentElement.getBoundingClientRect().left - root.getBoundingClientRect().left;
+    if (Math.abs(offset) >= 0.5) layer.style.left = `${-offset}px`;
+    if (!lessMotion()) root.querySelector(":scope > aside[data-flat-panel]")?.animate?.([{ opacity: 0 }, { opacity: 1 }], SETTLE);
+    return () => layer.style.removeProperty("left");
+  }, [leaving]);
   // What the toolbar is handed of the view while it is up: the view catching up, said beside the part's build status.
   const viewUpdateStatus = frame.loading.updating && !frame.viewUpdate.status.error ? modelUpdateStatus(frame.loading.progress) : frame.viewUpdate.status;
   const toolbarView = toolbarUp ? {
@@ -216,16 +281,17 @@ export function useStudioWorkspace({ ribbon, leftDock, leftDockName, bottomDock,
   // (folded, its title alone over the canvas, what it holds kept), the open command's dialog beside it, and the
   // timeline along the bottom to the cube. The top-right stays Quick Edit's and the bottom corner the cube's.
   // Inert while it fades.
-  const layer = workspace ? <div data-cad-workspace="" inert={workspace.leaving} aria-hidden={workspace.leaving || undefined}
-    className={cn("pointer-events-none absolute inset-0 z-20 transition-opacity duration-150 motion-reduce:transition-none",
-      workspace.fadeIn && "starting:opacity-0", workspace.leaving && "opacity-0")}>
-    {workspace.chrome.ribbon ? <div ref={workspaceToolbar} className="pointer-events-auto absolute inset-x-0 top-0" data-cad-dock="toolbar">
+  const motion = workspace?.leaving ? WORKSPACE_LEAVE : WORKSPACE_ENTER;
+  const layer = workspace ? <div ref={layerRef} data-cad-workspace="" inert={workspace.leaving} aria-hidden={workspace.leaving || undefined}
+    className={cn("pointer-events-none absolute inset-0 z-20", motion, workspace.fadeIn && "starting:opacity-0", workspace.leaving && "opacity-0")}>
+    {workspace.chrome.ribbon ? <div ref={workspaceToolbar} data-cad-dock="toolbar"
+      className={cn("pointer-events-auto absolute inset-x-0 top-0", motion, workspace.fadeIn && "starting:-translate-y-2", workspace.leaving && "-translate-y-2")}>
       {workspace.chrome.ribbon(tools, toolbarView)}
     </div> : null}
     {workspace.chrome.leftDock ? <aside aria-label={workspace.chrome.leftDockName || "FeatureManager design tree"} data-cad-dock="navigator" style={NAVIGATOR_POSITION}
       data-cad-dock-full={navigatorFolded ? undefined : ""}
       className={cn(WORKSPACE_DOCK_CLASS, NAVIGATOR_QUIET_CHECKS_CLASS, "pointer-events-auto absolute left-0 flex w-[16rem] flex-col overflow-hidden @max-xl/cad-viewport:hidden",
-        navigatorFolded ? "border-b" : "bottom-0")}>
+        navigatorFolded ? "border-b" : "bottom-0", motion, workspace.fadeIn && "starting:-translate-x-3", workspace.leaving && "-translate-x-3")}>
       <button type="button" aria-expanded={!navigatorFolded} onClick={() => setNavigatorFolded(folded => !folded)}
         className={cn(DOCK_PANEL_HEAD_CLASS, "pr-2 hover:bg-cad-ws-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/45")}>
         <span className="min-w-0 flex-1 truncate">{workspace.chrome.leftDockName || "FeatureManager"}</span>

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { HostError } from './bridge';
-import { APP_ROUTE, OPENING, Unconnected, loadApp, unconnected, viaEngine, viaTunnel } from './shell';
+import { APP_ROUTE, OPENING, OPENING_AFTER_MS, Unconnected, loadApp, unconnected, viaEngine, viaTunnel } from './shell';
 
 const encode = (text: string) => btoa(text);
 
@@ -77,15 +77,31 @@ it('a card its host carries no call for, and that cannot read the engine either,
   expect(root.querySelector('a')).toBeNull();
 });
 
-it('the page says it is opening while the app is read, never blank', async () => {
-  document.body.innerHTML = '<div id="root"></div>';
-  let fail!: (error: Error) => void;
-  const reading = new Promise<string>((_resolve, reject) => { fail = reject; });
-  const shell = { bridge: { hostContext: { theme: 'dark' } }, launch: {}, result: { _meta: {} } } as any;
-  const loading = loadApp(shell, { tunnel: () => reading });
-  expect(document.querySelector('#root .cad-notice-line')?.textContent).toBe(OPENING);
-  fail(new Error('gone'));
-  await expect(loading).rejects.toThrow('gone');
+it('the page takes the host\'s dark at once, and says it is opening only once the app is slow to read', async () => {
+  vi.useFakeTimers();
+  try {
+    document.body.innerHTML = '<div id="root"></div>';
+    let fail!: (error: Error) => void;
+    const reading = new Promise<string>((_resolve, reject) => { fail = reject; });
+    const hostContext = { theme: 'dark', styles: { variables: { '--color-background-primary': '#000000' } } };
+    const shell = { bridge: { hostContext }, launch: {}, result: { _meta: {} } } as any;
+    const loading = loadApp(shell, { tunnel: () => reading });
+    // The host's dark and its background before the app's stylesheet arrives, so the app's own page never shows.
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.documentElement.style.colorScheme).toBe('dark');
+    expect(document.documentElement.style.getPropertyValue('--background')).toBe('#000000');
+    // A quick read says nothing; a slow one says it is opening.
+    vi.advanceTimersByTime(OPENING_AFTER_MS - 1);
+    expect(document.querySelector('#root .cad-notice-line')).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(document.querySelector('#root .cad-notice-line')?.textContent).toBe(OPENING);
+    fail(new Error('gone'));
+    await expect(loading).rejects.toThrow('gone');
+  } finally {
+    vi.useRealTimers();
+    document.documentElement.classList.remove('dark');
+    document.documentElement.removeAttribute('style');
+  }
 });
 
 it('a call CAD\'s server refuses for the shell\'s capability is the can\'t-connect notice, in the stale words where it was', async () => {

@@ -614,7 +614,7 @@ export function useXbfCadMode({ view, document, scene, tree, assembly, loading, 
   };
 
   return {
-    edit, editing, cad, editable, frame, overlay, notice, isolateToEdit, references, faces, litFaces, litParts, nameChips, quickEdit, letGoAsked,
+    edit, editing, cad, editable, onScreen: layout.onScreen, frame, overlay, notice, isolateToEdit, references, faces, litFaces, litParts, nameChips, quickEdit, letGoAsked,
     beforePick, modelPicks, doubleClickFace, doubleClickEmpty, faceMenu, escape, escapeActive: editing && (asked || featureBarShown || commandHeld),
     rollback, rollbackGone,
     // The units the part reads in, which Measure reads in too, as SolidWorks' does.

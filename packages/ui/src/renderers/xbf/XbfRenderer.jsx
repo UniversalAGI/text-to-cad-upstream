@@ -361,7 +361,8 @@ function XbfSurface({ view, data }) {
     features, toolModes: XBF_TOOL_MODES, tool, previewable: true, preview, scene, sceneEffects: true, animation: motion,
     // A build writing the file is the model on screen updating, its stage the progress
     // (`progress.py`'s frame), until it lands or fails.
-    load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), editPending: Boolean(loaded.building),
+    // The cover stays up while CAD's layout waits on the server's answer (`cadState.asking`).
+    load: { busy: (loaded.busy && !scene) || cadState.asking, updating: loaded.busy && Boolean(scene), editPending: Boolean(loaded.building),
       progress: loaded.progress || loaded.building, alert: loadAlert },
     live, promptReferences, escape, deleteSelection: measure.removeSelected, preserveInteractionPixelRatio: edgesDrawn, viewState, rendererState,
     // A prompt's annotation is in the scene's coordinates: the document's millimetres.
@@ -913,10 +914,12 @@ function XbfSurface({ view, data }) {
   // PMI is a tab of the panel after Parameters and Joints.
   const sections = xbfPanelSections({ parts: tree.roots.length, posable: Boolean(kinematics), parameters: parameters.parameters.length });
   // The panel's tabs: the structure (the Model tree, there from the first frame, its rows arriving with the model), then
-  // Parameters and Joints once the model says it has them.
-  const sidebar = !scene || sections.includes("model") ? <XbfModelTree key={document.modelKey} tree={tree} active={!previewing} disabled={shell.idle} mode={shape}
+  // Parameters and Joints once the model says it has them. None while the part opens in CAD's layout: there the design
+  // tree takes the panel's place, and comes with the model.
+  const openingInCad = cad.onScreen && cad.cad && shell.frame.viewerLoading;
+  const sidebar = openingInCad ? null : !scene || sections.includes("model") ? <XbfModelTree key={document.modelKey} tree={tree} active={!previewing} disabled={shell.idle} mode={shape}
     selectedIds={selected} onClearSelection={clearSelection} partControls={partControls} /> : null;
-  const fileSections = scene && (sections.includes("parameters") || sections.includes("position") || pmiInSidebar) ? <>
+  const fileSections = scene && !openingInCad && (sections.includes("parameters") || sections.includes("position") || pmiInSidebar) ? <>
     {sections.includes("parameters") ? <XbfParametersSection parameters={parameters} /> : null}
     {sections.includes("position") ? <XbfPositionSection kinematics={kinematics} motion={motionOwns ? motion : null} values={poseValues || {}} couplings={poseCouplings} preset={posePreset}
       onValues={setPoseValues} onPreset={choosePreset} onReset={resetPose} /> : null}

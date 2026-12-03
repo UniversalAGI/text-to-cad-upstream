@@ -15,6 +15,7 @@ import { ViewerMobileContext, useViewerMobileMeasure } from "./responsive.js";
 import { ViewerElementContext, ViewerHostContext } from '../host/context.js';
 import { I18nProvider, translator } from "../i18n/index.js";
 import { mayTakeKeyboard } from "./takeKeyboard.js";
+import { shownHost } from "../tab-store/shownHost.js";
 import { FilePanelContext, filePanelOf, withFilePanel } from "./filePanel.js";
 import { PANEL_HEAD_ROW, PANEL_ROW_VARIABLES, PANEL_SURFACE_PX, PanelFrameContext, PanelTogglesContext, clampPanelWidth, sidebarLayout } from "./panelToggles.js";
 import { TreeRowsLoading } from "../primitives/tree-row.jsx";
@@ -35,7 +36,7 @@ class RenderBoundary extends Component<{ children: ReactNode; title: string; fil
  * The complete file view: one file, by its absolute path, under the one navbar. Its only knowledge
  * of formats comes from registrations. With no file it shows the host's home.
  */
-export function FileViewer({ file, name, filePath = null, host, renderers, state, onStateChange, colorScheme, language, appSettings, history, recent, explorerFolder = null, onExplorerFolderChange, notice, navbarActions, fileMenuItems, overlay, onError, presentation, chrome = "page", layout }: FileViewerProps) {
+export function FileViewer({ file, name, filePath = null, host, renderers, state, onStateChange, colorScheme, language, appSettings, history, recent, explorerFolder = null, onExplorerFolderChange, notice, navbarActions, fileMenuItems, overlay, onError, presentation, chrome = "page", layout, panelStandIn = true }: FileViewerProps) {
   // The language the host names (`environment.locale`): this frame's own strings, and everything
   // drawn under it (`I18nProvider`), the nodes the host hands it included.
   const locale = host.environment.locale;
@@ -98,6 +99,10 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const onNavigationActionsChange = useCallback((actions: readonly FileNavigationAction[]) => { if (currentKey.current === mount) setNavActions({ key: mount, actions }); }, [mount]);
   const onReady = useCallback((ready: boolean) => { if (currentKey.current === mount) setReadiness((previous) => previous?.key === mount && previous.ready === ready ? previous : { key: mount, ready }); }, [mount]);
   const ready = readDocument !== null && (readiness?.key === mount ? readiness.ready : true);
+  // Studio (studio-base): the page shows the whole of what it opened (`shownHost`): the home, the file's view once its
+  // renderer has said it is drawn whole (not before it has said), or why the file will not open.
+  const whole = loaded.status === "empty" || (loaded.status === "error" && !shown) || (readiness?.key === mount && readiness.ready);
+  useEffect(() => { shownHost.set(whole); }, [whole]);
   // A file shown takes the keyboard, so its tool keys (V, M, P …) work with no press in it first:
   // where nothing has it, in a page of its own (never a card in a chat's frame) and never in a compact
   // view drawn out of sight (`takeKeyboard.js`).
@@ -194,7 +199,10 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // The person's choice on the stand-in toggle, for this file, until the view takes it (`opened`, above).
   const [pageOpen, setPageOpen] = useState<{ key: unknown; open: boolean } | null>(null);
   const choice = pageOpen?.key === key ? pageOpen.open : keptPanel.open;
-  const pendingOpen = pending && !mobile && sidebarLayout({ frameWidth: bodyWidth, choice, has: true }).mode === "push";
+  // Studio: no stand-in where the view will lay the file out in CAD's workspace (`panelStandIn`), whose design tree, not
+  // this panel, comes with the model.
+  const standing = pending && panelStandIn;
+  const pendingOpen = standing && !mobile && sidebarLayout({ frameWidth: bodyWidth, choice, has: true }).mode === "push";
   // The page's one peek (`panelPeek.js`), from its first frame: the stand-in's while the file loads, the view's frame's
   // once it says its toggle (`PanelPeekContext`), so a card up as the view arrives stays up. Enabled as the toggle
   // drawn now says: the view's (`peekable`), else the stand-in's, collapsed on a desktop.
@@ -202,7 +210,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // A view's frame says it once it has measured its width; until then the peek stays as the stand-in had it.
   const saidPeekable = said ? (saidToggles?.toggles ? saidToggles.toggles.left?.peekable : false) : undefined;
   const peekEnabled = useRef(false);
-  peekEnabled.current = typeof saidPeekable === "boolean" ? saidPeekable : said ? peekEnabled.current : pending && !mobile && !pendingOpen;
+  peekEnabled.current = typeof saidPeekable === "boolean" ? saidPeekable : said ? peekEnabled.current : standing && !mobile && !pendingOpen;
   const peek = usePanelPeek({ enabled: peekEnabled.current });
   const closePeek = peek.close;
   // A press on the stand-in does what the view's toggle does: pins or unpins the panel (a peek, if up, becomes the
@@ -213,10 +221,10 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
     pageChoice.current = { key, open };
     setPageOpen({ key, open });
   }, [closePeek, pendingOpen, key]);
-  const pendingToggles = useMemo<PanelToggles | null>(() => (pending ? { left: { open: pendingOpen,
+  const pendingToggles = useMemo<PanelToggles | null>(() => (standing ? { left: { open: pendingOpen,
     label: t(pendingOpen ? "flatPanel.hide" : "flatPanel.show"), shortcut: appearance.platform === "darwin" ? "⌘\\" : "Ctrl+\\", toggle: pageToggle,
     hover: mobile ? null : peek.toggleHandlers, peeking: peek.peeking, peekable: !mobile && !pendingOpen } } : null),
-    [pending, pendingOpen, appearance.platform, t, pageToggle, mobile, peek.toggleHandlers, peek.peeking]);
+    [standing, pendingOpen, appearance.platform, t, pageToggle, mobile, peek.toggleHandlers, peek.peeking]);
   const panelToggles = said ? saidToggles.toggles : pendingToggles;
   // The view's first record carries a choice made on the stand-in.
   useEffect(() => {

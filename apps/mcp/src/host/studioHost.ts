@@ -2,8 +2,9 @@
 // of a CAD view and hears from it, over the `studio/*` methods and host-context keys. Jake's files
 // call it from one place each: `App.tsx` (`useStudioHost`) and `ModelView.tsx` (`useStudioFiles`).
 import { useEffect, useMemo } from 'react';
-import { editLayoutHost, focusHost, selectHost, studioNames, viewerControlsHost, workingHost, type TabStore } from '@cad/ui/tab-store';
+import { editLayoutHost, focusHost, selectHost, shownHost, studioNames, viewerControlsHost, workingHost, type TabStore } from '@cad/ui/tab-store';
 import type { Bridge, HostContext } from './bridge';
+import { sayShown } from './viewShown';
 
 /** The view's bridging of Studio's workspace: its layout, what the part on screen allows, and a script line to select. */
 export function useStudioHost(bridge: Bridge, context: HostContext, tabStore: TabStore): void {
@@ -48,6 +49,14 @@ export function useStudioHost(bridge: Bridge, context: HostContext, tabStore: Ta
   useEffect(() => { workingHost.set(hostWorking); }, [hostWorking]);
   // A chat message's picks to select again (`studio/select`: `{ references, nonce }`), and the host that asks to
   // (`studioSelect`) hears what was found (`studio/notifications/select-taken`: `{ nonce, found, missing }`).
+  // A host that holds the view out of sight until it shows the whole of what it opened (`studioViewShown`: Studio's
+  // panel) hears when it does (`shownHost`).
+  useEffect(() => {
+    if (!bridge.hostCapabilities.studioViewShown) return undefined;
+    const send = () => { if (shownHost.get()) sayShown(bridge); };
+    send();
+    return shownHost.subscribe(send);
+  }, [bridge]);
   const hostSelect = (context as Record<string, unknown>)['studio/select'];
   useEffect(() => { selectHost.set(hostSelect); }, [hostSelect]);
   useEffect(() => {

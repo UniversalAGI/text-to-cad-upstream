@@ -159,6 +159,7 @@ export interface RendererViewProps {
    * it is, Preview drawing its own bar in its place.
    */
   onPreviewChange?: (previewing: boolean) => void;
+  /** The view is drawn whole (`true`): a 3D view once its file's first frame is, or it says why it cannot be. */
   onReady: (ready: boolean) => void;
   /**
    * Show another file, by its absolute path, in this view (a robot's mesh). Absent where the view
@@ -270,6 +271,9 @@ export interface FileViewerProps {
    * `data-viewer-layout`, which the page's stylesheet reads (a phone's type a step up: `styles/globals.css`).
    */
   layout?: "desktop" | "mobile";
+  /** Studio: whether the panel's stand-in is drawn while the file loads (the default). Off where the view lays the
+   * file out in CAD's workspace, whose design tree comes with the model instead (`CadViewer.tsx`). */
+  panelStandIn?: boolean;
   onError?: (error: Error) => void;
   presentation?: {
     /** The host's home, shown with no file: a page of its own under the navbar, which has only its logo's menu, Back and Forward and the host's actions there. */

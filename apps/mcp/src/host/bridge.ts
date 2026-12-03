@@ -190,7 +190,9 @@ export function createBridge(host: Pick<Window, 'postMessage'>, self: Pick<Windo
     onTeardown(listener) { teardowns.add(listener); return () => teardowns.delete(listener); },
     async initialize(appInfo, { displayModes = ['fullscreen'] } = {}) {
       const result = await request<{ hostContext?: HostContext; hostCapabilities?: Record<string, unknown>; hostInfo?: HostInfo }>('ui/initialize', {
-        protocolVersion: PROTOCOL_VERSION, appInfo, appCapabilities: { availableDisplayModes: displayModes },
+        // Studio (studio-base): the page says when its view is whole (`viewShown.ts`), so a host that holds it out of
+        // sight meanwhile waits for that.
+        protocolVersion: PROTOCOL_VERSION, appInfo, appCapabilities: { availableDisplayModes: displayModes, studioViewShown: {} },
       }, { timeoutMs: 15_000 });
       hostContext = { ...(result?.hostContext || {}) };
       hostCapabilities = result?.hostCapabilities || {};

@@ -371,7 +371,8 @@ export default function ViewFrame({ rootRef = null, measureRef = null, surface =
         {statusNode && (toolsHidden || previewing) ? <div className="pointer-events-none absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center"
           style={{ top: VIEWPORT_INSET_PX, height: VIEWPORT_TOP_BAR_PX }}>{statusNode}</div> : null}
         {chromeHidden || previewing || !contextMenu ? null : <ViewportContextMenu {...contextMenu} />}
-        <div className={cn("contents", scheme)}><ViewerLoadingOverlay loading={loading} operationKey={file} /></div>
+        {/* On the viewport's own canvas (a scheme's token canvas is the app's), as the picture after it: no flash between them. */}
+        <div className={cn("contents", scheme)} style={viewport?.canvas ? { "--canvas": viewport.canvas } : undefined}><ViewerLoadingOverlay loading={loading} operationKey={file} /></div>
         {/* The alert card, last: over the tools, which a warning the view survives keeps on screen. */}
         {previewing || !alert ? null : <div className={cn("contents", scheme)} data-view-alert-scope=""><ViewerAlertCard {...alert} file={alert.file ?? file} /></div>}
       </div>

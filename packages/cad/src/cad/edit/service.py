@@ -640,11 +640,12 @@ class EditService:
         """Whether a viewer file has a part script beside it to edit: answered at once, so a view
         that cannot be edited never changes its layout for edit mode while the part is read. A STEP
         with none is one brought in (``importable``): it can be made a part to model on (``adopt``),
-        and the part made of it before is named (``part``)."""
+        and the part made of it before is named (``part``). ``name``: the part's, as its read will say it, so the
+        design tree is named from the first frame."""
         script = script_for(file_ref)
         if script is not None:
             document = document_of(script)
-            return {"ok": True, "editable": True, "document": document, **self._built(script, document)}
+            return {"ok": True, "editable": True, "document": document, "name": script.stem, **self._built(script, document)}
         source = imported_step(file_ref)
         if source is None:
             return {"ok": True, "editable": False}

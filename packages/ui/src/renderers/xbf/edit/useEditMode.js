@@ -44,9 +44,10 @@ const ADOPT_POLL_MS = 500;
 const ADOPT_POLLS = (15 * 60 * 1000) / ADOPT_POLL_MS;
 /** A STEP brought in, as the probe says it (`editable` false): the part made of it, and why its last build failed; or null. */
 const importedOf = reply => (reply?.importable ? { part: reply.part || null, error: reply.partError || "" } : null);
-/** The part's document, as the probe names it (`editable`): its id, whether the engine holds it, and whether it builds now; or null. */
+/** The part's document, as the probe names it (`editable`): its id, whether the engine holds it, whether it builds now, and
+ * the part's name (as its read will say it); or null. */
 const modelOf = reply => (typeof reply?.document === "string" && reply.document
-  ? { id: reply.document, built: reply.partBuilt !== false, building: reply.partBuilding === true } : null);
+  ? { id: reply.document, built: reply.partBuilt !== false, building: reply.partBuilding === true, name: typeof reply.name === "string" ? reply.name : "" } : null);
 /** A part's build that failed, said as New part, a copied example and Edit as a part say it. */
 export const didNotBuild = error => `Its part did not build${error ? `: ${error}` : "."}`;
 const describe = error => (error instanceof Error ? error.message : String(error || "The change could not be made."));
@@ -76,7 +77,7 @@ const sketchTarget = sketch => ({ file: sketch.file, line: sketch.line, name: sk
  * A sketch's strokes are told once, when the person leaves the sketch.
  *
  * `status`: `probing` while the server says whether the file has a part script (the view stays as
- * it is), `reading` until the first answer, then `ready`, `none` (no part script beside this file,
+ * it is; asked at once, even before the view is `active`), `reading` until the first answer, then `ready`, `none` (no part script beside this file,
  * or no edit mode on the server: nothing to edit, and the view stays as it was) or `error`; `idle`
  * while the viewer is laid out for the AI instead (`reading` false) and its one quiet read of the
  * part is on its way: read once there and not asked about again, so Edit by hand opens on it at once.
@@ -277,7 +278,7 @@ export function useEditMode({ client, file, active, reading = true }) {
   }, [watchBuild, failRead]);
 
   useEffect(() => {
-    if (!supported || !file || !active) return undefined;
+    if (!supported || !file) return undefined;
     let stopped = false;
     let timer = null;
     // The part read, or the read already on its way for this file.
@@ -316,7 +317,9 @@ export function useEditMode({ client, file, active, reading = true }) {
           return;
         }
       }
-      if (stopped) return;
+      // The probe goes while the model still loads (`active` false), so the layout is known when the model shows;
+      // reading the part waits for the model.
+      if (stopped || !active) return;
       // Laid out for the AI, the part is read once, quietly, and not asked about again: Edit by
       // hand then opens on it at once, its first read only asking whether the files changed.
       if (!reading) {

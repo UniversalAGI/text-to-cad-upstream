@@ -16,6 +16,8 @@ apps/docs/src/lib/docs/library-reference.generated.json
 apps/docs/src/lib/docs/nav.ts
 apps/docs/src/lib/docs/registry.generated.json
 apps/mcp/README.md
+apps/mcp/index.html
+apps/mcp/shell.html
 apps/mcp/src/App.test.tsx
 apps/mcp/src/App.tsx
 apps/mcp/src/ModelView.tsx
@@ -167,6 +169,7 @@ packages/ui/src/file-viewer/FileViewer.test.tsx
 packages/ui/src/file-viewer/FileViewer.tsx
 packages/ui/src/file-viewer/navbarSlots.js
 packages/ui/src/file-viewer/navigation/ViewerNavbar.jsx
+packages/ui/src/file-viewer/presentation.ts
 packages/ui/src/file-viewer/registry.ts
 packages/ui/src/file-viewer/types.ts
 packages/ui/src/host/types.ts
@@ -226,6 +229,7 @@ packages/ui/src/renderers/kit/shell/useRendererShell.js
 packages/ui/src/renderers/kit/shell/useStageViewport.js
 packages/ui/src/renderers/kit/shell/viewportLayout.js
 packages/ui/src/renderers/kit/status/ViewerAlertCard.jsx
+packages/ui/src/renderers/kit/status/ViewerLoadingOverlay.js
 packages/ui/src/renderers/kit/status/ViewportError.test.tsx
 packages/ui/src/renderers/kit/status/loadAlerts.js
 packages/ui/src/renderers/kit/status/loadAlerts.test.js

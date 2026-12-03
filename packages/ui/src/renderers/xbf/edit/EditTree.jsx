@@ -295,7 +295,8 @@ export default function EditTree({ edit, tree, onEditSketch = () => {}, onOpenPa
   const reordering = useRef(null);
   const disabled = edit.saving || edit.status !== "ready";
   const rowProps = { selected: edit.selected, onSelect: edit.select, onHover: edit.hover };
-  const name = sizeName(edit.state?.name || "") || "Part";
+  // Named from the probe until the part is read, so the root never reads "Part" first.
+  const name = sizeName(edit.state?.name || edit.model?.name || "") || "Part";
   // The feature a failed build stopped in, to be marked: the one with the line the engine says it stopped at, or with the call into the helper that did.
   const failure = buildFailure(tree, edit.error, edit.failure);
   // A row's menu, in NX's words and order: Edit Feature on a feature a command made, Edit Sketch

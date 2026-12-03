@@ -25,8 +25,8 @@ export interface ViewerLoadingOverlayProps {
  * and its picture are on it too), in that scheme's ink.
  */
 export function ViewerLoadingOverlay({ viewerLoading, progress, background = null }: ViewerLoadingOverlayProps) {
-  const { scheme } = resolveViewportTheme(background ?? undefined);
-  return createElement('div', { className: `contents ${scheme}`, 'data-viewport-scheme': scheme },
+  const { scheme, canvas } = resolveViewportTheme(background ?? undefined);
+  return createElement('div', { className: `contents ${scheme}`, 'data-viewport-scheme': scheme, style: { '--canvas': canvas } },
     createElement(Overlay, { loading: { opening: viewerLoading, headline: "Opening model", progress }, operationKey: "preparing-document" }));
 }
 
