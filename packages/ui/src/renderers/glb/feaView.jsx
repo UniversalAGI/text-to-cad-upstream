@@ -21,7 +21,7 @@ export {
   feaVerdict, findingSelector, pickFace, readFeaResult, restPositions, resultSourcePath, partRows, studySections, weakestPartIndex
 } from "./feaResult.js";
 export {
-  fieldParts, logScaleFits, openingRange, ownPositions, paintPlain, probedField, rangeKey, readFieldResult, recolorByField, shownRange,
+  logScaleFits, openingRange, ownPositions, paintPlain, partHolding, probedField, rangeKey, readFieldResult, recolorByField, shownRange,
   withRange
 } from "./fieldResult.js";
 export { drawField, rampTexture, releaseField, surfaceView } from "./fieldSurface.js";

@@ -5,7 +5,7 @@ import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMateri
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildGlbDocumentFromBuffer } from '@cad/core/lib/render/glbMeshData.js';
 import { carriesFeaResult, carriesFieldResult } from './fea/generator.js';
-import { HIGH_PERCENTILE, LOW_PERCENTILE, alongRange, feaRamp, fieldParts, fieldValues, logScaleFits, openingRange, paintPlain, percentileRange, rangeKey, rangeWithEnd, readFieldResult, recolorByField, shownRange, valueAlong, withRange } from './fieldResult.js';
+import { HIGH_PERCENTILE, LOW_PERCENTILE, alongRange, feaRamp, fieldValues, logScaleFits, openingRange, paintPlain, partHolding, percentileRange, rangeKey, rangeWithEnd, readFieldResult, recolorByField, shownRange, valueAlong, withRange } from './fieldResult.js';
 import { fieldTitle } from './fea/fields.js';
 import { colourMap } from './colourMaps.js';
 
@@ -49,24 +49,36 @@ describe('a real field result', () => {
     expect([carriesFieldResult(root), carriesFeaResult(root)]).toEqual([true, false]);
     const result = readFieldResult(root)!;
     expect(result.meshes.map((mesh: Mesh) => mesh.userData.name)).toEqual(['surface']);
+    // The wall shear stress's _x, _y and _z arrays are its parts, not fields of their own; every array the file holds is
+    // still what its saved view is written against.
     expect(result.fields.map((field: any) => [field.attribute, field.name, field.units])).toEqual([
-      ['_pressure', 'Pressure', 'Pa'], ['_wallshearstress', 'WallShearStress', 'Pa'], ['_wallshearstress_x', 'WallShearStress_x', 'Pa'],
-      ['_wallshearstress_y', 'WallShearStress_y', 'Pa'], ['_wallshearstress_z', 'WallShearStress_z', 'Pa'], ['_cp', 'Cp', ''], ['_cf', 'Cf', '']]);
+      ['_pressure', 'Pressure', 'Pa'], ['_wallshearstress', 'WallShearStress', 'Pa'], ['_cp', 'Cp', ''], ['_cf', 'Cf', '']]);
+    expect(result.attributes).toEqual(['_pressure', '_wallshearstress', '_wallshearstress_x', '_wallshearstress_y', '_wallshearstress_z', '_cp', '_cf']);
     expect(result.fields[0]).toMatchObject({ min: -306.25, component: null, noValue: null });
     expect(result.fields[0].max).toBeCloseTo(240.307, 3);
     // The dock calls each by the name the file gives it, and says nothing the file does not.
-    expect(result.fields.map((field: any) => fieldTitle(field))).toEqual(['Pressure', 'WallShearStress', 'WallShearStress_x', 'WallShearStress_y',
-      'WallShearStress_z', 'Cp', 'Cf']);
-    expect(result.fields[0].shown).toEqual({ component: null });
-    // The wall shear stress's parts are read off its own attribute, three to a vertex: its X is the file's own _x field.
-    const [shear, shearX] = [result.fields[1], result.fields[2]];
-    const parts = fieldParts(result.meshes, shear);
-    expect(parts.map((part: any) => [fieldTitle(part), part.component])).toEqual([['WallShearStress', null], ['WallShearStress X', 0],
-      ['WallShearStress Y', 1], ['WallShearStress Z', 2]]);
-    expect(parts[1].min).toBeCloseTo(shearX.min, 3);
-    expect(parts[1].max).toBeCloseTo(shearX.max, 3);
-    expect(Array.from(fieldValues(result.meshes[0], parts[1]))).toEqual(Array.from(fieldValues(result.meshes[0], shearX)));
-    expect(fieldParts(result.meshes, result.fields[0])).toEqual([]);
+    expect(result.fields.map((field: any) => fieldTitle(field))).toEqual(['Pressure', 'WallShearStress', 'Cp', 'Cf']);
+    expect(result.fields[0].shown).toEqual({ axis: null });
+    // A field of one value is its one part.
+    expect(result.fields[0].parts.map((part: any) => [part.attribute, part.axis])).toEqual([['_pressure', null]]);
+    // The wall shear stress's parts: its magnitude, off its own attribute (three to a vertex), and the file's _x, _y and
+    // _z arrays on their axes, each the attribute's own component.
+    const [, shear] = result.fields;
+    const { parts } = shear;
+    expect(parts.map((part: any) => [fieldTitle(part), part.attribute, part.component, part.axis, rangeKey(part)])).toEqual([
+      ['WallShearStress', '_wallshearstress', null, null, '_wallshearstress'],
+      ['WallShearStress X', '_wallshearstress_x', null, 0, '_wallshearstress_x'],
+      ['WallShearStress Y', '_wallshearstress_y', null, 1, '_wallshearstress_y'],
+      ['WallShearStress Z', '_wallshearstress_z', null, 2, '_wallshearstress_z']]);
+    const ownX = fieldValues(result.meshes[0], { ...shear, component: 0 });
+    expect(Array.from(fieldValues(result.meshes[0], parts[1]))).toEqual(Array.from(ownX));
+    expect(parts[1].min).toBeCloseTo(Math.min(...ownX), 3);
+    expect(parts[1].max).toBeCloseTo(Math.max(...ownX), 3);
+    // What names an array, or the attribute's own component, is that part: a view saved before, or `shown`.
+    expect(partHolding(result.fields, '_wallshearstress_x')).toEqual({ field: shear, part: parts[1] });
+    expect(partHolding(result.fields, '_wallshearstress', 2)).toEqual({ field: shear, part: parts[3] });
+    expect(partHolding(result.fields, '_cp')!.part.attribute).toBe('_cp');
+    expect(partHolding(result.fields, '_vorticity')).toBeNull();
   });
 
   it('recolours from its texture to the field chosen: each field\'s lowest vertex in Jet\'s navy and its highest in its dark red, a vector by its magnitude', async () => {
@@ -118,7 +130,7 @@ describe('a field result as a writer gives it', () => {
   it('opens on the field shown, each field over its own range; a vertex without a value is grey, past an end that end\'s colour', () => {
     const mesh = layer(EXTRAS, ATTRIBUTES);
     const [p, u] = readFieldResult(rootOf(mesh))!.fields;
-    expect([p.min, p.max, p.shown, u.min, u.max, u.noValue, u.shown]).toEqual([-310, 420, { component: null }, 0, 5, NO_VALUE, undefined]);
+    expect([p.min, p.max, p.shown, u.min, u.max, u.noValue, u.shown]).toEqual([-310, 420, { axis: null }, 0, 5, NO_VALUE, undefined]);
     recolorByField(mesh, p, RAMP, null, null, null, { range: [-100, 100] });
     expect([colourAt(mesh, 0), colourAt(mesh, 1), colourAt(mesh, 2)]).toEqual([bytesOf(feaRamp(0, RAMP)), bytesOf(feaRamp(128 / 255, RAMP)), bytesOf(feaRamp(1, RAMP))]);
     expect(Array.from(fieldValues(mesh, u))).toEqual([5, Number.NaN, 5]);
@@ -129,12 +141,39 @@ describe('a field result as a writer gives it', () => {
   it('opens a vector shown by one component on that part, its axis after its name, over the part\'s own values; the field itself by its magnitude', () => {
     const mesh = layer({ ...EXTRAS, fields: [U, P], shown: { attribute: '_U', component: 1, range: [0, 4] } }, ATTRIBUTES);
     const { meshes, fields: [u] } = readFieldResult(rootOf(mesh))!;
-    expect([u.name, u.component, u.min, u.max, u.shown]).toEqual(['U', null, 0, 5, { component: 1 }]);
-    const parts = fieldParts(meshes, u);
-    expect(parts.map((part: any) => [fieldTitle(part), part.component, part.min, part.max])).toEqual([['U', null, 0, 5], ['U X', 0, 0, 3],
-      ['U Y', 1, 0, 4], ['U Z', 2, 0, 5]]);
+    expect([u.name, u.component, u.min, u.max, u.shown]).toEqual(['U', null, 0, 5, { axis: 1 }]);
+    expect(meshes).toEqual([mesh]);
+    const { parts } = u;
+    expect(parts.map((part: any) => [fieldTitle(part), part.component, part.axis, part.min, part.max])).toEqual([['U', null, null, 0, 5],
+      ['U X', 0, 0, 0, 3], ['U Y', 1, 1, 0, 4], ['U Z', 2, 2, 0, 5]]);
     expect(Array.from(fieldValues(mesh, parts[2]))).toEqual([4, Number.NaN, 0]);
     expect(parts.map(rangeKey)).toEqual(['_u', '_u:0', '_u:1', '_u:2']);
+  });
+
+  it('reads a vector held as an array to an axis as one field, its arrays its parts: the array of its own name its magnitude, else its _magnitude, else none', () => {
+    const scalar = (name: string) => ({ attribute: `_${name.toUpperCase()}`, name, units: 'Pa', min: 0, max: 9, attribute_scale: 1.0 });
+    const arrays = (names: string[]) => Object.fromEntries(names.map((name, at) => [`_${name.toLowerCase()}`, [[at, at + 1, at + 2], 1] as [number[], number]]));
+    const read = (names: string[], shown?: { attribute: string, component: null, range: number[] }) => readFieldResult(rootOf(layer(
+      { ...EXTRAS, fields: names.map(scalar), shown }, arrays(names))))!;
+    const summary = (fields: any[]) => fields.map((field) => [field.attribute, field.name,
+      field.parts.map((part: any) => [part.attribute, part.axis, fieldTitle(part)])]);
+    // As his file holds it: WallShearStress, and its _x, _y and _z, listed where the first of them is.
+    expect(summary(read(['p', 'WallShearStress', 'WallShearStress_x', 'WallShearStress_y', 'WallShearStress_z']).fields)).toEqual([
+      ['_p', 'p', [['_p', null, 'p']]],
+      ['_wallshearstress', 'WallShearStress', [['_wallshearstress', null, 'WallShearStress'], ['_wallshearstress_x', 0, 'WallShearStress X'],
+        ['_wallshearstress_y', 1, 'WallShearStress Y'], ['_wallshearstress_z', 2, 'WallShearStress Z']]]]);
+    // ParaView's: capital axes and a _Magnitude, which is the magnitude.
+    expect(summary(read(['U_X', 'U_Y', 'U_Z', 'U_Magnitude']).fields)).toEqual([
+      ['_u_magnitude', 'U', [['_u_magnitude', null, 'U'], ['_u_x', 0, 'U X'], ['_u_y', 1, 'U Y'], ['_u_z', 2, 'U Z']]]]);
+    // No magnitude: its axes alone, the field its first; a lone _x is a field of its own.
+    expect(summary(read(['tau_x', 'tau_z', 'q_x']).fields)).toEqual([
+      ['_tau_x', 'tau', [['_tau_x', 0, 'tau X'], ['_tau_z', 2, 'tau Z']]], ['_q_x', 'q_x', [['_q_x', null, 'q_x']]]]);
+    // Painted with an array: opens on its field, on that axis; each part's values are its own array's.
+    const { meshes, fields: [, shear] } = read(['p', 'WallShearStress', 'WallShearStress_x', 'WallShearStress_y', 'WallShearStress_z'],
+      { attribute: '_WallShearStress_y', component: null, range: [0, 1] });
+    expect(shear.shown).toEqual({ axis: 1 });
+    expect(Array.from(fieldValues(meshes[0], shear.parts[2]))).toEqual([3, 4, 5]);
+    expect([shear.parts[2].min, shear.parts[2].max]).toEqual([0, 9]);
   });
 
   it('recolours every layer it has; one without a field the first lists does not read', () => {
@@ -249,7 +288,7 @@ describe('a range set on the colour bar', () => {
     expect([shownRange(p, ranges, 1, [-50, 80]), shownRange(u, ranges, 1, null)]).toEqual([{ range: [0, 50], data: [-310, 420], extent: [-310, 420] },
       { range: [1, 2], data: [0, 5], extent: [0, 5] }]);
     // A vector's part keeps its own, apart from the field's.
-    const [, uy] = fieldParts([mesh], u).slice(1);
+    const [, uy] = u.parts.slice(1);
     expect(shownRange(uy, ranges, 1, null).range).toEqual([0, 4]);
     expect(shownRange(uy, withRange(ranges, uy, [1, 3]), 1, null).range).toEqual([1, 3]);
     expect(withRange(ranges, uy, [1, 3])).toEqual({ _p: [0, 50], _u: [1, 2], '_u:1': [1, 3] });

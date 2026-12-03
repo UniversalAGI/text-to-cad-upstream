@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 // The GLB renderer's FEA surfaces under the real shell, with only what loads the file and the WebGL
 // viewport replaced: a result's study, field and deformation are Select's Study panel, its colour
-// bar is the scale with its two ends typed and Fit All, and a GLB that is not a result has neither.
+// bar is the scale with its two ends typed and its settings' Reset, and a GLB that is not a result has neither.
 const loaded = vi.hoisted(() => ({ root: null as any, scene: null as any, revision: 'one', animation: null as any, runtime: null as any, host: null as any, own: null as any }));
 vi.mock('../../../dist/renderers/kit/shell/ShellViewport.js', () => ({
   default: forwardRef(function StandInViewport(props: any, ref) {
@@ -121,15 +121,19 @@ it('puts the field and deformation in Study, the view panel\'s, and on the view 
   // The field in Show's words, its units under it, and its range; what it means for the part is the verdict's.
   expect([bar.querySelector('[data-fea-field]')!.textContent, bar.querySelector('[data-fea-units]')!.textContent]).toEqual(['Stress', 'MPa']);
   expect(barEnds(bar)).toEqual(['0.0', '47.3']);
-  // On it, only Fit All (labelled, off: the range is the field's own), its settings (where it stands), its two ends and
-  // their two handles; no Reset, no Hide, no field select.
+  // On it, only its settings, its two ends and their two handles; no Hide, no field select.
   expect(Array.from(bar.querySelectorAll('input, button')).map(element => element.getAttribute('aria-label')))
-    .toEqual(['Fit the Stress range to all its values', 'Colour bar settings', 'Stress low end', 'Stress high end']);
-  expect(screen.getByRole('button', { name: 'Fit the Stress range to all its values' }).textContent).toBe('All');
-  expect(screen.getByRole('button', { name: 'Fit the Stress range to all its values' }).hasAttribute('disabled')).toBe(true);
+    .toEqual(['Colour bar settings', 'Stress low end', 'Stress high end']);
   expect(Array.from(bar.querySelectorAll('[role="slider"]')).map(handle => [handle.getAttribute('aria-label'), handle.getAttribute('aria-valuenow')]))
     .toEqual([['Stress low end', '0'], ['Stress high end', expect.stringMatching(/^47\.3/)]]);
   expect(bar.querySelectorAll('[role="combobox"]').length).toBe(0);
+  // Its settings: where it stands alone, and Reset, off (the range is the field's own, the one it opens over).
+  act(() => { fireEvent.click(screen.getByRole('button', { name: 'Colour bar settings' })); });
+  const settings = document.querySelector('[data-colour-settings]')!;
+  expect(Array.from(settings.querySelectorAll('[data-settings-row]')).map(row => row.getAttribute('data-settings-row'))).toEqual(['position']);
+  expect(screen.getByRole('button', { name: 'Reset range' }).hasAttribute('disabled')).toBe(true);
+  act(() => { fireEvent.click(screen.getByRole('button', { name: 'Close Colour bar' })); });
+  expect(document.querySelector('[data-colour-settings]')).toBeNull();
   expect(screen.getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
   const study = studyPanel()!;
   // The field in plain words: the file's own name is the colour bar's.
@@ -185,7 +189,7 @@ const typeEnd = (name: string, text: string, key = 'Enter') => act(() => {
   fireEvent.keyDown(end, { key });
 });
 
-it('a range typed on the colour bar recolours the part over it, is kept per field with the file and Fit All puts back the field\'s own', () => {
+it('a range typed on the colour bar recolours the part over it, is kept per field with the file and Reset puts back the field\'s own', () => {
   vi.useFakeTimers();
   const { mesh, save } = mount(RESULT);
   const own = colourBytes(mesh);
@@ -222,8 +226,9 @@ it('a range typed on the colour bar recolours the part over it, is kept per fiel
   expect(colourBytes(mesh)).toEqual(typed);
   act(() => { vi.advanceTimersByTime(500); });
   expect(save.mock.calls.at(-1)![0].renderer.fea.value.ranges).toEqual({ _von_mises: [0, 25], _displacement: [0, 0.0123456] });
-  // Fit All: the field's own range set, its own colours, the other field's range kept.
-  act(() => { fireEvent.click(screen.getByRole('button', { name: 'Fit the Stress range to all its values' })); });
+  // The settings' Reset: the field's own range set, its own colours, the other field's range kept.
+  act(() => { fireEvent.click(screen.getByRole('button', { name: 'Colour bar settings' })); });
+  act(() => { fireEvent.click(screen.getByRole('button', { name: 'Reset range' })); });
   expect(barEnds(bar())).toEqual(['0.0', '47.3']);
   expect(colourBytes(mesh)).toEqual(own);
   act(() => { vi.advanceTimersByTime(500); });
@@ -235,7 +240,8 @@ it('opens with the range kept for each field, a typed one over any load', () => 
   const stored = writeFileView({ renderer: { fea: { field: null, ranges: { _von_mises: [0, 25] }, loadScale: 2 } }, signatures: { fea: '_von_mises,_displacement:10' } });
   mount(RESULT, stored);
   expect(barEnds(document.querySelector('[aria-label$="colour bar"]')!)).toEqual(['0.0', '25.0']);
-  expect(screen.getByRole('button', { name: 'Fit the Stress range to all its values' }).hasAttribute('disabled')).toBe(false);
+  act(() => { fireEvent.click(screen.getByRole('button', { name: 'Colour bar settings' })); });
+  expect(screen.getByRole('button', { name: 'Reset range' }).hasAttribute('disabled')).toBe(false);
 });
 
 it('a GLB that is not a result has no colour bar, no Study and its colours untouched', () => {

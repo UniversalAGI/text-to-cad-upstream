@@ -6,8 +6,9 @@ import { sceneNodeName } from "../kit/inspector/studioSceneNames.js";
 import { studioNames } from "../../tab-store/studioNames.js";
 import { COLOUR_MAPS, colourMap } from "./colourMaps.js";
 
-// The file's view of a field result: the field chosen (null: the one it was painted with; "" none, Geometry) and the
-// part of it (undefined: the one painted, for the field painted, else its magnitude, null), the colour map, reversed or
+// The file's view of a field result: the field chosen by its attribute (null: the one it was painted with; "" none,
+// Geometry) and the part of it by its axis (undefined: the one painted, for the field painted, else its first: its
+// magnitude, null), the colour map, reversed or
 // not, and its scale, the surface view (null: the one a result opens in, `fieldSurface.js`), where the colour bar
 // stands and whether it is shown, and by `rangeKey` the range set on the bar for each field, or part of one, that has
 // one (`shownRange`).
@@ -22,7 +23,7 @@ const NONE_HIDDEN = Object.freeze(new Set());
  * first paint) and the surface view (`fieldSurface.js`); the colour bar (`FeaColourBar.jsx`), under the view cube until
  * moved, its range, map, scale, surface view and place set on it, and shown or hidden by Display's **Colour bar**; and
  * at the view's foot the field dock (`FieldDock.jsx`): the file's fields by the names it gives them and a vector's
- * parts; in Preview the bar alone; the camera framing the model clear of them. Geometry, no field, draws the part plain
+ * parts, one attribute's or arrays to an axis alike; in Preview the bar alone; the camera framing the model clear of them. Geometry, no field, draws the part plain
  * with the dock alone, and no Colour bar in Display. Everything named or measured is the file's: its fields, their
  * names and units, how many parts a vector has, the ranges. Where the file has more than one layer (each mesh's node: its surface, each slice), **Scene**, the file
  * sidebar's section (`FieldResultSection`; a simulation result's docked under Runs), lists them, named as a node is,
@@ -38,7 +39,7 @@ const NONE_HIDDEN = Object.freeze(new Set());
  * sidebar's sections, null where there are none (a layer's row picks through the scene's `selection`, `onPick` first),
  * and for a simulation result `leftDock({ selection, onPick })` in its place, the dock below,
  * `overlay(viewport)`, the camera's framing and the dock, `floatingBar(raised, preview)`, the bar over one view at a
- * time (in Preview, one playbar up while a routine plays, and with no Hide, Display being shut there), and
+ * time (in the view over the dock; in Preview, one playbar up while a routine plays), and
  * `showLayers(root)`, which hides the layers hidden in another copy of the scene (Preview's). `shellRef` is the
  * renderer's, filled once the shell exists: its frames and its view saves.
  *
@@ -57,21 +58,23 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
     catch (error) { return { result: null, error }; }
   }, [fv, scene]);
   const { result } = read;
-  const signature = result ? result.fields.map((field) => field.attribute).join(",") : "";
+  const signature = result ? result.attributes.join(",") : "";
   const [stored] = useState(() => view.state);
   const restored = useMemo(() => ({ ...NO_CHOICE, ...(result ? readFileView(stored, { field: signature }).renderer.field : null) }),
     [result, stored, signature]);
   // The choice made in this view, kept whatever result it shows next (a field that one lacks falls back, below).
   const [edited, setEdited] = useState(null);
   const choice = edited ?? restored;
-  const opening = result ? (result.fields.find((entry) => entry.shown) || result.fields[0]).attribute : "";
-  const value = !result ? "" : choice.field === fv.NO_FIELD || result.fields.some((entry) => entry.attribute === choice.field) ? choice.field : opening;
-  const whole = result ? result.fields.find((entry) => entry.attribute === value) || null : null;
-  // A vector's parts, as many as the file's attribute holds; the part chosen, else the one painted, else its magnitude.
-  const parts = useMemo(() => (whole ? fv.fieldParts(result.meshes, whole) : []), [fv, result, whole]);
-  const wanted = choice.part !== undefined ? choice.part : whole?.shown ? whole.shown.component : null;
-  const field = whole ? parts.find((each) => each.component === wanted) || parts[0] || whole : null;
-  const part = parts.length && field ? field.component : null;
+  // The field chosen, by its attribute; one saved naming an array now read as a vector's part (`partHolding`) is that
+  // vector, on that part's axis. The part chosen by its axis, else the one painted, else the field's first (its
+  // magnitude, or its one value).
+  const held = result && choice.field !== fv.NO_FIELD ? fv.partHolding(result.fields, choice.field) : null;
+  const whole = !result || choice.field === fv.NO_FIELD ? null : held?.field ?? result.fields.find((entry) => entry.shown) ?? result.fields[0];
+  const value = whole ? whole.attribute : result ? fv.NO_FIELD : "";
+  const wanted = held && held.field.attribute !== choice.field ? held.part.axis
+    : choice.part !== undefined ? choice.part : whole?.shown ? whole.shown.axis : null;
+  const field = whole ? whole.parts.find((each) => each.axis === wanted) || whole.parts[0] : null;
+  const part = field ? field.axis : null;
   const { map, reversed, ramp } = colourMap(choice.map, choice.reversed);
   const surface = fv ? fv.surfaceView(choice.view) : null;
   const position = fv ? fv.barPosition(choice.position) : "right";
@@ -82,7 +85,6 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
   const shown = field ? fv.shownRange(field, choice.ranges, 1, rest) : null;
   const [low, high] = shown?.range || [];
   const [from, to] = shown?.extent || [];
-  const [dataLow, dataHigh] = shown?.data || [];
   const scale = choice.scale === "log" && shown && fv.logScaleFits(shown.extent) ? "log" : "linear";
   const choiceRef = useRef(null);
   choiceRef.current = { field: value, part, map: map.id, reversed, scale: choice.scale === "log" ? "log" : "linear", view: surface, position,
@@ -116,16 +118,16 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
     setEdited({ ...choiceRef.current, ...patch });
     shellRef.current?.scheduleStateSave();
   }, [shellRef]);
-  // The bar, in the view and in Preview, its ends dragged or typed: each field's range, and each part's, its own. It hides
-  // only in the view, beside the dock, where Display's Colour bar brings it back.
-  const bar = useMemo(() => (field && barShown ? ({ raised = false, inView = false } = {}) => <fv.FeaColourBar ramp={ramp} field={field}
-    range={[low, high]} extent={[from, to]} data={[dataLow, dataHigh]} rest={rest} raised={raised} dock={inView}
+  // The bar, in the view (over the dock) and in Preview, its ends dragged or typed: each field's range, and each part's,
+  // its own; its name the field menu, the dock's choice made there too. Display's Colour bar shows or hides it.
+  const floatingBar = useMemo(() => (field && barShown ? (raised, preview = false) => <fv.FeaColourBar ramp={ramp} field={field}
+    range={[low, high]} extent={[from, to]} rest={rest} raised={raised} dock={!preview}
     onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) })}
+    fields={result.fields} value={value} onPick={(attribute, axis) => choose({ field: attribute, part: axis })}
     maps={COLOUR_MAPS} map={map.id} onMap={(id) => choose({ map: id })} reversed={reversed} onReversed={(on) => choose({ reversed: on })}
     scale={scale} onScale={(next) => choose({ scale: next })} view={surface} onView={(next) => choose({ view: next })}
-    position={position} onPosition={(next) => choose({ position: next })} onHide={inView ? () => choose({ bar: false }) : null} /> : null),
-  [fv, ramp, map, reversed, scale, surface, position, field, barShown, low, high, from, to, dataLow, dataHigh, rest, choose]);
-  const floatingBar = useMemo(() => (bar ? (raised, preview = false) => bar({ raised, inView: !preview }) : null), [bar]);
+    position={position} onPosition={(next) => choose({ position: next })} /> : null),
+  [fv, ramp, map, reversed, scale, surface, position, result, value, field, barShown, low, high, from, to, rest, choose]);
   // Display's switch for the bar, after Show grid, while a field is drawn.
   const { t } = useI18n();
   const displaySections = useMemo(() => (field ? [{ id: "colour-bar", title: t("fea.colourBarSwitch"), enabled: barShown,
@@ -161,11 +163,10 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
   }, [result, scene, showLayers, shellRef]);
 
   // A row of Runs pressed: the next result in this view, with the ranges the person set; one at this result's own
-  // (its data's, Fit All's, or the one it opened over, Reset's) is let go, so the next result opens on its own.
+  // (its data's, or the one it opened over, Reset's) is let go, so the next result opens on its own.
   const openResult = useCallback((path) => {
     const ranges = choiceRef.current?.ranges;
-    const drawn = new Map(result ? result.fields.flatMap((entry) => [entry, ...fv.fieldParts(result.meshes, entry)])
-      .map((each) => [fv.rangeKey(each), each]) : []);
+    const drawn = new Map(result ? result.fields.flatMap((entry) => entry.parts).map((each) => [fv.rangeKey(each), each]) : []);
     const own = ([key, range]) => {
       const each = drawn.get(key);
       const at = (ends) => range?.[0] === ends[0] && range?.[1] === ends[1];
@@ -190,8 +191,8 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
     leftDock: runs ? (picks) => dock(layered(picks)) : null,
     overlay: (viewport) => <>
       <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />
-      <fv.FieldDock fields={result.fields} value={value} parts={parts} part={part} onField={(attribute) => choose({ field: attribute, part: undefined })}
-        onPart={(component) => choose({ part: component })} />
+      <fv.FieldDock fields={result.fields} value={value} part={part} onField={(attribute) => choose({ field: attribute, part: undefined })}
+        onPart={(axis) => choose({ part: axis })} />
     </>,
   };
 }
