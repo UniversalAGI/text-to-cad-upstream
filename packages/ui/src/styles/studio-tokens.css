@@ -42,8 +42,17 @@
   /* The CAD workspace's hover and selection, made from the theme's accent so a host's theme reaches them. */
   /* The ribbon and the FeatureManager stand on the viewer's own chrome, its navbar's and panel's surface. */
   --cad-ws-panel: var(--sidebar);
-  --nx-blue: #2c7197;
+  /* The workspace's icons (`scripts/nx-icons.py`) in the host's own ink, as hierarchical symbols are: what a
+     command makes in the text's color, the body it works on in three tones of it on the panel, lit from
+     above, its hollows, and what an icon draws white. */
+  --nx-ink: var(--foreground);
   --nx-line: var(--cad-ws-panel);
+  --nx-light: color-mix(in oklab, var(--foreground) 3%, var(--cad-ws-panel));
+  --nx-body-top: color-mix(in oklab, var(--foreground) 7%, var(--cad-ws-panel));
+  --nx-body-left: color-mix(in oklab, var(--foreground) 17%, var(--cad-ws-panel));
+  --nx-body-right: color-mix(in oklab, var(--foreground) 30%, var(--cad-ws-panel));
+  --nx-body-edge: color-mix(in oklab, var(--foreground) 55%, var(--cad-ws-panel));
+  --nx-hollow: color-mix(in oklab, var(--foreground) 72%, var(--cad-ws-panel));
   --cad-ws-hover: color-mix(in oklab, var(--accent) 50%, transparent);
   --cad-ws-selected: var(--accent);
   --cad-agent: #7c3aed;
@@ -65,8 +74,17 @@
   --cad-cancel: oklch(0.7 0.19 27);
   /* The CAD workspace's hover and selection, made from the theme's accent so a host's theme reaches them. */
   --cad-ws-panel: var(--sidebar);
-  --nx-blue: #62b7ec;
+  /* The workspace's icons (`scripts/nx-icons.py`) in the host's own ink, as hierarchical symbols are: what a
+     command makes in the text's color, the body it works on in three tones of it on the panel, lit from
+     above, its hollows, and what an icon draws white. */
+  --nx-ink: var(--foreground);
   --nx-line: var(--cad-ws-panel);
+  --nx-light: color-mix(in oklab, var(--foreground) 72%, var(--cad-ws-panel));
+  --nx-body-top: color-mix(in oklab, var(--foreground) 40%, var(--cad-ws-panel));
+  --nx-body-left: color-mix(in oklab, var(--foreground) 27%, var(--cad-ws-panel));
+  --nx-body-right: color-mix(in oklab, var(--foreground) 18%, var(--cad-ws-panel));
+  --nx-body-edge: color-mix(in oklab, var(--foreground) 58%, var(--cad-ws-panel));
+  --nx-hollow: color-mix(in oklab, var(--foreground) 7%, var(--cad-ws-panel));
   --cad-ws-hover: color-mix(in oklab, var(--accent) 50%, transparent);
   --cad-ws-selected: var(--accent);
   --cad-agent: #a78bfa;
