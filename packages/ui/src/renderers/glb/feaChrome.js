@@ -22,8 +22,6 @@ export const barPosition = (saved) => (BAR_POSITIONS.includes(saved) ? saved : D
 
 // The field dock's row at the foot (`FieldDock.jsx`: 32px) and the gap over it.
 export const DOCK_ROOM = "2.5rem";
-// The room the bar's strip of controls takes over or under it (32px and its 4px gap), so it covers nothing.
-const STRIP_ROOM = "2.5rem";
 // A playbar's height, which the bar steps over at the foot while one plays in Preview.
 const PLAYBAR_CLEARANCE = "3rem";
 // The line under the tool strip (8px down, 40px tall, 8px under it).
@@ -34,18 +32,18 @@ const UNDER_STRIP = `${CHROME_INSET_PX + STRIP_BAR_PX + CHROME_INSET_PX}px`;
  * its right edge on the cube's arrows'; on the left under the tool strip and right of the panels there (`leftInset`,
  * `panelInset`, their right edge); at the top under the tool strip; at the foot over the field dock (`dock`) or just
  * above Quick Edit, a playbar higher while one plays in Preview (`raised`). Flat, it is centred on Quick Edit's bar and
- * the tool strip (`centre`, `footCentre`), else on the view. Each upright one leaves room over it for its strip of
- * controls, and stops above the foot's row, so it is never taller than the view leaves it.
+ * the tool strip (`centre`, `footCentre`), else on the view. Each upright one stops above the foot's row, so it is never
+ * taller than the view leaves it.
  */
 export function barPlace(position, { dock = false, raised = false, leftInset = 0, centre = null } = {}) {
   const foot = `calc(${FEA_BOTTOM_LINE}${dock ? ` + ${DOCK_ROOM}` : ""}${raised ? ` + ${PLAYBAR_CLEARANCE}` : ""})`;
   const upright = (top) => ({ top, maxHeight: `calc(100% - ${top} - ${foot} - 0.5rem)` });
-  if (position === "left") return { left: `${leftInset + CHROME_INSET_PX + 4}px`, ...upright(`calc(${UNDER_STRIP} + ${STRIP_ROOM})`) };
+  if (position === "left") return { left: `${leftInset + CHROME_INSET_PX + 4}px`, ...upright(UNDER_STRIP) };
   const across = { left: centre === null ? "50%" : `${centre}px`, transform: "translateX(-50%)" };
   if (position === "top") return { ...across, top: UNDER_STRIP };
   if (position === "bottom") return { ...across, bottom: foot };
   return { right: `calc(var(--cad-viewport-corner-right, ${VIEWPORT_CORNER_INSET_PX}px) + 0.5rem)`,
-    ...upright(`calc(${VIEWPORT_CUBE_TOP} + ${VIEWPORT_CORNER_SIZE} + ${STRIP_ROOM})`) };
+    ...upright(`calc(${VIEWPORT_CUBE_TOP} + ${VIEWPORT_CORNER_SIZE} + 0.5rem)`) };
 }
 
 /**

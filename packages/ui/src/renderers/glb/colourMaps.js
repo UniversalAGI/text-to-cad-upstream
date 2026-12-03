@@ -14,10 +14,10 @@ const COOLWARM = [[0.23, 0.299, 0.754], [0.552, 0.69, 0.996], [0.865, 0.865, 0.8
 const JET = [[0, 0, 0.5], [0, 0, 1], [0, 1, 1], [1, 1, 0], [1, 0, 0], [0.5, 0, 0]];
 const SEISMIC = [[0, 0, 0.3], [0, 0, 0.85], [0.6, 0.6, 1], [1, 1, 1], [1, 0.6, 0.6], [0.85, 0, 0], [0.3, 0, 0]];
 
-/** The maps by id, in the reservoir viewer's order: `{ id, label, ramp, reversedRamp }`. */
+/** The maps by id, in the reservoir viewer's order: `{ id, label, ramp, reversedRamp }`, the label its name as the settings write it. */
 export const COLOUR_MAPS = Object.freeze([
-  ["viridis", VIRIDIS], ["coolwarm", COOLWARM], ["jet", JET], ["seismic", SEISMIC],
-].map(([id, stops]) => Object.freeze({ id, label: id, ramp: evenly(stops), reversedRamp: evenly([...stops].reverse()) })));
+  ["viridis", "Viridis", VIRIDIS], ["coolwarm", "Coolwarm", COOLWARM], ["jet", "Jet", JET], ["seismic", "Seismic", SEISMIC],
+].map(([id, label, stops]) => Object.freeze({ id, label, ramp: evenly(stops), reversedRamp: evenly([...stops].reverse()) })));
 
 /** The map a result opens in. */
 const DEFAULT_COLOUR_MAP = "jet";

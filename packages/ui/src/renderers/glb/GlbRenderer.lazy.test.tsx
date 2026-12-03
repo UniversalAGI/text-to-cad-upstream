@@ -109,6 +109,30 @@ it('a field result loads the results viewer, then shows its colour bar and the f
   expect(screen.queryByRole('tabpanel', { name: 'Study' })).toBeNull();
 });
 
+it('a field result reads a vector held as an array to an axis as one field, its parts in its chip; a view saved naming one of its arrays opens on that part', async () => {
+  const fields = [FIELD_RESULT.fields[0], ...['WallShearStress', 'WallShearStress_x', 'WallShearStress_y'].map((name) =>
+    ({ attribute: `_${name.toUpperCase()}`, name, units: 'Pa', min: 0, max: 2, attribute_scale: 1 }))];
+  // Saved while each array was a field of its own: the X array chosen.
+  const stored = writeFileView({ renderer: { field: { field: '_wallshearstress_x', part: null } },
+    signatures: { field: '_pressure,_wallshearstress,_wallshearstress_x,_wallshearstress_y' } });
+  const save = vi.fn();
+  mount({ ...FIELD_RESULT, fields }, { _pressure: FIELDS._pressure, _wallshearstress: [0, 1, 2], _wallshearstress_x: [0, 1, 0],
+    _wallshearstress_y: [0, 0, 2] }, { state: stored, save });
+  await screen.findByRole('group', { name: 'WallShearStress X colour bar' }, { timeout: 30000 });
+  const dock = screen.getByRole('region', { name: 'Result field' });
+  expect([...dock.querySelectorAll('[data-field-chip]')].map((chip) => chip.textContent)).toEqual(['Geometry', 'Pressure', 'WallShearStress']);
+  const parts = screen.getByRole('group', { name: 'WallShearStress components' });
+  expect([...parts.querySelectorAll('[data-field-part]')].map((part) => [part.textContent, part.getAttribute('aria-pressed')]))
+    .toEqual([['Magnitude', 'false'], ['X', 'true'], ['Y', 'false']]);
+  vi.useFakeTimers();
+  act(() => { fireEvent.click(parts.querySelector('[data-field-part="1"]')!); });
+  act(() => { vi.advanceTimersByTime(500); });
+  vi.useRealTimers();
+  expect(screen.getByRole('group', { name: 'WallShearStress Y colour bar' })).toBeTruthy();
+  // Saved again as the field and its part's axis.
+  expect(save.mock.calls.at(-1)![0].renderer.field.value).toMatchObject({ field: '_wallshearstress', part: 1 });
+});
+
 it('a field result that does not read is the load\'s alert, never drawn as a plain GLB', async () => {
   mount({ ...FIELD_RESULT, shown: { attribute: '_P', component: null, range: [0, 1] } }, FIELDS);
   expect((await screen.findByRole('alert', {}, { timeout: 30000 })).textContent).toContain('shows a field it does not hold');

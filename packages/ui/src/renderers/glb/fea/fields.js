@@ -23,11 +23,17 @@ export function fieldWord(field) {
 // A vector's parts by their place in it: x, y, z (and w, a fourth).
 const AXES = Object.freeze(["X", "Y", "Z", "W"]);
 
-/** A part of a vector by its component (`fieldParts`): its axis, "X" for 0; null, the magnitude, has none. */
-export const partAxis = (component) => (Number.isInteger(component) ? AXES[component] ?? String(component + 1) : null);
+/**
+ * A part of a field by its axis (a field result's `parts`, `readFieldResult`): "X" for 0; null, the field's magnitude
+ * or its one value, has none.
+ */
+export const partAxis = (axis) => (Number.isInteger(axis) ? AXES[axis] ?? String(axis + 1) : null);
 
-/** What the colour bar and the field dock title a field by: its words, and a vector's part its axis after them ("U X"). */
+/**
+ * What the colour bar and the field dock title a field by: its words, and a part on an axis that axis after them
+ * ("U X", "WallShearStress X" for a vector the file holds as an array to an axis).
+ */
 export function fieldTitle(field) {
-  const axis = partAxis(field.component);
+  const axis = partAxis(field.axis);
   return axis ? `${fieldWord({ ...field, component: null })} ${axis}` : fieldWord(field);
 }

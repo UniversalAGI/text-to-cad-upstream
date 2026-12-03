@@ -166,12 +166,13 @@ export default function FeaSurface({ view, document, loaded, fv }) {
     setEdited({ ...choiceRef.current, ...patch, signature });
     shellRef.current?.scheduleStateSave();
   }, [signature]);
-  // The colour bar, in the view and in Preview: its ends set the range the field is drawn over, Reset puts back its own.
+  // The colour bar, in the view and in Preview: its ends set the range the field is drawn over, Reset puts back the one
+  // it opens over, its own (at the load shown).
   const [from, to] = shown?.extent || [];
   const [dataLow, dataHigh] = shown?.data || [];
   const position = fv ? fv.barPosition(choice.position) : "right";
   const bar = useMemo(() => (fea ? (raised) => <fv.FeaColourBar ramp={fea.ramp} field={activeField} range={[low, high]} extent={[from, to]}
-    data={[dataLow, dataHigh]} raised={raised} onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, activeField, range) })}
+    rest={[dataLow, dataHigh]} raised={raised} onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, activeField, range) })}
     position={position} onPosition={(next) => choose({ position: next })} /> : null),
   [fv, fea, activeField, low, high, from, to, dataLow, dataHigh, position, choose]);
   // The markers built for the result (below), whose kinds Study's gate for them names.
