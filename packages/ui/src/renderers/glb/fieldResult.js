@@ -9,7 +9,9 @@
  * A field result is a GLB whose meshes carry those, and no FEA generator (`fea/generator.js`), on one mesh or several
  * (a surface, each slice), every mesh with every field; `shown` in its extras says what its colours were painted with
  * (`attribute`, `component`: null for a value or a vector's magnitude, else the component painted; `range`). Its
- * view opens on that field and part, and a person picks any other (`readFieldResult`).
+ * view opens on that field and part, and a person picks any other (`readFieldResult`). Each field has its parts, what
+ * of it can be drawn: a vector's magnitude and components, whether the file holds it as one attribute of several
+ * values or as an array to an axis (`<name>_x`, `_y`, `_z`), which are read as one field.
  *
  * Everything is in-place on the loaded geometry: recolouring rewrites the `color` bytes (a textured result trades its
  * texture for them on its first recolouring). Each field's values are kept on the mesh once read, so any field can be
@@ -100,28 +102,104 @@ export function readFields(mesh, what) {
 const FIELD_RESULT = "The field result";
 
 /**
- * The field it opens on, as `shown` says the file was painted: `shown: { component }` on it, wherever it is listed, the
- * part painted (null, the value or a vector's magnitude), which it opens on; the field keeps its own name and range, and
- * opens over the platform's (`openingRange`), as every other does. A file that says nothing of it opens on its first
- * field (`useFieldResult.jsx`).
+ * A field's parts, what of it can be drawn, each a field of its own over its own values' range: `axis` the part's (null,
+ * the field's one value or its magnitude; 0, 1, …, X, Y, …) and `component` the value it reads inside its attribute
+ * (`fieldValues`). A field of one value, itself; a vector (more than one value per vertex, as many as its attribute
+ * holds on the first mesh), its magnitude, then each component.
  */
-function readShown(raw, fields, mesh) {
+function ownParts(meshes, field) {
+  const size = meshes[0].geometry.getAttribute(field.attribute).itemSize;
+  return [{ ...field, axis: null }, ...Array.from({ length: size < 2 ? 0 : size }, (_, component) => {
+    let [min, max] = [Infinity, -Infinity];
+    for (const mesh of meshes) {
+      for (const value of fieldValues(mesh, { ...field, component })) {
+        if (value < min) min = value;
+        if (value > max) max = value;
+      }
+    }
+    return { ...field, component, axis: component, min: min <= max ? min : 0, max: min <= max ? max : 0 };
+  })];
+}
+
+// What a writer that keeps a vector as an array to an axis calls each (ParaView's `_X`, `_Magnitude`; any case): an
+// axis's array, and its magnitude's.
+const AXIS_ARRAY = /^(.+)_(x|y|z|magnitude)$/i;
+const ARRAY_AXES = Object.freeze({ x: 0, y: 1, z: 2, magnitude: null });
+
+/**
+ * The file's fields (`readFields`), each with its `parts` (`ownParts`); a vector the file holds as an array to an axis
+ * read as one field: `<name>_x`, `_y` and `_z`, two of them at least, are the parts on those axes of the field `<name>`,
+ * whose magnitude is the array called `<name>` where the file holds one, else `<name>_magnitude`, else it has none (it
+ * opens on its first axis). The field is listed where the first of its arrays is, called `<name>`, and is otherwise its
+ * first part (by that part's attribute). A lone `<name>_x` is a field of its own.
+ */
+function foldFields(meshes, fields) {
+  const vectors = new Map();
+  for (const field of fields) {
+    const [, name, suffix] = AXIS_ARRAY.exec(field.name) || [];
+    if (!name) continue;
+    const vector = vectors.get(name) || vectors.set(name, { axes: [null, null, null], magnitude: null }).get(name);
+    const axis = ARRAY_AXES[suffix.toLowerCase()];
+    if (axis === null) vector.magnitude ||= field;
+    else vector.axes[axis] ||= field;
+  }
+  // Each array folded, by the field it is a part of.
+  const into = new Map();
+  for (const [name, { axes, magnitude }] of vectors) {
+    if (axes.filter(Boolean).length < 2) continue;
+    const whole = fields.find((field) => field.name === name) || magnitude;
+    const parts = [...(whole ? [{ ...whole, name, axis: null }] : []),
+      ...axes.flatMap((field, axis) => (field ? [{ ...field, name, axis }] : []))];
+    const folded = { ...(whole || axes.find(Boolean)), name, parts };
+    for (const part of parts) into.set(part.attribute, folded);
+  }
+  const listed = new Set();
+  return fields.flatMap((field) => {
+    const folded = into.get(field.attribute);
+    if (!folded) return [{ ...field, parts: ownParts(meshes, field) }];
+    if (listed.has(folded)) return [];
+    listed.add(folded);
+    return [folded];
+  });
+}
+
+/**
+ * The field of a result's `fields` and its part that read `attribute`'s values (`component`, the one inside it: null,
+ * its one value or a vector's magnitude), as the file's `shown` names what it was painted with and a view saved before
+ * the file's arrays were read as one field names the array chosen; where the file holds a vector both as one attribute
+ * and as an array to an axis, a component of the attribute is the part on that axis. Null where no part reads them.
+ */
+export function partHolding(fields, attribute, component = null) {
+  for (const field of fields) {
+    const part = field.parts.find((each) => each.attribute === attribute && each.component === component)
+      ?? (field.attribute === attribute && component !== null ? field.parts.find((each) => each.axis === component) : undefined);
+    if (part) return { field, part };
+  }
+  return null;
+}
+
+/**
+ * The field it opens on, as `shown` says the file was painted: `shown: { axis }` on it, wherever it is listed, the
+ * part painted (`partHolding`), which it opens on; the field keeps its own name and range, and opens over the
+ * platform's (`openingRange`), as every other does. A file that says nothing of it opens on its first field
+ * (`useFieldResult.jsx`).
+ */
+function readShown(raw, fields) {
   if (raw === undefined) return fields;
-  const at = fields.findIndex((field) => field.attribute === String(raw?.attribute || "").toLowerCase());
-  const size = at < 0 ? 0 : mesh.geometry.getAttribute(fields[at].attribute).itemSize;
-  const component = raw?.component ?? null;
+  const held = partHolding(fields, String(raw?.attribute || "").toLowerCase(), raw?.component ?? null);
   const range = raw?.range;
-  if (at < 0 || !(component === null || (Number.isInteger(component) && component >= 0 && component < size))
-    || !(Array.isArray(range) && range.length === 2 && range.every(Number.isFinite) && range[0] <= range[1])) {
+  if (!held || !(Array.isArray(range) && range.length === 2 && range.every(Number.isFinite) && range[0] <= range[1])) {
     throw new Error(`${FIELD_RESULT} says it shows a field it does not hold, or no range for it.`);
   }
-  return fields.map((each, index) => (index === at ? { ...each, shown: { component } } : each));
+  return fields.map((each) => (each === held.field ? { ...each, shown: { axis: held.part.axis } } : each));
 }
 
 /**
  * The field result a loaded glTF scene root carries (`isFieldResultMesh`), or null for any other GLB:
- * `{ meshes, fields }`, its meshes in the file's order, its fields as the first mesh describes them
- * (`readFields`), the field painted marked with the part painted (`shown`).
+ * `{ meshes, fields, attributes }`, its meshes in the file's order, its fields as the first mesh describes them, each
+ * with its parts and a vector held as an array to an axis read as one (`foldFields`), the field painted marked with the
+ * part painted (`shown`), and the attribute of every field the file lists, in its order (what its saved view is
+ * written against).
  * Throws for a mesh without a field the first lists, or for a field or `shown` not as a writer gives them: the viewer
  * says so rather than show less than the file holds.
  */
@@ -132,12 +210,12 @@ export function readFieldResult(root) {
   });
   if (!meshes.length) return null;
   const [first] = meshes;
-  const fields = readFields(first, FIELD_RESULT);
+  const arrays = readFields(first, FIELD_RESULT);
   for (const mesh of meshes.slice(1)) {
-    const missing = fields.find((field) => !mesh.geometry.getAttribute(field.attribute));
+    const missing = arrays.find((field) => !mesh.geometry.getAttribute(field.attribute));
     if (missing) throw new Error(`${FIELD_RESULT}'s field ${missing.attribute.toUpperCase()} is not on its mesh ${mesh.name}.`);
   }
-  return { meshes, fields: readShown(first.userData.shown, fields, first) };
+  return { meshes, fields: readShown(first.userData.shown, foldFields(meshes, arrays)), attributes: arrays.map((field) => field.attribute) };
 }
 
 /**
@@ -207,7 +285,7 @@ export function fieldValues(mesh, field) {
  *
  * @param {readonly import("three").Mesh[]} meshes
  * @param {{ attribute: string, name: string, units: string, attributeScale: number, noValue: number | null,
- *   component: number | null }} field
+ *   component: number | null, axis?: number | null }} field
  * @param {{ valueScale: number, rest: (mesh: import("three").Mesh) => ArrayLike<number>, range: readonly [number, number] }} reading
  * @returns {import("../kit/tools/probe/probeReading.js").ProbedField}
  */
@@ -376,7 +454,10 @@ export function withRange(ranges, field, range) {
   return next;
 }
 
-/** What a field is kept by, in a saved view's ranges and choice: its attribute; a vector's part, its attribute and part ("_u:0"). */
+/**
+ * What a field's part is kept by in a saved view's ranges: the attribute it reads, and the component where it reads one
+ * of several ("_u:0"); a part the file holds as an array of its own, that array's attribute ("_wallshearstress_x").
+ */
 export const rangeKey = (field) => (Number.isInteger(field.component) ? `${field.attribute}:${field.component}` : field.attribute);
 
 /** Whether a log scale can draw `[low, high]`: both ends above zero, the low one below the high one. */
@@ -398,27 +479,6 @@ export function valueAlong(t, [low, high], scale = "linear") {
   const at = clamp(t, 0, 1);
   if (scale === "log" && logScaleFits([low, high])) return Math.exp(Math.log(low) + at * (Math.log(high) - Math.log(low)));
   return low + at * (high - low);
-}
-
-/**
- * A field with more than one value per vertex (a vector), as its parts: its magnitude (`component` null) and each of its
- * components (0, 1, …), each a field of its own over its own values' range, as the file holds it; none for a field of
- * one value. How many parts there are is the attribute's own (`itemSize`), on the first mesh that holds it.
- */
-export function fieldParts(meshes, field) {
-  const size = meshes[0]?.geometry.getAttribute(field.attribute)?.itemSize ?? 1;
-  if (size < 2) return [];
-  const own = { ...field, component: null };
-  return [own, ...Array.from({ length: size }, (_, component) => {
-    let [min, max] = [Infinity, -Infinity];
-    for (const mesh of meshes) {
-      for (const value of fieldValues(mesh, { ...field, component })) {
-        if (value < min) min = value;
-        if (value > max) max = value;
-      }
-    }
-    return { ...field, component, min: min <= max ? min : 0, max: min <= max ? max : 0 };
-  })];
 }
 
 /**

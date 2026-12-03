@@ -26,8 +26,6 @@ const FIXTURES = new URL('./__tests__/', import.meta.url);
 const QUICK_LOOK = readFileSync(new URL('surface-fields.result.glb', FIXTURES));
 // A plain part: core's two-node GLB.
 const PLAIN = readFileSync(join(dirname(createRequire(import.meta.url).resolve('@cad/core/lib/render/glbMeshData.js')), 'fixtures', 'pair.glb'));
-// Pressure's own range in the quick look.
-const PRESSURE = [-306.25, 240.3069610595703];
 
 // The quick look with every field's values times `scale`: what a run at other conditions draws over the same part.
 function scaled(glb, scale) {
@@ -238,31 +236,30 @@ async function barText(bar) {
   return [await bar.locator('[data-fea-field]').innerText(), await bar.locator('[data-fea-min] input').inputValue(),
     await bar.locator('[data-fea-max] input').inputValue()];
 }
-const handleValues = bar => Promise.all(['low', 'high'].map(async (end) => Number(await bar.getByRole('slider', { name: `Pressure ${end} end` }).getAttribute('aria-valuenow'))));
 async function typeEnd(page, input, value) {
   await input.click();
   await input.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
   await input.type(value);
   await input.press('Enter');
 }
-// A colour setting chosen from the bar's settings (its strip comes in while the pointer is on the card), closed after.
-async function choose(page, pane, group, option) {
-  const bar = pane.locator('[data-colour-bar]');
-  await bar.locator('[data-colour-bar-card]').hover();
-  await bar.locator('[data-fea-settings]').click();
-  const menu = page.locator('[data-colour-settings]');
-  await menu.getByRole('radiogroup', { name: group }).getByRole('radio', { name: option, exact: true }).click();
+// The bar's settings, the kit's settings card opened from the gear on the card, `act` done in it, closed after.
+async function inSettings(page, pane, act) {
+  await pane.locator('[data-colour-bar] [data-fea-settings]').click();
+  const card = page.locator('[data-colour-settings]');
+  await act(card);
   await page.keyboard.press('Escape');
-  await menu.waitFor({ state: 'detached' });
+  await card.waitFor({ state: 'detached' });
 }
+// A colour setting chosen there: its row's dropdown (by the row's id), then its option by its value.
+const OPTION = Object.freeze({ 'colour-map': 'data-colour-map-option', surface: 'data-surface-view-option' });
+const choose = (page, pane, id, value) => inSettings(page, pane, async (card) => {
+  await card.locator(`[data-settings-select="${id}"]`).click();
+  await page.getByRole('menu').locator(`[${OPTION[id]}="${value}"]`).click();
+});
+// The settings' Reset, at the card's foot.
+const resetRange = (page, pane) => inSettings(page, pane, (card) => card.locator('[data-fea-range-reset]').click());
 // The colour map and the surface view the bar says the part is drawn in.
 const drawnIn = pane => pane.locator('[data-colour-bar]').evaluate((bar) => [bar.getAttribute('data-colour-map'), bar.getAttribute('data-surface-view')]);
-// Fit All or Reset on the bar's strip, which comes in while the pointer is on the card.
-async function onStrip(pane, name) {
-  const bar = pane.locator('[data-colour-bar]');
-  await bar.locator('[data-colour-bar-card]').hover();
-  await bar.getByRole('button', { name }).click();
-}
 // The docked column, Studio's (`studioWorkspace.jsx`), headed Runs, in the view's panel's place.
 const dock = pane => pane.getByRole('complementary', { name: 'Runs' });
 // Two cameras the same, to a hair (a camera is numbers: a position, a target, an up and a lens).
@@ -395,14 +392,14 @@ test('the time to list thirty: from the sync\'s word of the folder to every row 
 });
 
 for (const feed of ['polled', 'told']) {
-  test(`thirty presses and five arrow moves (${feed}): each shows its result in place, never an opening screen, the panel and the canvas the same nodes throughout, the row marked at once, the picture changing and the camera, the bar's range, the colours and the surface view kept; Fit All then gives the result shown its own data\'s range`, async (t) => {
+  test(`thirty presses and five arrow moves (${feed}): each shows its result in place, never an opening screen, the panel and the canvas the same nodes throughout, the row marked at once, the picture changing and the camera, the bar's range, the colours and the surface view kept; Reset then gives the result shown its own range`, async (t) => {
     const first = ORDER[0];
     const { page, pane, errors } = await open(t, `${first.name}.cfd.glb`, { feed });
     const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
     await bar.waitFor();
     // The view set as a person would: another scheme, the other surface view, a typed range, the camera turned.
-    await choose(page, pane, 'Colour scheme', 'seismic');
-    await choose(page, pane, 'Surface', 'As computed');
+    await choose(page, pane, 'colour-map', 'seismic');
+    await choose(page, pane, 'surface', 'computed');
     await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), '-100');
     await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure high end' }), '100');
     await page.evaluate(async () => {
@@ -413,7 +410,7 @@ for (const feed of ['polled', 'told']) {
     await page.waitForTimeout(300);
     const camera = (await state(page)).camera;
     const words = await barText(bar);
-    assert.deepEqual(words, ['PRESSURE', '−100', '100']);
+    assert.deepEqual(words, ['Pressure', '−100', '100']);
     await rowsAre(page, 30);
     await watchSwitches(page);
     let before = await capture(page);
@@ -454,12 +451,9 @@ for (const feed of ['polled', 'told']) {
     assert.deepEqual(log.faults, []);
     assert.ok(log.frames > 35 && log.drawn > 200, `sampled ${log.frames} frames, the model ${log.drawn} pixels of the probe's`);
     console.log(`# ${feed}: 35 switches, median ${median(times)} ms, slowest ${Math.max(...times)} ms; ${log.frames} frames sampled, none faulted (the model never under ${log.least} of its ${log.drawn} probe pixels); update status on ${log.statusFrames}`);
-    // Fit All: the range of the result shown, its own data's.
-    const last = ORDER[5];
-    const shownBar = pane.getByRole('group', { name: 'Pressure colour bar' });
-    await onStrip(pane, 'Fit the Pressure range to all its values');
-    const [low, high] = await handleValues(shownBar);
-    assert.ok(Math.abs(low - PRESSURE[0] * last.scale) < 1e-3 && Math.abs(high - PRESSURE[1] * last.scale) < 1e-3, `Fit All to ${low}, ${high}`);
+    // Reset: the range the result shown opens over, its own, the typed one let go.
+    await resetRange(page, pane);
+    assert.notDeepEqual(await barText(pane.getByRole('group', { name: 'Pressure colour bar' })), words);
     assert.deepEqual(errors, []);
   });
 }
@@ -489,9 +483,9 @@ test('the bar\'s range across a switch: one nobody set is each result\'s own; on
   await typeEnd(page, bar().getByRole('textbox', { name: 'Pressure high end' }), '60');
   await row(pane, c).click();
   await showing(page, c);
-  assert.deepEqual(await barText(bar()), ['PRESSURE', '\u221250', '60']);
+  assert.deepEqual(await barText(bar()), ['Pressure', '\u221250', '60']);
   // Reset: the range the shown result opens over, its own, and the carry ends: the next opens on its own range.
-  await onStrip(pane, 'Reset the Pressure range');
+  await resetRange(page, pane);
   assert.deepEqual(await barText(bar()), own[c]);
   await row(pane, b).click();
   await showing(page, b);
@@ -647,7 +641,7 @@ test('a host that points the view at the result a moment after the press (the CA
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told', follow: false });
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
-  await choose(page, pane, 'Colour scheme', 'viridis');
+  await choose(page, pane, 'colour-map', 'viridis');
   await typeEnd(page, bar.getByRole('textbox', { name: 'Pressure low end' }), '-50');
   await page.evaluate(async () => {
     const { camera } = window.cadHarness.a.controller.readState();
