@@ -3,7 +3,6 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCcw, RotateCw 
 import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { VIEW_CUBE_CORNERS, VIEW_CUBE_EDGES, viewPlaneTitle } from "./viewportCameraKit.js";
 import { axisColors } from "@cad/core/lib/viewportTheme.js";
-import { QUIET_CHROME_SURFACE_CLASS } from "../../../lib/floatingSurface.js";
 import { useI18n } from "../../../i18n/react.js";
 import { useControlUsage } from "../../../usage/controls.js";
 
@@ -51,8 +50,12 @@ const ARROWS = Object.freeze([
 // The arrows stand outside the cube's box, which holds all it draws (its axes and their letters too), so no turn of the
 // cube runs under one; the ring's padding stands the top arrow on the tool strip's middle line (`viewportLayout.js`).
 // Each arrow is on the quiet chrome's surface, legible over the grid and the model, its glyph at full strength.
-const ARROW_RING_CLASS = "pointer-events-auto grid grid-cols-[var(--cad-icon-button)_auto_var(--cad-icon-button)] grid-rows-[var(--cad-icon-button)_auto_var(--cad-icon-button)] place-items-center p-2";
-const ARROW_BUTTON_CLASS = `${QUIET_CHROME_SURFACE_CLASS} rounded-full text-foreground active:scale-90`;
+// Where the tool strip has no room beside the arrows (`data-cad-corner-compact`, `FloatingToolBar.js`), they fold away
+// and the ring closes round the cube, as UniversalAGI's platform viewer drops its cube's ring in a narrow view.
+const ARROW_RING_CLASS = ["pointer-events-auto grid grid-cols-[var(--cad-icon-button)_auto_var(--cad-icon-button)] grid-rows-[var(--cad-icon-button)_auto_var(--cad-icon-button)] place-items-center p-2",
+  "[[data-cad-corner-compact]_&]:grid-cols-[0_auto_0] [[data-cad-corner-compact]_&]:grid-rows-[0_auto_0] [[data-cad-corner-compact]_&]:p-0"].join(" ");
+// Quiet glyphs round the cube, the platform viewer's: no chip of their own, the muted ink, lit on hover.
+const ARROW_BUTTON_CLASS = "rounded-full bg-transparent text-muted-foreground opacity-80 hover:bg-foreground/10 hover:text-foreground hover:opacity-100 dark:hover:bg-foreground/10 active:scale-90 [[data-cad-corner-compact]_&]:hidden";
 // A draggable arrow says which way it drags, and a touch drag turns the view rather than scrolling the page.
 const DRAG_BUTTON_CLASS = { across: `${ARROW_BUTTON_CLASS} touch-none cursor-ew-resize`, along: `${ARROW_BUTTON_CLASS} touch-none cursor-ns-resize` };
 

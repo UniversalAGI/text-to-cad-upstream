@@ -12,8 +12,10 @@ const HOST_TOKENS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
   // Studio (studio-base): a host's tertiary is its muted fill, paler than the hover and pressed fill the viewer's
   // `--accent` is drawn for, so the accents keep the viewer's own.
   ['--color-background-tertiary', ['--muted', '--secondary']],
+  // The tool in hand and a changed setting's dot are in the host's ink too, not the viewer's blue: a pressed tool reads as
+  // its host draws one, a tint and its text (CADx, UniversalAGI's platform viewer).
   ['--color-text-primary', ['--foreground', '--card-foreground', '--popover-foreground', '--secondary-foreground',
-    '--accent-foreground', '--sidebar-foreground', '--sidebar-accent-foreground', '--primary']],
+    '--accent-foreground', '--sidebar-foreground', '--sidebar-accent-foreground', '--primary', '--brand-icon']],
   ['--color-text-inverse', ['--primary-foreground']],
   ['--color-text-secondary', ['--muted-foreground']],
   ['--color-border-primary', ['--border', '--sidebar-border']],

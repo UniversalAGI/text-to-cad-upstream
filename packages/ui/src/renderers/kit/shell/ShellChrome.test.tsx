@@ -615,8 +615,8 @@ it("with no navbar Display and Preview end the strip and the corner is the cube 
   const user = userEvent.setup({ skipHover: true });
   const { remount } = frame();
   expect([strip(), barButtons()]).toEqual([['Select', 'Draw', 'Keep', 'Pose'], ['Display', 'Preview']]);
-  // No rule on the strip.
-  expect(document.querySelector('[data-strip-rule]')).toBeNull();
+  // A hairline parts the tools from the view's controls, as the platform viewer's toolbar groups.
+  expect(document.querySelector('[data-view-controls]')!.previousElementSibling?.hasAttribute('data-strip-rule')).toBe(true);
   // The corner is the cube alone: nothing of the frame's stands beside or under it.
   expect([viewportProps.current.viewCube, document.querySelector('[data-view-corner]')!.childElementCount]).toEqual([true, 0]);
   // Display: the plain cube, whatever the projection, no chevron, the strip's own tile, a toggle.

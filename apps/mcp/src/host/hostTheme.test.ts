@@ -17,6 +17,11 @@ describe("the host's theme", () => {
     expect(hostTokens(undefined)).toEqual({});
   });
 
+  it("draws the tool in hand in the host's ink, not the viewer's blue", () => {
+    const tokens = hostTokens({ '--color-text-primary': 'oklch(0.96 0 0)' });
+    expect([tokens['--foreground'], tokens['--brand-icon']]).toEqual(['oklch(0.96 0 0)', 'oklch(0.96 0 0)']);
+  });
+
   it('clears a token the host stopped sending', () => {
     const style = document.createElement('div').style;
     applyHostTokens(style, { '--color-background-primary': 'black', '--color-border-primary': 'grey' });

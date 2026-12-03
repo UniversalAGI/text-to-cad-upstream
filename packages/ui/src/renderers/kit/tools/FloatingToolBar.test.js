@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import FloatingToolBar, { touchStripFit } from './FloatingToolBar.js';
+import FloatingToolBar, { stripFit } from './FloatingToolBar.js';
+import { DESKTOP_SCALE } from '../../../lib/scale.js';
 import { render, elements } from '../../../../scripts/reactHarness.mjs';
 
 const tool = (id, extra = {}) => ({ id, label: id.toUpperCase(), icon: null, onSelect() {}, ...extra });
@@ -22,18 +23,19 @@ const rules = tools => {
   return row;
 };
 
-test('no rule parts the strip: the tools, the model\'s effects and the view\'s controls are one row', () => {
+test('a hairline parts the strip\'s groups: the tools, the model\'s effects and the view\'s controls', () => {
   assert.deepEqual(rules([tool('select'), tool('draw'), tool('measure'), tool('explode', { group: 'model' }), tool('clip', { group: 'model' })]),
-    ['SELECT', 'DRAW', 'MEASURE', 'EXPLODE', 'CLIP', 'VIEW']);
-  assert.deepEqual(rules([tool('select'), tool('draw'), tool('measure')]), ['SELECT', 'DRAW', 'MEASURE', 'VIEW']);
+    ['SELECT', 'DRAW', 'MEASURE', '|', 'EXPLODE', 'CLIP', '|', 'VIEW']);
+  assert.deepEqual(rules([tool('select'), tool('draw'), tool('measure')]), ['SELECT', 'DRAW', 'MEASURE', '|', 'VIEW']);
 });
 
-test('the strip is at Figma\'s toolbar\'s proportions at a 28px tile: a 40px bar 5px in, 10px corners, tiles with 4px corners', () => {
+test('the strip is a 40px pill of 28px tiles, 5px in and 8px at its ends, the tiles with 4px corners', () => {
   const view = render(FloatingToolBar, { tools: [tool('select')] });
   const [group] = elements(view.tree).filter(node => node.props.role === 'group');
-  // At THE scale's tokens (`globals.css`): the control (28px) with its corners (4px), the bar's corners those and 6 (10px).
-  assert.match(group.props.className, /rounded-\[calc\(var\(--cad-radius-control\)\+6px\)\]/);
-  assert.match(group.props.className, /p-\[5px\]/);
+  // At THE scale's tokens (`globals.css`): the control (28px) with its corners (4px), in a pill as the platform viewer's.
+  assert.match(group.props.className, /rounded-full/);
+  assert.match(group.props.className, /px-2 py-\[5px\]/);
+  assert.match(group.props.className, /flex-nowrap/);
   assert.match(buttons(view.tree)[0].props.className, /size-control rounded-control \[&>svg\]:size-glyph!/);
   view.unmount();
 });
@@ -66,10 +68,24 @@ test('a phone\'s strip keeps its 36px tiles in one row and hands what does not f
   // A STEP's strip: Select with its filter's chevron, five more tools, then Display and Preview (a host with no navbar).
   const entries = [{ width: 56, view: false }, ...Array(5).fill({ width: 36, view: false }), { width: 36, view: true }, { width: 36, view: true }];
   // A 375px phone (the column 359px): everything fits, no More.
-  assert.equal(touchStripFit(entries, 359), 8);
+  assert.equal(stripFit(entries, 359), 8);
   // A 320px phone (304px): Select and the next three tools, then More (the last tool, Display, Preview).
-  assert.equal(touchStripFit(entries, 304), 5);
+  assert.equal(stripFit(entries, 304), 5);
   // Narrower still: fewer tools before More.
-  assert.equal(touchStripFit(entries, 200), 3);
+  assert.equal(stripFit(entries, 200), 3);
+});
+
+test('a desktop\'s strip stays one row of 28px tiles, its groups ruled apart, and hands what does not fit to More', () => {
+  // Select and Measure with their chevrons, Draw between them, a model effect, then Display and Preview.
+  const entries = [
+    { width: 42, group: 'tools' }, { width: 28, group: 'tools' }, { width: 42, group: 'tools' },
+    { width: 28, group: 'model' }, { width: 28, group: 'view' }, { width: 28, group: 'view' },
+  ];
+  // Room for all six and the two rules between their groups: no More.
+  assert.equal(stripFit(entries, 244, { scale: DESKTOP_SCALE }), 6);
+  // A narrow view: the picking tools, a rule, More (the effect and the view's controls in it).
+  assert.equal(stripFit(entries, 200, { scale: DESKTOP_SCALE }), 3);
+  // No room for a tile beside More: More alone.
+  assert.equal(stripFit(entries, 90, { scale: DESKTOP_SCALE }), 0);
 });
 

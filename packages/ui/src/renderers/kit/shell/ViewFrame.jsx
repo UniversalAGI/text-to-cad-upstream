@@ -378,7 +378,9 @@ export default function ViewFrame({ rootRef = null, measureRef = null, surface =
       {/* The strip's column and Quick Edit's bar: centred on the whole view (the bar on the model's area where it would
           stand over a pinned panel), and over the panels where they meet (a layer of their own over the panels, an overlaid one too); hidden and inert in Preview,
           as the rest of the chrome is (`PreviewChrome`). */}
-      <div className="pointer-events-none absolute inset-0 z-50" hidden={previewing} inert={previewing} data-view-top-layer="">
+      {/* A `cad-viewport` container too, the stage's size, so what places the column by the view's width (the Studio
+          workspace's `@max-xl/cad-viewport:` rules, on the frame's root) reads it here, where the column stands. */}
+      <div className="@container/cad-viewport pointer-events-none absolute inset-0 z-50" hidden={previewing} inert={previewing} data-view-top-layer="">
         <ToolbarTooltipScope enabled={!previewing}>
           {toolsHidden ? null : <div className="group/tool-stack pointer-events-none absolute z-20 flex flex-col items-center gap-2"
             style={TOOLBAR_POSITION} data-mobile={mobile ? "" : undefined} data-cad-tool-groups="">
