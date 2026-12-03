@@ -2,12 +2,15 @@
 """Studio's NX-style icons, drawn from 3D on one isometric grid.
 
 Every icon is built from boxes, cylinders and faces in model space, projected the same way
-(2:1 isometric, 1 unit = 1 px at 32 px), in one flat blue (`--nx-blue`, the theme's) with thin lines
-between its faces, for what a feature makes, sketches, planes, directions, datums and the agent,
-and greys lit the same way for the body it works on. A sketch tool is drawn flat, in the sketch's
-blue, as NX draws its curve tools: its curves, and white handles where its clicks go. Outlines stay
-1 px at every size. Red, amber and green say how something went, so no icon wears them: the check
-is a status mark, not an icon.
+(2:1 isometric, 1 unit = 1 px at 32 px). Their colors are the theme's, as Apple's hierarchical
+symbols are one ink at more than one strength: what a feature makes, sketches, planes, directions,
+datums and the agent in the text's own ink (`--nx-ink`), flat, with thin lines between its faces in
+the panel's color (`--nx-line`); the body it works on in three tones lit from above, recessive
+(`--nx-body-*`); its hollows (`--nx-hollow`) and what it draws white (`--nx-light`). The viewer sets
+each from the host's text and panel colors (`src/styles/studio-tokens.css`), so the set follows
+light and dark and the host's palette. A sketch tool is drawn flat, as NX draws its curve tools: its
+curves, and light handles where its clicks go. Outlines stay 1 px at every size. Red, amber and
+green say how something went, so no icon wears them: the check is a status mark, not an icon.
 
 With no arguments it prints the hidden <svg> of <symbol>s the mockup uses. `--jsx [OUT]` writes the
 viewer's module instead (src/lib/nxIcons.generated.jsx unless OUT is given): the sprite as a
@@ -26,11 +29,15 @@ import sys
 from xml.etree import ElementTree
 
 FEAT = dict(top="#A9D5EC", mid="#8CC4E2", slope="#7FB9D9", left="#62A6CC", right="#3F87B0", edge="#1F5B7E")
-BODY = dict(top="#F4F6F9", left="#D3DAE2", right="#AFB9C5", edge="#66727F")
+# The body a feature works on: three tones of the theme's ink on the panel, lit from above.
+BODY = dict(top="var(--nx-body-top, #F2F3F5)", left="var(--nx-body-left, #DADDE1)",
+            right="var(--nx-body-right, #BCC1C7)", edge="var(--nx-body-edge, #6B717A)")
 TAN = dict(top="#DCECF5", left="#C6DFEE", right="#AACFE4", edge="#4F8BAD")
 GHOST = dict(top="#E4F1F8", left="#D2E6F2", right="#BBD9EA", edge="#5F9ABB")
-BLUE, BLUE_FILL, DARK = "#2C7197", "#DCECF5", "#39424D"
-# The agent's blue as a material, for what it draws with (Annotate's marker).
+# The blues mark what is drawn in the ink (`flat_blue`); DARK is a hollow, LIGHT what an icon draws white.
+BLUE, BLUE_FILL = "#2C7197", "#DCECF5"
+DARK, LIGHT = "var(--nx-hollow, #3A3F46)", "var(--nx-light, #FFFFFF)"
+# The agent's material, for what it draws with (Annotate's marker); drawn in the ink.
 AGENT = dict(top="#A9D5EC", left="#62A6CC", right="#3F87B0", edge="#1F5B7E")
 # Faces as Draft Analysis shades them against the pull, in the direction's blue.
 DRAWS = dict(left="#C6DFEE", right="#8CC4E2")
@@ -38,26 +45,17 @@ DASH = "2.2 1.6"
 CURVE, REFERENCE = 1.8, 1.3  # a sketch curve's width, and a reference line's, dashed
 GHOSTLY = 0.6  # the opacity of a sketch's ghost: what a tool takes away, or what was there before
 PREFIX = "nx-"  # on every id this writes: symbols, gradients, clip paths
-FSIDE = f"{PREFIX}fside"  # the gradients the icons share: the side of a cylinder a feature makes,
-BSIDE = f"{PREFIX}bside"  # and of one the body has
 MODULE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "lib", "nxIcons.generated.jsx")
 
-SHARED = (
-    f'<linearGradient id="{FSIDE}" x1="0" y1="0" x2="1" y2="0">'
-    '<stop offset="0" stop-color="#8CC4E2"/><stop offset=".55" stop-color="#62A6CC"/>'
-    '<stop offset="1" stop-color="#3F87B0"/></linearGradient>'
-    f'<linearGradient id="{BSIDE}" x1="0" y1="0" x2="1" y2="0">'
-    f'<stop offset="0" stop-color="{BODY["left"]}"/><stop offset="1" stop-color="{BODY["right"]}"/></linearGradient>'
-)
 CHECK = (
     f'<symbol id="{PREFIX}check" viewBox="0 0 12 12"><path d="m2.3 6.3 2.4 2.4 5-5.4" fill="none" '
     'stroke="#2e8540" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>'
 )
 
 
-# Every blue is one flat blue, the theme's; lines between its faces take the panel's color, so a
+# Every blue is drawn in the theme's ink, flat; lines between its faces take the panel's color, so a
 # solid still reads. Applied to what the icons draw, so the materials above keep their roles.
-ONE_BLUE = "var(--nx-blue, #2C7197)"
+INK = "var(--nx-ink, #1F2328)"
 LINE = "var(--nx-line, #ffffff)"
 BLUE_LINES = {FEAT["edge"].upper()}
 BLUE_FACES = {
@@ -84,7 +82,7 @@ def flat_blue(markup):
         else LINE if hex_.group(0).upper() in BLUE_LINES else hex_.group(0),
         markup,
     )
-    return re.sub(r"<(?:path|ellipse|circle|rect)\b[^>]*/>", path, markup).replace(BLUE_MARK, ONE_BLUE)
+    return re.sub(r"<(?:path|ellipse|circle|rect)\b[^>]*/>", path, markup).replace(BLUE_MARK, INK)
 
 
 def num(v):
@@ -163,13 +161,9 @@ class Icon:
         return cid
 
     def gradient(self, p0, p1, stops):
-        gid = f"{self.id}-g{len(self.defs)}"
-        s = "".join(f'<stop offset="{o}" stop-color="{c}"/>' for o, c in stops)
-        self.defs.append(
-            f'<linearGradient id="{gid}" gradientUnits="userSpaceOnUse" x1="{num(p0[0])}" y1="{num(p0[1])}" '
-            f'x2="{num(p1[0])}" y2="{num(p1[1])}">{s}</linearGradient>'
-        )
-        return f"url(#{gid})"
+        """A shaded face, drawn flat in its middle tone. A gradient's stops would take the theme's colors
+        where the sprite is mounted, not where the icon is drawn, so a face is one of the theme's tones."""
+        return stops[len(stops) // 2][1]
 
     def box(self, x0, y0, z0, x1, y1, z1, m, outline=True):
         P = self.P
@@ -182,8 +176,9 @@ class Icon:
             self.outline(sil, m["edge"])
         return sil
 
-    def cylinder(self, x, y, z0, z1, r, m=FEAT, side=f"url(#{FSIDE})"):
-        """An upright cylinder; r is its radius on screen."""
+    def cylinder(self, x, y, z0, z1, r, m=FEAT, side=None):
+        """An upright cylinder; r is its radius on screen. Its side is its material's middle tone, flat."""
+        side = side or m["left"]
         cx, top = self.P(x, y, z1)
         _, bottom = self.P(x, y, z0)
         ry = r / 2
@@ -219,11 +214,11 @@ class Icon:
         self.shape([tip, at(lead, -lead / cone), at(lead, lead / cone)], DARK)
         for k0, k1, tone in ((-1, -1 / 3, FEAT["top"]), (-1 / 3, 1 / 3, FEAT["left"]), (1 / 3, 1, FEAT["right"])):
             self.shape([at(cone, k0), at(end, k0), at(end, k1), at(cone, k1)], tone)
-        self.shape([at(end, -1), at(length, -1), at(length, 1), at(end, 1)], "#C9D1DA")
+        self.shape([at(end, -1), at(length, -1), at(length, 1), at(end, 1)], BODY["left"])
         self.outline([tip, at(cone, -1), at(length, -1), at(length, 1), at(cone, 1)], FEAT["edge"])
 
     def marker(self, tip, length=13, width=4.6, chisel=False):
-        """The agent's marker, drawing at tip: Annotate's, in the agent's blue; `chisel`, the highlighter's broad nib."""
+        """The agent's marker, drawing at tip: Annotate's, in the ink; `chisel`, the highlighter's broad nib."""
         ux, uy = math.sqrt(0.5), -math.sqrt(0.5)
         nx, ny = -uy, ux
 
@@ -249,7 +244,7 @@ class Icon:
             return (tip[0] + ux * s + nx * k * width / 2, tip[1] + uy * s + ny * k * width / 2)
 
         sleeve = 5
-        self.shape([at(0, -1), at(sleeve, -1), at(sleeve, 1), at(0, 1)], "#fff")
+        self.shape([at(0, -1), at(sleeve, -1), at(sleeve, 1), at(0, 1)], LIGHT)
         for k0, k1, tone in ((-1, -1 / 3, AGENT["top"]), (-1 / 3, 1 / 3, AGENT["left"]), (1 / 3, 1, AGENT["right"])):
             self.shape([at(sleeve, k0), at(length, k0), at(length, k1), at(sleeve, k1)], tone)
         self.outline([at(0, -1), at(length, -1), at(length, 1), at(0, 1)], AGENT["edge"])
@@ -259,16 +254,16 @@ class Icon:
         """The pointer, its tip at `tip`: what Select picks with."""
         x, y = tip
         arrow = [(x, y), (x, y + 10.6), (x + 2.7, y + 8.1), (x + 4.5, y + 12.2), (x + 6.4, y + 11.4), (x + 4.6, y + 7.4), (x + 8.2, y + 7.4)]
-        self.shape(arrow, "#fff")
+        self.shape(arrow, LIGHT)
         self.outline(arrow, DARK)
 
-    # A sketch tool is drawn flat, in screen units: curves in the sketch's blue, regions filled pale,
-    # and a white handle where each click goes.
+    # A sketch tool is drawn flat, in screen units: curves in the ink, regions filled,
+    # and a light handle where each click goes.
 
     def handle(self, x, y, s=2):
-        """Where a click goes: a white square edged in the sketch's blue."""
+        """Where a click goes: a light square edged in the ink."""
         box = [(x - s, y - s), (x + s, y - s), (x + s, y + s), (x - s, y + s)]
-        self.shape(box, "#fff")
+        self.shape(box, LIGHT)
         self.outline(box, BLUE)
 
     def curve(self, d, extent, width=CURVE, dash=None, color=BLUE, fill="none", opacity=None):
@@ -582,12 +577,12 @@ def split():
 def delete_badge(ic, cx, cy, r=5.2, k=2.1):
     """Delete's mark: a dark disc and its white cross, ringed white so it reads on what it takes."""
     ic.raw(
-        f'<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" fill="{DARK}" stroke="#fff" stroke-width="1.4"/>',
+        f'<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" fill="{DARK}" stroke="{LIGHT}" stroke-width="1.4"/>',
         [(cx - r, cy - r), (cx + r, cy + r)],
     )
     ic.raw(
         f'<path d="M{num(cx - k)} {num(cy - k)} L{num(cx + k)} {num(cy + k)} M{num(cx + k)} {num(cy - k)} '
-        f'L{num(cx - k)} {num(cy + k)}" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>'
+        f'L{num(cx - k)} {num(cy + k)}" stroke="{LIGHT}" stroke-width="1.6" stroke-linecap="round"/>'
     )
 
 
@@ -818,7 +813,7 @@ def sketch_dimension():
     ic.stroke([(-9.5, 8.5), (9.5, 8.5)], width=CURVE)
     dimension(ic, -2, -9.5, 9.5, 6)
     value = [(-4, -8.5), (4, -8.5), (4, -4.5), (-4, -4.5)]
-    ic.shape(value, "#fff")
+    ic.shape(value, LIGHT)
     ic.outline(value, BLUE)
     for at in ((-9.5, 8.5), (9.5, 8.5)):
         ic.handle(*at)
@@ -982,7 +977,7 @@ def finish_sketch():
     arc = [(6 + 3 * math.cos(math.radians(a)), 6 + 3 * math.sin(math.radians(a)), 0) for a in range(0, 181, 15)]
     ic.stroke(ic.proj([(3, 3, 0), (9, 3, 0)] + arc + [(3, 3, 0)]), width=1.6)
     tick = [(2.5, -4.5), (6, -1), (12.5, -9)]
-    ic.stroke(tick, "#fff", width=4.6)
+    ic.stroke(tick, LINE, width=4.6)
     ic.stroke(tick, BLUE, width=2.6)
     return ic
 
@@ -1016,7 +1011,7 @@ def select(kind):
                f'stroke-width="1.5" stroke-linecap="round"/>', [(cx - 9, cy), (cx, cy + 4.5)])
         ic.head((cx + 9.6, cy - 0.6), (cx + 7.8, cy + 2.25), length=3.6, half=2.2)
         knob = (cx - 3.5, cy + 4.15)
-        ic.raw(f'<circle cx="{num(knob[0])}" cy="{num(knob[1])}" r="2.6" fill="#fff"/>', [(knob[0] - 2.6, knob[1] - 2.6)])
+        ic.raw(f'<circle cx="{num(knob[0])}" cy="{num(knob[1])}" r="2.6" fill="{LIGHT}"/>', [(knob[0] - 2.6, knob[1] - 2.6)])
         ic.raw(f'<circle cx="{num(knob[0])}" cy="{num(knob[1])}" r="2.6" {edge(BLUE)}/>')
         ic.pointer((knob[0] + 0.5, knob[1] + 0.5))
         return ic
@@ -1071,7 +1066,7 @@ def measure_bodies():
     ic = Icon("measure-bodies")
     ic.box(0, 0, 0, 12, 12, 8, BODY)
     cx, cy, r = 0, 1.5, 5
-    ic.raw(f'<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" fill="#fff"/>', [(cx - r, cy - r), (cx + r, cy + r)])
+    ic.raw(f'<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" fill="{LIGHT}"/>', [(cx - r, cy - r), (cx + r, cy + r)])
     ic.raw(f'<path d="M{num(cx)} {num(cy)} V{num(cy - r)} A{num(r)} {num(r)} 0 0 1 {num(cx + r)} {num(cy)} Z '
            f'M{num(cx)} {num(cy)} V{num(cy + r)} A{num(r)} {num(r)} 0 0 1 {num(cx - r)} {num(cy)} Z" fill="{DARK}"/>')
     ic.raw(f'<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" {edge(DARK)}/>')
@@ -1147,13 +1142,13 @@ def appearance():
     """Edit Object Display: the part's color, picked: a ball shaded as the part is."""
     ic = Icon("appearance")
     r = 10.5
-    fill = ic.gradient((-5, -6), (6, 8), [(0, "#FFFFFF"), (0.35, BODY["left"]), (1, BODY["right"])])
+    fill = ic.gradient((-5, -6), (6, 8), [(0, LIGHT), (0.35, BODY["left"]), (1, BODY["right"])])
     ic.raw(f'<circle cx="0" cy="0" r="{num(r)}" fill="{fill}"/>', [(-r, -r), (r, r)])
     ic.raw(f'<circle cx="0" cy="0" r="{num(r)}" {edge(BODY["edge"])}/>')
     # a drop of the color it is given, on it
     drop = "M5.5 -1 C5.5 -1 1.5 3.6 1.5 6.2 A4 4 0 0 0 9.5 6.2 C9.5 3.6 5.5 -1 5.5 -1 Z"
     ic.raw(f'<path d="{drop}" fill="{BLUE}"/>', [(1.5, -1), (9.5, 10.2)])
-    ic.raw(f'<path d="{drop}" fill="none" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>')
+    ic.raw(f'<path d="{drop}" fill="none" stroke="{LIGHT}" stroke-width="1.2" stroke-linejoin="round"/>')
     return ic
 
 
@@ -1168,7 +1163,7 @@ def orient_view():
     ic.outline(square, BLUE)
     # its normal, pointing out at the one looking
     cx, cy, r = 6, -5, 3.2
-    ic.raw(f'<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" fill="#fff"/>')
+    ic.raw(f'<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" fill="{LIGHT}"/>')
     ic.raw(f'<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" {edge(BLUE)}/>')
     ic.raw(f'<circle cx="{num(cx)}" cy="{num(cy)}" r="1.3" fill="{BLUE}"/>')
     ic.raw(f'<path d="M-9.5 3.5 C-9.5 -2.5 -7.5 -5 -4.6 -5" fill="none" stroke="{BLUE}" stroke-width="1.6" stroke-linecap="round"/>',
@@ -1182,7 +1177,7 @@ PAPER = [(-12, -9), (12, -9), (12, 9), (-12, 9)]
 
 def drawing_sheet(ic):
     """A drawing's sheet and its title block."""
-    ic.shape(PAPER, "#fff")
+    ic.shape(PAPER, LIGHT)
     ic.outline(PAPER, BODY["edge"])
     block = [(3, 4), (12, 4), (12, 9), (3, 9)]
     ic.shape(block, BODY["top"])
@@ -1217,7 +1212,7 @@ def assembly_constraints():
     ic.hole(6, 6, 5, 3.6, 2.4, wall=BODY["right"], rim=BODY["edge"])
     x, top = ic.P(6, 6, 5)
     ic.stroke([(x, top), (x, top - 15)], width=1.2, dash=DASH)
-    ic.cylinder(6, 6, 10, 15.5, 3.6, BODY, side=f"url(#{BSIDE})")
+    ic.cylinder(6, 6, 10, 15.5, 3.6, BODY)
     ic.arrow((x + 6.5, top - 13), (x + 6.5, top - 3.5), width=1.4, length=3.4, half=2)
     return ic
 
@@ -1244,7 +1239,7 @@ def assembly():
     ic = Icon("assembly")
     ic.box(0, 0, 0, 13, 13, 2.5, BODY)
     ic.box(1, 1, 2.5, 6.5, 12, 8, BODY)
-    ic.cylinder(9.8, 7, 2.5, 8.5, 2.6, BODY, side=f"url(#{BSIDE})")
+    ic.cylinder(9.8, 7, 2.5, 8.5, 2.6, BODY)
     return ic
 
 
@@ -1266,7 +1261,7 @@ def expressions():
     """Expressions: a part's named values, a name equal to its value."""
     ic = Icon("expressions")
     card = [(-11.5, -8), (11.5, -8), (11.5, 8), (-11.5, 8)]
-    ic.shape(card, "#fff")
+    ic.shape(card, LIGHT)
     ic.outline(card, BODY["edge"])
     # a name, equal to its value
     ic.stroke([(-8, -3), (-3, 3)], DARK, width=1.5)
@@ -1368,7 +1363,7 @@ def shape_mark(kind):
 
 
 def shapes():
-    """Shapes: a box drawn on the part and an arrow at it, in the agent's blue."""
+    """Shapes: a box drawn on the part and an arrow at it, in the ink."""
     ic = Icon("shapes")
     drawn_on(ic)
     box = ic.proj([(2, 4, 5), (9, 4, 5), (9, 11, 5), (2, 11, 5)])
@@ -1384,7 +1379,7 @@ GROUPS = (
         sketch, extrude, cut, revolve, revolve_cut, hole, lambda: rounded("blend"), lambda: rounded("chamfer"), shell, draft, rib,
         pattern, mirror, datum_plane, csys, sweep, loft, split, delete, body, offset_face, delete_face, ask,
     )),
-    ("The agent's tools", "Beside Ask, in the agent's blue: Add to context; Annotate (the Pencil) with its pen, "
+    ("The agent's tools", "Beside Ask, in the ink: Add to context; Annotate (the Pencil) with its pen, "
      "highlighter and eraser; Shapes, and each shape it draws.", (
         add_context, annotate, highlighter, eraser, shapes, *((lambda kind=kind: shape_mark(kind)) for kind in SHAPE_KINDS),
     )),
@@ -1394,7 +1389,7 @@ GROUPS = (
         compare, appearance, orient_view, drawing, assembly_constraints, expressions,
         lambda: turn("undo", back=True), lambda: turn("redo", back=False),
     )),
-    ("Select's and Measure's filters", "What each picks alone, the pick in the selection's blue, and how Select grows a pick.", (
+    ("Select's and Measure's filters", "What each picks alone, the pick in the ink, and how Select grows a pick.", (
         *((lambda kind=kind: select(kind)) for kind in SELECT_KINDS if kind != "all"),
         *((lambda kind=kind: measure(kind)) for kind in MEASURE_KINDS if kind != "all"),
     )),
@@ -1419,7 +1414,7 @@ def symbols():
 def sprite(drawn=None):
     """The hidden <svg> of <symbol>s, for a page to paste in."""
     return "\n".join(
-        ['<svg width="0" height="0" style="position:absolute" aria-hidden="true">', f"<defs>{flat_blue(SHARED)}</defs>"]
+        ['<svg width="0" height="0" style="position:absolute" aria-hidden="true">']
         + [markup for _, markup in drawn or symbols()]
         + ["</svg>"]
     )
@@ -1487,7 +1482,7 @@ export function NxIcon({ name, className }) {
 def module():
     """The viewer's module: the icons' names, the sprite as a component, and NxIcon."""
     drawn = symbols()
-    markup = [f"<defs>{flat_blue(SHARED)}</defs>"] + [symbol for _, symbol in drawn]
+    markup = [symbol for _, symbol in drawn]
     values = {
         "PREFIX": PREFIX,
         "NAMES": "\n".join(f'  "{name}",' for name, _ in drawn),
@@ -1519,8 +1514,16 @@ p { margin: 0; color: var(--muted); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; margin-top: 12px; }
 figure { margin: 0; background: var(--card); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
 .sizes { display: flex; align-items: center; justify-content: space-evenly; height: 48px; }
-.light { background: #ffffff; --nx-blue: #2c7197; --nx-line: #ffffff; }
-.dark { background: #27292d; --nx-blue: #62b7ec; --nx-line: #27292d; }
+/* The icons' tokens as the viewer sets them (src/styles/studio-tokens.css), from a text and a panel color. */
+.light, .dark { background: var(--panel); --nx-ink: var(--text); --nx-line: var(--panel);
+  --nx-light: color-mix(in oklab, var(--text) var(--light), var(--panel));
+  --nx-body-top: color-mix(in oklab, var(--text) var(--top), var(--panel));
+  --nx-body-left: color-mix(in oklab, var(--text) var(--left), var(--panel));
+  --nx-body-right: color-mix(in oklab, var(--text) var(--right), var(--panel));
+  --nx-body-edge: color-mix(in oklab, var(--text) var(--edge), var(--panel));
+  --nx-hollow: color-mix(in oklab, var(--text) var(--hollow), var(--panel)); }
+.light { --text: #0a0a0a; --panel: #ffffff; --light: 3%; --top: 7%; --left: 17%; --right: 30%; --edge: 55%; --hollow: 72%; }
+.dark { --text: #fafafa; --panel: #0a0a0a; --light: 72%; --top: 40%; --left: 27%; --right: 18%; --edge: 58%; --hollow: 7%; }
 figcaption { padding: 6px 8px; font-size: 12px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
 </style>
 </head>

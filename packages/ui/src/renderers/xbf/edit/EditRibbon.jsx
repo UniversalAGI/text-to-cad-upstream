@@ -276,7 +276,8 @@ function RibbonGroups({ groups }) {
     </div>
     {folded.length ? <div ref={moreRef} className="flex shrink-0 flex-col border-x border-border" data-cad-ribbon-more="">
       <div className="flex items-center px-pad pt-1"><MoreMenu groups={folded} /></div>
-      <div className={TITLE_BAND_CLASS}><span className={TITLE_CLASS}>More</span></div>
+      {/* At the column's foot, as a group's title is, so the two rules run as one line. */}
+      <div className={cn(TITLE_BAND_CLASS, "mt-auto")}><span className={TITLE_CLASS}>More</span></div>
     </div> : null}
   </>;
 }
