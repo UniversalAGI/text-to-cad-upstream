@@ -11,12 +11,12 @@ import { buildHarness } from '../harness/bundle.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
-// A simulation result's Model tab end to end in a real browser (`cfdResults.js`, `useCfdResults.js`,
-// `CfdResultsSection.jsx`, the GLB renderer's `continues`): a folder of thirty results as CADx writes them, each its
-// picture `<name>.cfd.glb` (a field result: the quick look of `surface-fields.result.glb`, its fields scaled for each run
-// so each draws its own colours) and its numbers `<name>.cfd.json` beside it, run on two parts at several conditions.
-// The tab lists them grouped by part and ordered by their conditions; a row pressed shows its result in the same view,
-// in place: the view, its panel and its canvas stay mounted, the old picture drawn until the next one is in, the row
+// A simulation result's docked column end to end in a real browser (`cfdResults.js`, `useCfdResults.js`,
+// `CfdResultsSection.jsx`, Studio's dock, the GLB renderer's `continues`): a folder of thirty results as CADx writes them,
+// each its picture `<name>.cfd.glb` (a field result: the quick look of `surface-fields.result.glb`, its fields scaled for
+// each run so each draws its own colours) and its numbers `<name>.cfd.json` beside it, run on two parts at several
+// conditions. Runs lists them grouped by part and ordered by their conditions, the open one's numbers under it in
+// Results; a row pressed shows its result in the same view, in place: the view, its dock and its canvas stay mounted, the old picture drawn until the next one is in, the row
 // marked at once, the camera, the field, the colours, the surface view and the bar's range as they were; the rows walk
 // by the tree's keys; a result written or removed comes and goes on its own; no other picture is fetched before its row
 // is pressed. Both ways a view is told of its folder are driven: polled, as the web viewer's client reads it, and told,
@@ -55,12 +55,15 @@ function scaled(glb, scale) {
   binHead.writeUInt32LE(binary.length, 0); binHead.writeUInt32LE(0x004e4942, 4);
   return Buffer.concat([head, jsonChunk, binHead, binary]);
 }
-// A result's numbers as CADx writes them; the wing's fastest, steepest run says more than fits a narrow panel.
-const LONG = ', the flow attached over the whole span and the wake steady downstream';
+// A result's numbers as CADx writes them; the wing's fastest, steepest run has a finding longer than a line of the dock.
+const LONG = 'The flow stays attached over the whole span and the wake steady downstream';
+const lift = (velocity, angle) => Number((velocity * velocity * 0.02 * (angle + 1)).toFixed(1));
 const numbers = (part, velocity, angle) => Buffer.from(JSON.stringify({
-  generator: 'CADx simulation result', analysis: 'aerodynamics', document: `assemblies/${part}.step`, findings: [],
-  verdict: { headline: `Lift ${(velocity * velocity * 0.02 * (angle + 1)).toFixed(1)} N${part === 'wing' && velocity === 40 && angle === 6 ? LONG : ''}` },
-  measurements: { outputs: [], conditions: [{ name: 'Velocity', value: velocity, units: 'm/s' }, { name: 'Angle of attack', value: angle, units: 'deg' }],
+  generator: 'CADx simulation result', analysis: 'aerodynamics', document: `assemblies/${part}.step`,
+  findings: part === 'wing' && velocity === 40 && angle === 6 ? [{ severity: 'info', code: 'flow', message: LONG }] : [],
+  verdict: { headline: `Lift ${lift(velocity, angle)} N` },
+  measurements: { outputs: [{ name: 'Lift', value: lift(velocity, angle), units: 'N' }],
+    conditions: [{ name: 'Velocity', value: velocity, units: 'm/s' }, { name: 'Angle of attack', value: angle, units: 'deg' }],
     source: `simulations/aerodynamics/${part}.vtp`, time: null },
 }));
 
@@ -72,7 +75,7 @@ const RUNS = [
   ...SPEEDS.flatMap((velocity) => [0, 2, 4, 6].map((angle) => ({ part: 'wing', velocity, angle }))),
   ...SPEEDS.flatMap((velocity) => [0, 4].map((angle) => ({ part: 'tail', velocity, angle }))),
 ].map((run, index) => ({ ...run, name: `${run.part}-${run.velocity}mps-${run.angle}deg`, scale: 0.3 + ((index * 11) % 30) * 0.1 }));
-// The Model tab's order: by part ("tail" before "wing"), then by speed, then by angle.
+// Runs' order: by part ("tail" before "wing"), then by speed, then by angle.
 const ORDER = [...RUNS].sort((a, b) => a.part.localeCompare(b.part) || a.velocity - b.velocity || a.angle - b.angle);
 
 // The folder the fixture server serves: each file by name, with when it was written.
@@ -194,8 +197,10 @@ async function open(t, file, { feed = 'polled', width = 1200, scheme = 'dark', t
   return { page, errors, pane, tell: feed === 'told' ? tell : async () => {} };
 }
 
-// The panel's tabs, by id, in order; the Model tab's rows, by file, and its parts' headings.
+// The panel's tabs, by id, in order; Runs' rows, by file, and its parts' headings; Results' rows, as they read.
 const tabs = pane => pane.locator('[data-flat-panel-tab]').evaluateAll((all) => all.map((tab) => tab.getAttribute('data-flat-panel-tab')));
+const measures = pane => pane.locator('[data-tool-panel-id="results"] [data-cfd-measure]').evaluateAll((all) => all.map((row) =>
+  [...row.lastElementChild.children].map((label) => label.textContent).join(' ')));
 const rows = pane => pane.locator('[data-cfd-result]').evaluateAll((all) => all.map((row) => row.getAttribute('data-cfd-result')));
 const headings = pane => pane.locator('[data-cfd-results-part]').evaluateAll((all) => all.map((part) => part.getAttribute('data-cfd-results-part')));
 const current = pane => pane.locator('[data-cfd-result-current]').getAttribute('data-cfd-result');
@@ -258,8 +263,8 @@ async function onStrip(pane, name) {
   await bar.locator('[data-colour-bar-card]').hover();
   await bar.getByRole('button', { name }).click();
 }
-// Model, the panel's one section for a result of one layer: no tab strip, its name the heading.
-const model = pane => pane.locator('[data-flat-panel-section="tree"]');
+// The docked column, Studio's (`studioWorkspace.jsx`), headed Runs, in the view's panel's place.
+const dock = pane => pane.getByRole('complementary', { name: 'Runs' });
 // Two cameras the same, to a hair (a camera is numbers: a position, a target, an up and a lens).
 function sameCamera(a, b, path = 'camera') {
   if (typeof a === 'number' && typeof b === 'number') { assert.ok(Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a)), `${path}: ${a} vs ${b}`); return; }
@@ -269,17 +274,15 @@ function sameCamera(a, b, path = 'camera') {
 const median = values => [...values].sort((x, y) => x - y)[Math.floor(values.length / 2)];
 
 // Every frame from here on, what the person sees while rows are pressed (`window.__switches`): the opening indicator,
-// placeholder rows, an alert or a cover over the viewport, each a fault, as is the panel's tab strip, its tabs, the list
-// or the canvas being any other node than the ones there now (one unmounted and mounted again), the canvas hidden or
+// placeholder rows, an alert or a cover over the viewport, each a fault, as is the docked column, the list or the
+// canvas being any other node than the ones there now (one unmounted and mounted again), the canvas hidden or
 // blank (its picture, drawn small, with under a third of the model's pixels it has now: the model gone from it), or,
 // from the frame after a press (a click, Enter or Space on a row), any row but the pressed one marked. The update status
 // is noted: when it came after the latest press (from none), and on how many frames.
 async function watchSwitches(page) {
   await page.evaluate(() => {
     const pane = document.querySelector('[data-testid="one"]');
-    const tabs = [...pane.querySelectorAll('[data-flat-panel-tab]')];
-    // The tab strip, or with one section and no strip, the panel itself.
-    const strip = tabs[0]?.parentElement ?? pane.querySelector('[data-flat-panel]');
+    const dock = pane.querySelector('[data-cad-dock="navigator"]');
     const list = pane.querySelector('[data-cfd-results]');
     const canvas = pane.querySelector('[aria-busy] > div > canvas');
     // The canvas drawn small, and its pixels that are not the backdrop's (its corner's): the model's.
@@ -309,8 +312,7 @@ async function watchSwitches(page) {
       if (pane.querySelector('[data-tree-rows-loading], [data-tree-row-placeholder]')) fault('placeholder rows');
       if (pane.querySelector('[role="alert"]')) fault('an alert');
       if (pane.querySelector('[data-viewer-transition]')) fault('a cover over the viewport');
-      const now = [...pane.querySelectorAll('[data-flat-panel-tab]')];
-      if (!strip?.isConnected || now.length !== tabs.length || now.some((tab, at) => tab !== tabs[at])) fault('the tabs were mounted again');
+      if (!dock?.isConnected || pane.querySelector('[data-cad-dock="navigator"]') !== dock) fault('the dock was mounted again');
       if (!list.isConnected || pane.querySelector('[data-cfd-results]') !== list) fault('the list was mounted again');
       if (!canvas.isConnected || pane.querySelector('[aria-busy] > div > canvas') !== canvas) fault('the canvas was mounted again');
       else {
@@ -337,21 +339,27 @@ async function watchSwitches(page) {
 }
 const switches = page => page.evaluate(() => structuredClone(window.__switches));
 
-test('thirty results across two parts: Model, the panel\'s one section, lists every one, grouped by part and ordered by their conditions, two lines each; only the open picture is fetched', async (t) => {
+test('thirty results across two parts: Studio\'s docked column, Runs, lists every one, grouped by part and ordered by their conditions, one line each, the open one\'s numbers under it in Results; only the open picture is fetched', async (t) => {
   const first = ORDER[0];
   const { page, pane, errors } = await open(t, `${first.name}.cfd.glb`);
+  // No view's panel: the dock stands in for it, headed Runs.
   assert.deepEqual(await tabs(pane), []);
-  assert.equal(await pane.locator('[data-flat-panel-heading]').innerText(), 'Model');
+  assert.equal(await pane.locator('[data-flat-panel]').count(), 0);
+  assert.equal(await dock(pane).locator(':scope > button').innerText(), 'Runs');
   await rowsAre(page, 30);
   assert.deepEqual(await rows(pane), ORDER.map((run) => `${run.name}.cfd.glb`));
   assert.deepEqual(await headings(pane), ['tail.step', 'wing.step']);
   assert.equal(await current(pane), `${first.name}.cfd.glb`);
-  // Two lines: the conditions over the verdict's headline, muted.
+  // One line: the conditions.
   const wing = ORDER.find((run) => run.part === 'wing' && run.velocity === 20 && run.angle === 4);
-  const text = await pane.locator(`[data-cfd-result="${wing.name}.cfd.glb"]`).innerText();
-  assert.deepEqual(text.split('\n'), ['20 m/s · 4 deg', `Lift ${(20 * 20 * 0.02 * 5).toFixed(1)} N`]);
-  // The open one is the row marked current, and says so.
+  assert.equal(await pane.locator(`[data-cfd-result="${wing.name}.cfd.glb"]`).innerText(), '20 m/s · 4 deg');
+  // The open one is the row marked current, and says so; its numbers are Results, docked under Runs: what it measured
+  // under the file's word for its analysis, then its conditions, each its name and its value.
   assert.equal(await row(pane, `${first.name}.cfd.glb`).getAttribute('aria-current'), 'true');
+  const results = dock(pane).locator('[data-tool-panel-id="results"]');
+  assert.equal(await results.locator('[data-tool-panel-heading]').innerText(), 'Results');
+  assert.deepEqual(await results.locator('[data-settings-section] h2').evaluateAll((all) => all.map((heading) => heading.textContent)), ['aerodynamics', 'Conditions']);
+  assert.deepEqual(await measures(pane), [`Lift ${lift(first.velocity, first.angle)} N`, `Velocity ${first.velocity} m/s`, `Angle of attack ${first.angle} deg`]);
   // (e) Only the open result's picture was fetched; every result's numbers were.
   const pictures = requests.filter((name) => name.endsWith('.cfd.glb'));
   assert.deepEqual([...new Set(pictures)], [`${first.name}.cfd.glb`]);
@@ -364,6 +372,8 @@ test('thirty results across two parts: Model, the panel\'s one section, lists ev
   await row(pane, `${next.name}.cfd.glb`).click();
   await showing(page, `${next.name}.cfd.glb`);
   assert.deepEqual([...new Set(requests.filter((name) => name.endsWith('.cfd.glb')))], [`${next.name}.cfd.glb`]);
+  // Results reads the run now open.
+  assert.deepEqual((await measures(pane)).slice(1), [`Velocity ${next.velocity} m/s`, `Angle of attack ${next.angle} deg`]);
   assert.deepEqual(errors, []);
 });
 
@@ -414,8 +424,8 @@ for (const feed of ['polled', 'told']) {
       // The shown file is the one pressed: the view's, the navbar's, the row marked current.
       assert.equal(await named(pane), name);
       assert.equal(await current(pane), name);
-      // Model still open; the camera, the range, the colours and the surface view as they were.
-      assert.equal(await model(pane).isVisible(), true);
+      // Runs still docked; the camera, the range, the colours and the surface view as they were.
+      assert.equal(await dock(pane).isVisible(), true);
       sameCamera((await state(page)).camera, camera);
       assert.deepEqual(await barText(pane.getByRole('group', { name: 'Pressure colour bar' })), words);
       assert.deepEqual(await drawnIn(pane), ['seismic', 'computed']);
@@ -560,7 +570,7 @@ test('rows pressed faster than their pictures come: the last press wins, each ma
 // CAD app inflates when it is first imported) or before its picture (megabytes in the CAD app): either way, the opening
 // screen and nothing else until the picture is in, never an alert.
 for (const [late, held] of [['the results viewer', 'feaView.js'], ['its picture', `${ORDER[0].name}.cfd.glb`]]) {
-  test(`the first open, ${late} in a second after its numbers: the opening screen with no alert, then the picture and Model with every row`, async (t) => {
+  test(`the first open, ${late} in a second after its numbers: the opening screen with no alert, then the picture and Runs with every row`, async (t) => {
     const first = `${ORDER[0].name}.cfd.glb`;
     let release;
     t.after(() => release?.());
@@ -590,7 +600,7 @@ for (const [late, held] of [['the results viewer', 'feaView.js'], ['its picture'
   });
 }
 
-test('the first open of a result whose picture does not load: the kit\'s alert with Model beside it, every row there and its own marked, and a press on another row shows that one', async (t) => {
+test('the first open of a result whose picture does not load: the kit\'s alert with Runs beside it, every row there and its own marked, and a press on another row shows that one', async (t) => {
   const broken = `${ORDER[0].name}.cfd.glb`;
   const { page, pane, errors } = await open(t, broken, {
     prepare: () => { FILES.get(broken).bytes = Buffer.from('not a GLB at all'); },
@@ -601,6 +611,9 @@ test('the first open of a result whose picture does not load: the kit\'s alert w
   await rowsAre(page, 30);
   assert.deepEqual(await rows(pane), ORDER.map((run) => `${run.name}.cfd.glb`));
   assert.equal(await current(pane), broken);
+  // The dock stands beside the alert, its numbers under it: they are the file beside the picture, not the picture.
+  assert.equal(await dock(pane).isVisible(), true);
+  assert.equal((await measures(pane)).length, 3);
   const next = `${ORDER[1].name}.cfd.glb`;
   await row(pane, next).click();
   await showing(page, next);
@@ -610,7 +623,7 @@ test('the first open of a result whose picture does not load: the kit\'s alert w
   assert.deepEqual(errors, []);
 });
 
-test('a result whose picture does not load: the kit\'s alert, Model still beside it, and a press on another row shows that one', async (t) => {
+test('a result whose picture does not load: the kit\'s alert, Runs still beside it, and a press on another row shows that one', async (t) => {
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told' });
   await rowsAre(page, 30);
   const broken = `${ORDER[2].name}.cfd.glb`;
@@ -630,7 +643,7 @@ test('a result whose picture does not load: the kit\'s alert, Model still beside
   assert.deepEqual(errors, []);
 });
 
-test('a host that points the view at the result a moment after the press (the CAD app\'s show on the sync) gets the same in-place switch: the row marked at once, the view as it was until the show, then the camera, the range, the colours, the surface view and Model kept, the keyboard on its row', async (t) => {
+test('a host that points the view at the result a moment after the press (the CAD app\'s show on the sync) gets the same in-place switch: the row marked at once, the view as it was until the show, then the camera, the range, the colours, the surface view and Runs kept, the keyboard on its row', async (t) => {
   const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { feed: 'told', follow: false });
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
@@ -658,7 +671,7 @@ test('a host that points the view at the result a moment after the press (the CA
   assert.equal(await named(pane), next);
   await rowsAre(page, 30);
   assert.equal(await current(pane), next);
-  assert.equal(await model(pane).isVisible(), true);
+  assert.equal(await dock(pane).isVisible(), true);
   sameCamera((await state(page)).camera, camera);
   assert.deepEqual(await barText(pane.getByRole('group', { name: 'Pressure colour bar' })), words);
   assert.equal((await drawnIn(pane))[0], 'viridis');
@@ -762,17 +775,19 @@ for (const feed of ['polled', 'told']) {
   });
 }
 
-test('a result without its numbers has the file\'s own Model, its nodes; a plain field result, a stress result and a plain part keep their panels, with no list of results', async (t) => {
+test('a result without its numbers has the file\'s own Model, its nodes; a plain field result, a stress result and a plain part keep their panels, with no dock and no list of results', async (t) => {
   const lone = await open(t, 'lone.cfd.glb');
   await lone.pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   assert.deepEqual(await tabs(lone.pane), []);
   assert.equal(await lone.pane.locator('[data-flat-panel-section="scene"]').count(), 0);
   assert.equal(await lone.pane.locator('[data-flat-panel-section="tree"] [data-scene-node]').count() > 0, true);
   assert.equal(await lone.pane.locator('[data-cfd-results]').count(), 0);
+  assert.equal(await lone.pane.locator('[data-cad-dock="navigator"]').count(), 0);
   const plain = await open(t, 'fields.glb');
   await plain.pane.getByRole('group', { name: 'Pressure colour bar' }).waitFor();
   assert.deepEqual(await tabs(plain.pane), []);
   assert.equal(await plain.pane.locator('[data-cfd-results]').count(), 0);
+  assert.equal(await plain.pane.locator('[data-cad-dock="navigator"]').count(), 0);
   const stress = await open(t, 'stress.glb');
   await stress.pane.locator('[data-flat-panel-section]').first().waitFor();
   const sections = await stress.pane.locator('[data-flat-panel-section]').evaluateAll((all) => all.map((section) => section.getAttribute('data-flat-panel-section')));
@@ -788,36 +803,29 @@ test('a result without its numbers has the file\'s own Model, its nodes; a plain
 });
 
 for (const scheme of ['dark', 'light']) {
-  test(`at the panel's narrowest (${scheme}), every row of Model stays inside the panel`, async (t) => {
-    const { page, pane, errors } = await open(t, `${ORDER[0].name}.cfd.glb`, { scheme });
+  test(`in the docked column (${scheme}), every row of Runs and Results stays inside it, a run one line and a note over as many as it takes`, async (t) => {
+    const { page, pane, errors } = await open(t, 'wing-40mps-6deg.cfd.glb', { scheme });
     await rowsAre(page, 30);
-    const grip = pane.locator('[data-flat-panel-grip]');
-    await grip.focus();
-    await page.keyboard.press('Home');
-    await page.waitForFunction(() => Number(document.querySelector('[data-testid="one"] [data-flat-panel-grip]')?.getAttribute('aria-valuenow')) === 200);
-    const past = await pane.locator('[data-cfd-results]').evaluate((list) => {
-      const panel = list.closest('[data-flat-panel]').getBoundingClientRect();
+    const past = await dock(pane).evaluate((column) => {
+      const edge = column.getBoundingClientRect();
       const out = [];
-      for (const element of list.querySelectorAll('*')) {
+      for (const element of column.querySelectorAll('[data-cfd-results] *, [data-tool-panel-id="results"] *')) {
         const box = element.getBoundingClientRect();
-        if (box.width && (box.right > panel.right + 0.5 || box.left < panel.left - 0.5)) out.push(`${element.tagName}.${element.className}`);
+        if (box.width && (box.right > edge.right + 0.5 || box.left < edge.left - 0.5)) out.push(`${element.tagName}.${element.className}`);
       }
-      // Nothing that scrolls sideways, from the list up to the panel: the rows' hang past the list is the kit's own.
-      let scrolls = false;
-      for (let element = list; element && element !== list.closest('[data-flat-panel]').parentElement; element = element.parentElement) {
-        if (/auto|scroll/.test(getComputedStyle(element).overflowX) && element.scrollWidth > element.clientWidth) scrolls = true;
-      }
+      // Nothing in the column that scrolls sideways.
+      const scrolls = [...column.querySelectorAll('*')].some((element) => /auto|scroll/.test(getComputedStyle(element).overflowX) && element.scrollWidth > element.clientWidth);
       return { out, scrolls };
     });
     assert.deepEqual(past, { out: [], scrolls: false });
-    // Each row's words are cut with an ellipsis, never wrapped: two lines a row.
+    // Each run one line, its words cut, never wrapped.
     const heights = await pane.locator('[data-cfd-result]').evaluateAll((all) => [...new Set(all.map((element) => Math.round(element.getBoundingClientRect().height)))]);
     assert.equal(heights.length, 1, `one row height: ${heights}`);
-    const long = await pane.locator('[data-cfd-result="wing-40mps-6deg.cfd.glb"] button > span > span:last-child').evaluate((line) =>
-      ({ cut: line.scrollWidth > line.clientWidth, overflow: getComputedStyle(line).textOverflow, text: line.textContent }));
-    assert.deepEqual({ cut: long.cut, overflow: long.overflow }, { cut: true, overflow: 'ellipsis' }, long.text);
-    // Scrolled to its end, the list still says which part its rows were run on: the wing's heading, held at its top.
-    await pane.locator('[data-cfd-result="wing-40mps-6deg.cfd.glb"]').scrollIntoViewIfNeeded();
+    // Its finding, under Notes, whole over more than one line.
+    const note = await pane.locator('[data-tool-panel-id="results"] [data-cfd-note]').evaluate((row) => ({ height: row.getBoundingClientRect().height, text: row.textContent }));
+    assert.equal(note.text, LONG);
+    assert.ok(note.height > heights[0], `the note wraps (${note.height} px against a row's ${heights[0]})`);
+    // At its open row, the wing's last, Runs still says which part its rows were run on: the wing's heading, held at its top.
     const held = await pane.locator('[data-cfd-results-part="wing.step"] [data-tree-heading]').evaluate((heading) => {
       const box = heading.getBoundingClientRect();
       const there = document.elementFromPoint(box.left + 4, box.top + box.height / 2);

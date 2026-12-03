@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useI18n } from "@cad/ui/i18n";
 import { readFileView } from "../kit/shell/fileView.js";
+import { cadLeftDock } from "../kit/shell/studioWorkspace.jsx";
 import { sceneNodeName } from "../kit/inspector/studioSceneNames.js";
 import { studioNames } from "../../tab-store/studioNames.js";
 import { COLOUR_MAPS, colourMap } from "./colourMaps.js";
@@ -18,28 +20,32 @@ const NONE_HIDDEN = Object.freeze(new Set());
  * simulation results writes one) with every GLB's tools, as UniversalAGI's reservoir viewer shows its fields: every mesh
  * of the file drawn in the field chosen, the colour map chosen (`colourMaps.js`; the file's own texture is only its
  * first paint) and the surface view (`fieldSurface.js`); the colour bar (`FeaColourBar.jsx`), under the view cube until
- * moved, its range, map, scale, surface view and place set on it; and at the view's foot the field dock
- * (`FieldDock.jsx`): the file's fields by the names it gives them, a vector's parts and the bar's own chip; in Preview
- * the bar alone; the camera framing the model clear of them. Geometry, no field, draws the part plain with the dock
- * alone. Everything named or measured is the file's: its fields, their names and units, how many parts a vector has,
- * the ranges. Where the file has more than one layer (each mesh's node: its surface, each slice), **Scene**, the file
- * sidebar's first section (`FieldResultSection`), lists them, named as a node is, each picked or hidden from its row.
+ * moved, its range, map, scale, surface view and place set on it, and shown or hidden by Display's **Colour bar**; and
+ * at the view's foot the field dock (`FieldDock.jsx`): the file's fields by the names it gives them and a vector's
+ * parts; in Preview the bar alone; the camera framing the model clear of them. Geometry, no field, draws the part plain
+ * with the dock alone, and no Colour bar in Display. Everything named or measured is the file's: its fields, their
+ * names and units, how many parts a vector has, the ranges. Where the file has more than one layer (each mesh's node: its surface, each slice), **Scene**, the file
+ * sidebar's section (`FieldResultSection`; a simulation result's docked under Runs), lists them, named as a node is,
+ * each picked or hidden from its row.
  * `fv` is the results viewer's chunk (`feaView.jsx`) for a scene that carries a field result, null for any other GLB,
  * which gets nulls throughout.
  *
  * Returns, before the shell: `error` (a field result that does not read: the load's alert, never a plain GLB) and
  * `rendererState` (the choice above, the renderer's one slice of the file's view, written against the file's fields,
  * so a new result opens on its own); what Probe reads (`probe`, the field chosen on every mesh at the range the bar
- * shows, for the scene's tools; none for Geometry); and what is drawn: `panel({ selection, onPick })`, the sidebar's
- * sections, null where there are none (a layer's row picks through the scene's `selection`, `onPick` first),
+ * shows, for the scene's tools; none for Geometry); Display's Colour bar (`displaySections`, the shell's switches of
+ * the renderer's own, after Show grid; none for Geometry); and what is drawn: `panel({ selection, onPick })`, the
+ * sidebar's sections, null where there are none (a layer's row picks through the scene's `selection`, `onPick` first),
+ * and for a simulation result `leftDock({ selection, onPick })` in its place, the dock below,
  * `overlay(viewport)`, the camera's framing and the dock, `floatingBar(raised, preview)`, the bar over one view at a
- * time (in Preview, one playbar up while a routine plays, and with no dock to hide it beside), and `showLayers(root)`,
- * which hides the layers hidden in another copy of the scene (Preview's). `shellRef` is the renderer's, filled once the
- * shell exists: its frames and its view saves.
+ * time (in Preview, one playbar up while a routine plays, and with no Hide, Display being shut there), and
+ * `showLayers(root)`, which hides the layers hidden in another copy of the scene (Preview's). `shellRef` is the
+ * renderer's, filled once the shell exists: its frames and its view saves.
  *
- * A simulation result (`results`: `useCfdResults.js`'s, null for any other file, handed only with `fv`) has **Model**
- * after Scene, the results beside it (`CfdResultsSection`), there even while no picture is (one that failed to load,
- * opened fresh or pressed). A press on one of its rows shows that result in this view, which takes it in place, going on
+ * A simulation result (`results`: `useCfdResults.js`'s, null for any other file, handed only with `fv`) has Studio's
+ * docked column in place of the sidebar, as CAD mode's design tree with its PMI (`cadLeftDock`): **Runs**, the results
+ * beside it (`CfdRuns`), and under it Scene and **Results**, the open run's numbers (`CfdResultsSection`), there even
+ * while no picture is (one that failed to load). A press on one of its rows shows that result in this view, which takes it in place, going on
  * as it was: the camera, the field and its part, the colours, the scale, the surface view, where the bar stands, and a
  * range the person set on the bar (dragged or typed: `choice.ranges`), until Reset; a range never set, or one at the
  * result's own data range, is the result's, and the next one opens on its own. A field the next result lacks falls back
@@ -111,15 +117,19 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
     shellRef.current?.scheduleStateSave();
   }, [shellRef]);
   // The bar, in the view and in Preview, its ends dragged or typed: each field's range, and each part's, its own. It hides
-  // only beside the dock, whose chip brings it back.
-  const bar = useMemo(() => (field && barShown ? ({ raised = false, dock = false } = {}) => <fv.FeaColourBar ramp={ramp} field={field}
-    range={[low, high]} extent={[from, to]} data={[dataLow, dataHigh]} rest={rest} raised={raised} dock={dock}
+  // only in the view, beside the dock, where Display's Colour bar brings it back.
+  const bar = useMemo(() => (field && barShown ? ({ raised = false, inView = false } = {}) => <fv.FeaColourBar ramp={ramp} field={field}
+    range={[low, high]} extent={[from, to]} data={[dataLow, dataHigh]} rest={rest} raised={raised} dock={inView}
     onRange={(range) => choose({ ranges: fv.withRange(choiceRef.current.ranges, field, range) })}
     maps={COLOUR_MAPS} map={map.id} onMap={(id) => choose({ map: id })} reversed={reversed} onReversed={(on) => choose({ reversed: on })}
     scale={scale} onScale={(next) => choose({ scale: next })} view={surface} onView={(next) => choose({ view: next })}
-    position={position} onPosition={(next) => choose({ position: next })} onHide={dock ? () => choose({ bar: false }) : null} /> : null),
+    position={position} onPosition={(next) => choose({ position: next })} onHide={inView ? () => choose({ bar: false }) : null} /> : null),
   [fv, ramp, map, reversed, scale, surface, position, field, barShown, low, high, from, to, dataLow, dataHigh, rest, choose]);
-  const floatingBar = useMemo(() => (bar ? (raised, preview = false) => bar({ raised, dock: !preview }) : null), [bar]);
+  const floatingBar = useMemo(() => (bar ? (raised, preview = false) => bar({ raised, inView: !preview }) : null), [bar]);
+  // Display's switch for the bar, after Show grid, while a field is drawn.
+  const { t } = useI18n();
+  const displaySections = useMemo(() => (field ? [{ id: "colour-bar", title: t("fea.colourBarSwitch"), enabled: barShown,
+    onEnabledChange: (on) => choose({ bar: on }) }] : null), [field, barShown, choose, t]);
   const probe = useMemo(() => (field ? fv.probedField(result.meshes, field, { valueScale: 1, rest: fv.ownPositions, range: [low, high] }) : null),
     [fv, result, field, low, high]);
 
@@ -150,7 +160,7 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
     shellRef.current?.requestRender();
   }, [result, scene, showLayers, shellRef]);
 
-  // A row of Model pressed: the next result in this view, with the ranges the person set; one at this result's own
+  // A row of Runs pressed: the next result in this view, with the ranges the person set; one at this result's own
   // (its data's, Fit All's, or the one it opened over, Reset's) is let go, so the next result opens on its own.
   const openResult = useCallback((path) => {
     const ranges = choiceRef.current?.ranges;
@@ -164,20 +174,24 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
     if (ranges && Object.entries(ranges).some(own)) choose({ ranges: Object.fromEntries(Object.entries(ranges).filter((entry) => !own(entry))) });
     results.open(path);
   }, [fv, results, result, choose]);
-  const others = results ? <fv.CfdResultsSection groups={results.groups} current={results.current} onOpen={openResult} /> : null;
+  // A simulation result's dock: Runs, and docked under it Scene where the file has layers and Results where the open
+  // run's file lists any numbers.
+  const runs = results ? <fv.CfdRuns groups={results.groups} current={results.current} onOpen={openResult} /> : null;
+  const numbers = results?.numbers;
+  const numbered = numbers && (numbers.outputs.length || numbers.conditions.length || numbers.notes.length) ? <fv.CfdResultsSection numbers={numbers} /> : null;
+  const dock = (scened) => cadLeftDock(runs, scened || numbered ? <>{scened}{numbered}</> : null);
 
-  if (!result) return { error: read.error, rendererState: null, probe: null, panel: others ? () => others : null, overlay: null, floatingBar: null, showLayers: null };
+  if (!result) return { error: read.error, rendererState: null, probe: null, displaySections: null, panel: null, leftDock: runs ? () => dock(null) : null, overlay: null, floatingBar: null, showLayers: null };
+  const layered = ({ selection, onPick }) => (layers.length > 1 ? <fv.FieldResultSection layers={{ layers, hidden, onToggle: toggleLayer,
+    picked: new Set(selection.selected), onPick: (layer, event) => { onPick(); selection.select(layer, { multiSelect: event.ctrlKey || event.metaKey || event.shiftKey }); } }} /> : null);
   return {
-    error: null, rendererState, probe, floatingBar, showLayers,
-    panel: layers.length > 1 || others ? ({ selection, onPick }) => <>
-      {layers.length > 1 ? <fv.FieldResultSection layers={{ layers, hidden, onToggle: toggleLayer, picked: new Set(selection.selected),
-        onPick: (layer, event) => { onPick(); selection.select(layer, { multiSelect: event.ctrlKey || event.metaKey || event.shiftKey }); } }} /> : null}
-      {others}
-    </> : null,
+    error: null, rendererState, probe, displaySections, floatingBar, showLayers,
+    panel: layers.length > 1 ? layered : null,
+    leftDock: runs ? (picks) => dock(layered(picks)) : null,
     overlay: (viewport) => <>
       <fv.FeaFraming runtimeRef={viewport.runtimeRef} hostRef={viewport.hostRef} />
       <fv.FieldDock fields={result.fields} value={value} parts={parts} part={part} onField={(attribute) => choose({ field: attribute, part: undefined })}
-        onPart={(component) => choose({ part: component })} barShown={barShown} onBarShown={(on) => choose({ bar: on })} />
+        onPart={(component) => choose({ part: component })} />
     </>,
   };
 }

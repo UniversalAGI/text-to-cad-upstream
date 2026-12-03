@@ -171,9 +171,9 @@ UniversalAGI's platform shows a result:
 
 - **The view** is a plain GLB's (`GlbRenderer.jsx`), its tools and its Model tab included, with the FEA viewer's chunk
   loaded for it (`glb/useFieldResult.jsx`). Its panel has no tab of its own: a file of one layer keeps the file's
-  Model, its nodes; a simulation result (below) has its results there instead.
-- **Layers**: a file of more than one layer (a surface and its slices, a mesh each) has **Scene**, the panel's first
-  section (`glb/FieldResultSection.jsx`), which lists them under the heading Layers, a tree row each (`FieldLayers`,
+  Model, its nodes; a simulation result (below) has Studio's docked column instead.
+- **Layers**: a file of more than one layer (a surface and its slices, a mesh each) has **Scene**, the panel's one
+  section (a simulation result's docked under its Runs) (`glb/FieldResultSection.jsx`), which lists them under the heading Layers, a tree row each (`FieldLayers`,
   the eye `glb/RowEye.jsx`): the layer's name, as the file's node tree names it, picks it; its eye hides it, in the
   view and in Preview's. The source file's own node is not a row.
 - **Colour maps** (`glb/colourMaps.js`): the reservoir viewer's viridis, coolwarm, jet and seismic, each either way
@@ -183,7 +183,9 @@ UniversalAGI's platform shows a result:
 - **The colour bar** is a stress result's (above), in the map chosen, with all its settings: the colour map with
   each one's swatch, reversed or not, a linear or log scale (log only for a range above zero: `logScaleFits`,
   `alongRange`), the surface view and where it stands. It is drawn once, over the view, or over Preview's while
-  Preview is open, one playbar up while a routine plays and with no Hide there. A field opens over the platform's
+  Preview is open, one playbar up while a routine plays and with no Hide there. Hidden from its strip, it comes back
+  from **Colour bar**, a switch in the Display card after Show grid, there while a field is drawn (never for
+  Geometry). A field opens over the platform's
   range, not its whole one: from the value 2% of its values lie below to the one 95% lie below (`openingRange`,
   `percentileRange`, the platform's `LOW_PERCENTILE` and `HIGH_PERCENTILE` and its 1024-bin histogram), so the handles
   stand inside the bar at rest and the part past them is in the map's end colours, as the bar is; Reset puts that
@@ -196,8 +198,7 @@ UniversalAGI's platform shows a result:
   reservoir viewer's dock offers its fields: one pill of chips, Geometry (the part plain and lit, no bar) and each
   field the file holds, by the name the file gives it in capitals, in the file's order; after a vector chosen, its
   Magnitude and each of its components (X, Y, Z: as many as its attribute holds, `fieldParts`), each over its own
-  range; last, the colour bar's chip, which shows a hidden bar again. While the pointer is elsewhere the pill dims
-  and folds to what is chosen, and to the bar's chip while the bar is hidden. Nothing on it is the viewer's own word
+  range. While the pointer is elsewhere the pill dims and folds to what is chosen. Nothing on it is the viewer's own word
   for a field: what a result holds and what each is called is its writer's (`glb/fea/fields.js` keeps plain words
   only for the two fields `cad solve` writes).
 - **Numbers** (`formatValue` in `fieldResult.js`): the platform's rule, as many decimals as tell the range's ends
@@ -209,11 +210,17 @@ UniversalAGI's platform shows a result:
   slice).
 - **A simulation result's others** (`glb/cfdResults.js`, `glb/useCfdResults.js`, `glb/CfdResultsSection.jsx`). CADx
   writes a result as its picture, `<name>.cfd.glb`, and its numbers beside it, `<name>.cfd.json` (generator "CADx
-  simulation result": the conditions it was run at, the verdict's headline, the part it was run on). Such a result's
-  panel has **Model** (`tree`, "Model"), after Scene where the file has layers: every result in its folder, a two-line row each, its
-  conditions ("30 m/s · 4 deg"; its name where it has none) over the headline, muted, the open one marked current; under
+  simulation result": what it measured, the conditions it was run at, its findings, the part it was run on). Such a
+  result has no view's panel: Studio's docked column stands in for it, as CAD mode's design tree does
+  (`kit/shell/studioWorkspace.jsx`'s `leftDock`, laid out by `cadLeftDock`), its head **Runs** (`leftDockName`) where
+  CAD mode's says FeatureManager. Its tree is the runs (`CfdRuns`): every result in its folder, a row each, its
+  conditions ("30 m/s · 4 deg"; its name where it has none), the open one marked current; under
   a heading per part where the folder holds results of more than one; in one order, by part, then by each condition's
-  value in the order the file lists them, then by name (`compareCfdResults`). A picture whose numbers are missing or are
+  value in the order the file lists them, then by name (`compareCfdResults`). Docked under the tree, as CAD mode's PMI
+  is, Scene where the file has layers, then **Results**, the open run's numbers (`CfdResultsSection`), built as PMI is:
+  what it measured under the file's own word for its analysis (else Outputs), its **Conditions**, each a row of its
+  name, muted, and its value at the right, and its **Notes** (its findings' words), wrapped; each only where the file
+  lists any, and no Results for a run that lists none. A picture whose numbers are missing or are
   not a result's is no row; one whose numbers could not be read (the host or the connection failed the read) is a row by
   its name, read again with the folder's next listing. Every result's numbers are read, as the order and the parts are
   theirs; the MCP App page keeps its requests to its host within the host's limit (`apps/mcp/src/host/bridge.ts`'s
@@ -223,16 +230,18 @@ UniversalAGI's platform shows a result:
   the small JSON files are read (`glb/besideJson.js`, the CAM plan's reader too), each once until it is written again,
   and a result's picture only once its row is pressed. A press (or Enter, the rows walked by the tree keys) marks its
   row at once and shows that result in the same view (`navigation.openFile(path, { replace: true })`), which takes it in
-  place (the GLB renderer's `continues`: the file viewer keeps the view mounted, its panel and list as they are): the
+  place (the GLB renderer's `continues`: the file viewer keeps the view mounted, its dock and list as they are): the
   picture on screen stays, under the same camera, until the next one has loaded, then is swapped for it (the kit's small
   update status if that takes a moment); the field and its part, the colours, the scale, the surface view and where
   the bar stands stay, and so does a bar range the person set (dragged or typed) until Reset; a range never set, or
   one at the shown result's own (its data's, Fit All's, or the one it opened over, Reset's), is that result's, and the
   next one opens on its own. What was picked, measured, probed or drawn on the one before goes with
-  it. A result that fails to load, opened fresh or pressed, says so in the view's alert, its Model tab still there. Model
+  it. A result that fails to load, opened fresh or pressed, says so in the view's alert, its dock still there
+  (`panelOutlivesFailure`). Like Studio's, the dock is put away while the file first loads and in Preview, and a view
+  too narrow for it hides it. Runs
   is drawn by the FEA viewer's chunk, which a result's file loads by its name: its rows come with the chunk, whatever
   arrives first of the chunk, the numbers and the picture (the CAD app inflates the chunk when it is first imported). A
-  view that cannot open a file in place (a file handler with no host to point it) has no Model tab.
+  view that cannot open a file in place (a file handler with no host to point it) has no Runs.
 - **Colours.** Every vertex carries its value as its texture coordinate and the part is drawn through the colour
   scheme's ramp texture (`rampTexture`, `drawField`), read at each pixel from the value there; the bar's ends are the
   texture's transform alone; on a log scale the coordinate is the value's logarithm. A field's colours are data (`userData.cadDataColors`, `userData.cadDataRamp`, core's

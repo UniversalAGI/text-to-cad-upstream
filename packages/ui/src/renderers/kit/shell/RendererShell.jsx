@@ -73,8 +73,9 @@ const DOUBLE_PRESS_MS = 600;
  *   `fileSections`: the file's own settings — each a `ToolPanel`, drawn as a tab of the panel after the structure's:
  *   Parameters, Joints (the shell's Animation after them). `jointsHoldMotion`: the file's Joints tab takes its
  *   mechanism's motion (`JointsMotionContext`, `AnimationSection.jsx`): no Motion tab, the motion at the top of Joints.
- *   `panelOutlivesFailure`: the panel holds what stands without the model (a simulation result's Model tab, the other
- *   results it can show instead): a load that failed keeps it beside its alert, where any other loses its panel.
+ *   `panelOutlivesFailure`: the panel, or the design tree standing in for it, holds what stands without the model (a
+ *   simulation result's Runs, the other results it can show instead): a load that failed keeps it beside its alert,
+ *   where any other loses it.
  *   `inspect`: what is picked and how the renderer describes it (`inspector/inspect.js`): the hover tip under Select
  *   and the frame's name for its marks.
  *   Gone in preview, kept mounted, so a tree keeps its expansion and scroll.
@@ -148,7 +149,7 @@ const DOUBLE_PRESS_MS = 600;
  *   `alertBody`, `alertStartsDismissed`: what a renderer lists under the alert it raised itself (a
  *   result's findings: `kit/status/findings.jsx`), a function of the card's `dismiss`, so a row
  *   chosen can put the card away, and whether that alert starts put away (suggestions only).
- *   `ribbon`, `leftDock`, `bottomDock`, `dialogPlace`, `dialogOpen`: Studio's edit-mode workspace, laid out over the
+ *   `ribbon`, `leftDock`, `leftDockName`, `bottomDock`, `dialogPlace`, `dialogOpen`: Studio's edit-mode workspace, laid out over the
  *   view (`studioWorkspace.jsx`).
  *   `notice`: a notice of the renderer's own about its file (one brought in, offered to model on),
  *   in the top-right corner under the host's (`view.notice`): Quick Edit opens under both, so
@@ -169,7 +170,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   onContextMenuOpenChange = null, viewportOverlay = null, previewView = null,
   frameProvider = null, iconSprite = null, onCanvasPointerDown = null, onSelectPress = null, onSelectHover = null, selectsAnnotations = true, boxSelect = null, inkTouches = null,
   doubleClickFits = true, zoomToSelection = null, inspect = null, promptNotes = null,
-  alertBody = null, alertStartsDismissed = false, ribbon = null, leftDock = null, bottomDock = null, dialogPlace = null, dialogOpen = false,
+  alertBody = null, alertStartsDismissed = false, ribbon = null, leftDock = null, leftDockName = null, bottomDock = null, dialogPlace = null, dialogOpen = false,
   layoutControl = null, quickEditAsked = null, notice = null }) {
   const { t } = useI18n();
   const frame = shell.frame;
@@ -295,7 +296,9 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   const compact = Boolean(view.appearance?.compact);
   const toolsHidden = chromeHidden || compact;
   // Studio's edit-mode workspace over the view (`studioWorkspace.jsx`).
-  const workspace = useStudioWorkspace({ ribbon, leftDock, bottomDock, dialogPlace, dialogOpen, frame, tools, toolsHidden, previewing, compact, failed, mobile, references });
+  // A panel that outlives a failure (`panelOutlivesFailure`) is up beside the alert, the design tree standing in for it.
+  const workspace = useStudioWorkspace({ ribbon, leftDock, leftDockName, bottomDock, dialogPlace, dialogOpen, frame, tools,
+    toolsHidden: viewerLoading || compact || (failed && !panelOutlivesFailure), previewing, compact, failed, mobile, references });
   // The view's panel (`FlatPanel.jsx`, placed by the frame): docked at the left, its tabs the renderer's
   // sections, one state with every view's; on a phone, a sheet under the navbar; Preview keeps it mounted out of sight.
   // A file with routines has its Animation tab, last (`AnimationSection.jsx`): the tools view's routine; Preview's is its playbar's.

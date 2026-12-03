@@ -31,8 +31,8 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results 
   const { t } = useI18n();
   const scene = loaded.scene;
   const shellRef = useRef(null);
-  // A field result's field dock and colour bar, its layers' Scene section, and a simulation result's Model tab, the
-  // results beside it (`results`); one that does not read is the load's alert.
+  // A field result's field dock and colour bar, its layers' Scene section, and a simulation result's docked column, its
+  // Runs (`results`) over its Results; one that does not read is the load's alert.
   const fieldResult = useFieldResult({ fv: fields, scene, view, shellRef, results });
   const loadAlert = useMemo(() => workspaceLoadAlert({
     catalogError: document.catalogError, error: loaded.error || fieldResult.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
@@ -108,7 +108,9 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results 
     load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
     animation: routine, live, escape, deleteSelection: measure.removeSelected,
     // A CAM result's Show rows and hidden operations, or a field result's field: its slice of the file's view.
-    rendererState: camResult.rendererState || fieldResult.rendererState
+    rendererState: camResult.rendererState || fieldResult.rendererState,
+    // A field result's Colour bar, a switch of Display's.
+    displaySections: fieldResult.displaySections
   });
   shellRef.current = shell;
   useDeclinedSelectReference(document);
@@ -187,10 +189,11 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results 
   // of one node has its one row, and one with no node its one row too, the file's, which picks nothing.
   const tree = useMemo(() => (scene ? scene.nodeTree?.length ? scene.nodeTree : [{ id: "file", label: view.file.name, part: null, children: [] }] : null),
     [scene, view.file.name]);
-  // A field result of more than one layer has its Scene, its layers listed there, and a simulation result Model, the
-  // results beside it, in place of the file's nodes.
+  // A field result of more than one layer has its Scene, its layers listed there, in place of the file's nodes; a
+  // simulation result has no sidebar: Studio's docked column (`leftDock`, headed Runs) stands in for it.
   const takeSelect = () => { if (shellRef.current?.toolMode !== GLB_TOOL.SELECT) shellRef.current?.selectTool(GLB_TOOL.SELECT); };
-  const sidebar = fieldResult.panel ? fieldResult.panel({ selection, onPick: takeSelect })
+  const leftDock = fieldResult.leftDock?.({ selection, onPick: takeSelect }) ?? null;
+  const sidebar = leftDock ? null : fieldResult.panel ? fieldResult.panel({ selection, onPick: takeSelect })
     : <SceneTreeSection tree={tree} selection={selection} active={!previewing} onPick={takeSelect} />;
   // What is picked, as the frame reads it: the hover tip, and the chips' cards' rows.
   const described = useSceneDescribe(scene);
@@ -198,8 +201,8 @@ function GlbSurface({ view, document, loaded, cam: { cv, job }, fields, results 
 
   return <RendererShell shell={shell} tools={strip} contextMenuItems={contextMenuItems} zoomToSelection={zoomToSelection} subToolbar={sceneTools.subToolbar} previewView={previewView}
     // A CAM result's panel is its Job: its nodes (the part, the stock, the toolpaths) mean nothing apart.
-    inspect={inspect} sidebar={camChrome?.sidebar ?? sidebar}
-    // A simulation result whose picture did not load keeps Model beside the alert: the other results stand without it.
+    inspect={inspect} sidebar={camChrome?.sidebar ?? sidebar} leftDock={leftDock} leftDockName={t("fea.runs")}
+    // A simulation result whose picture did not load keeps Runs beside the alert: the other results stand without it.
     panelOutlivesFailure={Boolean(results)}
     references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={nameNode}
     onClearReferences={() => { clearPicked(); measure.select([]); }}

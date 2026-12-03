@@ -1,8 +1,9 @@
 /**
  * A simulation result as CADx writes one: the picture, `<name>.cfd.glb` (a field result, `fieldResult.js`), and its
- * numbers beside it, `<name>.cfd.json` (generator "CADx simulation result": the conditions it was run at, the verdict's
- * headline, the part it was run on). A folder of them is a run's results, which the Model tab lists
- * (`CfdResultsSection.jsx`), one row a result. Pure: the names, the reading, the rows' words and their order.
+ * numbers beside it, `<name>.cfd.json` (generator "CADx simulation result": what it measured, the conditions it was run
+ * at, its findings, the part it was run on). A folder of them is a study's runs, which the dock's Runs lists, one row a
+ * run, the open one's numbers under them in Results (`CfdResultsSection.jsx`). Pure: the names, the reading, the rows'
+ * words and their order.
  */
 import { parentFolder } from "../../file-viewer/navigation/FolderExplorer.jsx";
 
@@ -22,19 +23,26 @@ export const cfdNumbersName = (path) => `${cfdStem(path)}${CFD_RESULT_JSON}`;
 /** Whether two files are results of one run, two pictures in one folder: a view of either shows the other in place. */
 export const cfdSiblings = (from, to) => isCfdResult(from) && isCfdResult(to) && parentFolder(from) === parentFolder(to);
 
+// What the file lists of a kind (its outputs, its conditions), each `{ name, value, units }` in its order; one with no
+// value to show is left out.
+const measured = (listed) => (Array.isArray(listed) ? listed : [])
+  .filter((entry) => plainObject(entry) && (Number.isFinite(entry.value) || (typeof entry.value === "string" && entry.value)))
+  .map((entry) => ({ name: String(entry.name ?? ""), value: entry.value, units: typeof entry.units === "string" ? entry.units : "" }));
+
 /**
  * A result's numbers, from its `.cfd.json`, or null where it is not one (another generator, not an object):
- * `conditions` (each `{ name, value, units }`, in the order the file lists them; a value is a number or words),
- * `headline` (the verdict's, "" for none) and `document` (the part it was run on, as the file names it; "" for none).
+ * `outputs` and `conditions` (each `{ name, value, units }`, in the order the file lists them; a value is a number or
+ * words), `analysis` (what it measured, as the file names it, "aerodynamics"; "" for none), `notes` (its findings'
+ * words, in its order) and `document` (the part it was run on, as the file names it; "" for none).
  */
 export function readCfdNumbers(json) {
   if (!plainObject(json) || json.generator !== CFD_GENERATOR) return null;
-  const listed = Array.isArray(json.measurements?.conditions) ? json.measurements.conditions : [];
-  const conditions = listed.filter((entry) => plainObject(entry) && (Number.isFinite(entry.value) || (typeof entry.value === "string" && entry.value)))
-    .map((entry) => ({ name: String(entry.name ?? ""), value: entry.value, units: typeof entry.units === "string" ? entry.units : "" }));
+  const findings = Array.isArray(json.findings) ? json.findings : [];
   return {
-    conditions,
-    headline: typeof json.verdict?.headline === "string" ? json.verdict.headline : "",
+    outputs: measured(json.measurements?.outputs),
+    conditions: measured(json.measurements?.conditions),
+    analysis: typeof json.analysis === "string" ? json.analysis : "",
+    notes: findings.filter((finding) => plainObject(finding) && typeof finding.message === "string" && finding.message).map((finding) => finding.message),
     document: typeof json.document === "string" ? json.document : "",
   };
 }
@@ -42,9 +50,12 @@ export function readCfdNumbers(json) {
 // A number as the viewer writes one: as the file has it, its minus the real one.
 const valueText = (value) => (typeof value === "number" ? String(value).replace(/^-/, "−") : value);
 
-/** A result's row's first line: its conditions, "30 m/s · 4 deg", or, with none, its name. */
+/** One of a result's outputs or conditions as the viewer writes it: its value and its units, "30 m/s". */
+export const cfdMeasureText = ({ value, units }) => (units ? `${valueText(value)} ${units}` : valueText(value));
+
+/** A result's row: its conditions, "30 m/s · 4 deg", or, with none, its name. */
 export function cfdRowTitle(numbers, stem) {
-  const words = (numbers?.conditions || []).map(({ value, units }) => (units ? `${valueText(value)} ${units}` : valueText(value)));
+  const words = (numbers?.conditions || []).map(cfdMeasureText);
   return words.length ? words.join(" · ") : stem;
 }
 
@@ -69,7 +80,7 @@ function compareCfdResults(left, right) {
 }
 
 /**
- * A folder's results as the Model tab lists them: in the one order (`compareCfdResults`), grouped by the part each was
+ * A folder's results as Runs lists them: in the one order (`compareCfdResults`), grouped by the part each was
  * run on (`document`; "" for none), each group `{ document, part, results }` (`part` its name). A folder of one part is
  * one group.
  * @template {{ stem: string, numbers: ReturnType<typeof readCfdNumbers> }} T

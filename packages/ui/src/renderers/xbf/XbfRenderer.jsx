@@ -12,6 +12,7 @@ import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { interactiveCameraFrameForBounds } from "../kit/camera/viewportCameraFit.js";
 import { readFileView } from "../kit/shell/fileView.js";
 import RendererShell from "../kit/shell/RendererShell.jsx";
+import { cadLeftDock } from "../kit/shell/studioWorkspace.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
 import { useViewportLoadStatus } from "../kit/shell/useViewportLoadStatus.js";
@@ -37,7 +38,7 @@ import XbfPositionSection, { useXbfPose, writeXbfPosition, xbfPoseGiven, xbfPosi
 import XbfParametersSection, { useXbfParameters } from "./XbfParametersSection.jsx";
 import { MeasureIcon, SelectIcon, SelectMenu, XBF_SELECT_DEFAULT, xbfSelectBadge } from "./XbfSelectionModes.jsx";
 import { quickEditOpening } from "./edit/selectionBar.js";
-import { cadLeftDock, useRollbackExport, useXbfCadState, useXbfCadSurface } from "./edit/xbfCadSurface.jsx";
+import { useRollbackExport, useXbfCadState, useXbfCadSurface } from "./edit/xbfCadSurface.jsx";
 import { CadMeasureIcon, CadSelectIcon, cadSelectToolIcon } from "./edit/cadToolIcons.jsx";
 import { EFFECT_ICONS } from "./edit/cadIcons.jsx";
 import { useXbfElementFacts, useXbfSelectionChips, xbfCopyText, xbfDescriber, xbfNodeRefs, xbfTipper } from "./xbfChips.jsx";

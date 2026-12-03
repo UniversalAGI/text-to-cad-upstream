@@ -6,7 +6,7 @@ import { ROW_NAME_UNDER_ACTIONS, TREE_GLYPH_STROKE, TREE_ROW_DENSE_ICON_CLASS, T
 import ToolPanel from "../kit/tools/ToolPanel.jsx";
 import { RowEye } from "./RowEye.jsx";
 
-/** The section's id in the file sidebar: a field result's first, and its only one but for a simulation result's Model. */
+/** The section's id: a field result's one section of the file sidebar, or of a simulation result's dock. */
 const FIELD_SCENE_PANEL_ID = "scene";
 
 /**
@@ -41,9 +41,9 @@ function FieldLayers({ layers, hidden, onToggle, picked, onPick }) {
 }
 
 /**
- * A field result's section of the file sidebar, **Scene**, where the file has more than one layer: the panel's first
- * section (its one, with no tabs and its name the panel's heading, but for a simulation result, whose Model, the results
- * beside it, follows it), its layers (`FieldLayers`). The field, the colour bar and its settings are over the view
+ * A field result's section of the file sidebar, **Scene**, where the file has more than one layer: the panel's one
+ * section, with no tabs and its name the panel's heading (a simulation result's is docked under its Runs, over its
+ * Results, headed as the dock's sections are), its layers (`FieldLayers`). The field, the colour bar and its settings are over the view
  * (`FieldDock.jsx`, `FeaColourBar.jsx`), as the reservoir viewer has them.
  *
  * @param {{ layers: Parameters<typeof FieldLayers>[0] }} props

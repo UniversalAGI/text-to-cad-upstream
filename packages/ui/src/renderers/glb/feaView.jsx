@@ -15,7 +15,7 @@ export { default as FeaColourBar } from "./FeaColourBar.jsx";
 export { default as FeaLoadLabels } from "./FeaLoadLabels.jsx";
 export { FieldDock, NO_FIELD } from "./FieldDock.jsx";
 export { FieldResultSection } from "./FieldResultSection.jsx";
-export { CfdResultsSection } from "./CfdResultsSection.jsx";
+export { CfdResultsSection, CfdRuns } from "./CfdResultsSection.jsx";
 export {
   applyDeformation, faceIndices, facePartDetail, faceTitle, facePromptSummary, faceRole, feaControls, feaShowsParts,
   feaVerdict, findingSelector, pickFace, readFeaResult, restPositions, resultSourcePath, partRows, studySections, weakestPartIndex

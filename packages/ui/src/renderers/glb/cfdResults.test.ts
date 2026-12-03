@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cfdNumbersName, cfdResultGroups, cfdRowTitle, cfdSiblings, cfdStem, isCfdResult, readCfdNumbers } from './cfdResults.js';
+import { cfdMeasureText, cfdNumbersName, cfdResultGroups, cfdRowTitle, cfdSiblings, cfdStem, isCfdResult, readCfdNumbers } from './cfdResults.js';
 
 // A `.cfd.json` as CADx writes one (`blended_wing_drone-30mps-4deg-1km.cfd.json`, trimmed).
-const numbers = (velocity: number | string, angle: number, document = 'assemblies/blended_wing_drone.step', headline = 'Lift 65.06 N') => ({
-  generator: 'CADx simulation result', analysis: 'aerodynamics', document, findings: [],
-  verdict: { headline },
+const numbers = (velocity: number | string, angle: number, document = 'assemblies/blended_wing_drone.step') => ({
+  generator: 'CADx simulation result', analysis: 'aerodynamics', document, findings: [] as unknown[],
+  verdict: { headline: 'Lift 65.06 N' },
   measurements: { outputs: [{ name: 'Lift', value: 65.06, units: 'N' }], conditions: [
     { name: 'Velocity', value: velocity, units: 'm/s' }, { name: 'Angle of attack', value: angle, units: 'deg' }, { name: 'Altitude', value: 1, units: 'km' },
   ], source: 'simulations/aerodynamics/pressure.vtp', time: null },
@@ -28,25 +28,30 @@ describe('a simulation result by its name', () => {
 });
 
 describe('its numbers', () => {
-  it('are its conditions in the file\'s order, its headline and its part; another file\'s are none', () => {
-    expect(readCfdNumbers(numbers(30, 4))).toEqual({
-      conditions: [{ name: 'Velocity', value: 30, units: 'm/s' }, { name: 'Angle of attack', value: 4, units: 'deg' }, { name: 'Altitude', value: 1, units: 'km' }],
-      headline: 'Lift 65.06 N', document: 'assemblies/blended_wing_drone.step',
-    });
-    // The fixture's: no conditions and no part.
-    expect(readCfdNumbers({ generator: 'CADx simulation result', findings: [], verdict: { headline: 'U 0 to 5.831' }, measurements: { outputs: [], conditions: [] } }))
-      .toEqual({ conditions: [], headline: 'U 0 to 5.831', document: '' });
-    expect([readCfdNumbers({ generator: 'cad plan' }), readCfdNumbers([]), readCfdNumbers(null)]).toEqual([null, null, null]);
-    // A condition with no value to show is left out.
+  it('are its outputs and conditions in the file\'s order, its analysis, its findings\' words and its part; another file\'s are none', () => {
     const json = numbers(30, 4);
+    json.findings = [{ severity: 'info', code: 'mesh', message: 'Mesh converged to 1%' }, { severity: 'info', code: 'none' }, 'loose words'];
+    expect(readCfdNumbers(json)).toEqual({
+      outputs: [{ name: 'Lift', value: 65.06, units: 'N' }],
+      conditions: [{ name: 'Velocity', value: 30, units: 'm/s' }, { name: 'Angle of attack', value: 4, units: 'deg' }, { name: 'Altitude', value: 1, units: 'km' }],
+      analysis: 'aerodynamics', notes: ['Mesh converged to 1%'], document: 'assemblies/blended_wing_drone.step',
+    });
+    // The fixture's: no outputs, no conditions, no analysis and no part.
+    expect(readCfdNumbers({ generator: 'CADx simulation result', findings: [], verdict: { headline: 'U 0 to 5.831' }, measurements: { outputs: [], conditions: [] } }))
+      .toEqual({ outputs: [], conditions: [], analysis: '', notes: [], document: '' });
+    expect([readCfdNumbers({ generator: 'cad plan' }), readCfdNumbers([]), readCfdNumbers(null)]).toEqual([null, null, null]);
+    // An output or a condition with no value to show is left out.
     json.measurements.conditions.push({ name: 'Mach', value: null as unknown as number, units: '' });
-    expect(readCfdNumbers(json)!.conditions).toHaveLength(3);
+    json.measurements.outputs.push({ name: 'Moment', value: Number.NaN, units: 'N m' });
+    expect([readCfdNumbers(json)!.conditions.length, readCfdNumbers(json)!.outputs.length]).toEqual([3, 1]);
   });
 });
 
 describe('its row', () => {
   it('reads its conditions, values with their units, the minus the real one; with none, its name', () => {
     expect(cfdRowTitle(readCfdNumbers(numbers(30, 4)), 'wing')).toBe('30 m/s · 4 deg · 1 km');
+    // Each as Results reads it: a value with its units, or alone.
+    expect([cfdMeasureText({ value: -2.5, units: 'N' }), cfdMeasureText({ value: 'cruise', units: '' })]).toEqual(['−2.5 N', 'cruise']);
     expect(cfdRowTitle(readCfdNumbers(numbers(12.5, -2)), 'wing')).toBe('12.5 m/s · −2 deg · 1 km');
     const unitless = numbers(30, 4);
     unitless.measurements.conditions = [{ name: 'Case', value: 'cruise' as unknown as number, units: '' }];

@@ -259,7 +259,7 @@ test('a field result opens in Jet on the field it was painted with: the bar unde
   assert.equal(await controls.getByRole('button', { name: 'Fit the Pressure range to all its values' }).isDisabled(), false);
   assert.equal(await controls.getByRole('button', { name: 'Reset the Pressure range' }).isDisabled(), true);
   // The dock: just above Quick Edit and centred on it; at rest, the field chosen alone; woken, Geometry and every field
-  // the file holds, as it names them, and the colour bar's chip. No Result tab.
+  // the file holds, as it names them. No Result tab.
   await rest(page, pane);
   const [docked, quickEdit] = [await dock(pane).boundingBox(), await pane.locator('[data-quick-edit]').boundingBox()];
   assert.ok(docked.y + docked.height <= quickEdit.y && near(docked.x + docked.width / 2, quickEdit.x + quickEdit.width / 2, 2),
@@ -267,7 +267,7 @@ test('a field result opens in Jet on the field it was painted with: the bar unde
   assert.deepEqual(await shownChips(pane), ['PRESSURE']);
   await wake(dock(pane));
   assert.deepEqual(await shownChips(pane), ['Geometry', 'PRESSURE', 'WALLSHEARSTRESS', 'WALLSHEARSTRESS_X', 'WALLSHEARSTRESS_Y',
-    'WALLSHEARSTRESS_Z', 'CP', 'CF', 'Colour bar']);
+    'WALLSHEARSTRESS_Z', 'CP', 'CF']);
   assert.equal(await pane.getByRole('tab', { name: 'Result' }).count(), 0);
   assert.deepEqual(errors, []);
 });
@@ -535,18 +535,28 @@ test('the colour settings: a colour map, reversed, recolours the part and the ba
   assert.deepEqual([...first.errors, ...again.errors], []);
 });
 
-test('the bar hides from its strip and comes back from the dock, whose chip for it stays in sight while it is hidden', async (t) => {
+test('the bar hides from its strip and comes back from Display\'s Colour bar, after Show grid and there only while a field is drawn', async (t) => {
   const { page, errors, pane } = await open(t, 'fields.glb');
   const bar = pane.getByRole('group', { name: 'Pressure colour bar' });
   await bar.waitFor();
   await (await strip(bar)).getByRole('button', { name: 'Hide the colour bar' }).click();
   await bar.waitFor({ state: 'detached' });
   await rest(page, pane);
-  assert.deepEqual(await shownChips(pane), ['PRESSURE', 'Colour bar']);
-  const chip = dock(pane).getByRole('button', { name: 'Colour bar' });
-  assert.deepEqual([await chip.getAttribute('aria-pressed'), await chip.getAttribute('title')], ['false', 'Show the colour bar']);
-  await chip.click();
+  assert.deepEqual(await shownChips(pane), ['PRESSURE']);
+  await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
+  const card = page.locator('[data-display-settings-card]');
+  await card.waitFor();
+  const switches = await card.getByRole('switch').evaluateAll((all) => all.map((each) => each.getAttribute('aria-label')));
+  assert.equal(switches.indexOf('Colour bar'), switches.indexOf('Show grid') + 1, JSON.stringify(switches));
+  const toggle = card.getByRole('switch', { name: 'Colour bar', exact: true });
+  assert.equal(await toggle.getAttribute('aria-checked'), 'false');
+  await toggle.click();
   await bar.waitFor();
+  assert.equal(await toggle.getAttribute('aria-checked'), 'true');
+  // Geometry draws no field and has no bar: no Colour bar in Display.
+  await pick(pane, '');
+  await toggle.waitFor({ state: 'detached' });
+  assert.equal(await card.getByRole('switch', { name: 'Show grid', exact: true }).count(), 1);
   assert.deepEqual(errors, []);
 });
 

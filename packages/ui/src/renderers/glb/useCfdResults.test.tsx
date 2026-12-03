@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 // A result's numbers as CADx writes them, run at `velocity`.
 const numbers = (velocity: number) => ({ generator: 'CADx simulation result', document: 'assemblies/wing.step',
-  verdict: { headline: `Lift ${velocity} N` }, measurements: { conditions: [{ name: 'Velocity', value: velocity, units: 'm/s' }] } });
+  measurements: { conditions: [{ name: 'Velocity', value: velocity, units: 'm/s' }] } });
 
 // A workspace's client over `files` (each numbers file by its path: its JSON, or none), its folders' listings as the
 // spec gives them (`list`), each read answered when `answer` lets it: at once, or held.
@@ -41,14 +41,16 @@ function workspace(files: Record<string, unknown>, { held = false } = {}) {
 const host = { navigation: { openFile: () => {} } };
 const wrapper = ({ children }: { children: React.ReactNode }) => <ViewerHostContext.Provider value={host as any}>{children}</ViewerHostContext.Provider>;
 const results = (client: unknown, path: string) => renderHook(() => useCfdResults({ path, client: client as any, url: path }) as any, { wrapper });
-const rows = (state: any): [string, string | null][] | null =>
-  state.results?.groups.flatMap((group: any) => group.results.map((result: any) => [result.path, result.numbers?.headline ?? null])) ?? null;
+const rows = (state: any): [string, number | null][] | null =>
+  state.results?.groups.flatMap((group: any) => group.results.map((result: any) => [result.path, result.numbers?.conditions[0]?.value ?? null])) ?? null;
 
 it('reads a result\'s numbers from its own folder: two runs of one name in two folders never answer for each other', async () => {
   // Run A has numbers; run B, of the same name in another folder, has none: B is no result, never A's numbers.
   const both = workspace({ '/runA/run-0.cfd.json': numbers(30) });
   const a = results(both.client, '/runA/run-0.cfd.glb');
-  await waitFor(() => expect(rows(a.result.current)).toEqual([['/runA/run-0.cfd.glb', 'Lift 30 N']]));
+  await waitFor(() => expect(rows(a.result.current)).toEqual([['/runA/run-0.cfd.glb', 30]]));
+  // Its own numbers, for Results.
+  expect(a.result.current.results.numbers.conditions).toEqual([{ name: 'Velocity', value: 30, units: 'm/s' }]);
   const b = results(both.client, '/runB/run-0.cfd.glb');
   await waitFor(() => expect(b.result.current.pending).toBe(false));
   expect(b.result.current.results).toBeNull();
@@ -59,7 +61,7 @@ it('reads a result\'s numbers from its own folder: two runs of one name in two f
   await waitFor(() => expect(none.result.current.pending).toBe(false));
   expect(none.result.current.results).toBeNull();
   const own = results(other.client, '/runB/run-0.cfd.glb');
-  await waitFor(() => expect(rows(own.result.current)).toEqual([['/runB/run-0.cfd.glb', 'Lift 40 N']]));
+  await waitFor(() => expect(rows(own.result.current)).toEqual([['/runB/run-0.cfd.glb', 40]]));
 });
 
 it('lists every result of a folder as full as a folder lists (2000), the open one among them, every read answered however late', async () => {

@@ -15,8 +15,8 @@ let feaView = null;
 export const loadFeaView = () => import("./feaView.jsx").then((module) => { feaView = module; return module; });
 
 /**
- * The results viewer for a scene that carries an FEA result or a field result, or a simulation result's file (its Model
- * tab there whether or not its picture loads), loaded the first time one does; `pending` while it loads. A plain GLB's
+ * The results viewer for a scene that carries an FEA result or a field result, or a simulation result's file (its Runs
+ * there whether or not its picture loads), loaded the first time one does; `pending` while it loads. A plain GLB's
  * is null. Should the chunk fail to load, `error` says so, and the result is not drawn as the plain GLB it is not.
  * `fea`: whether it is an FEA result.
  */
@@ -48,8 +48,7 @@ function useFeaView(root, path) {
  * CAM viewer and job (`cam`: `{ cv, job }`, nulls for any other GLB).
  *
  * A simulation result (`<name>.cfd.glb`, its numbers the `<name>.cfd.json` beside it) waits for its own numbers too,
- * so its Model tab, the results beside it (`useCfdResults.js`), is there from its first frame (`results`, null for any
- * other GLB). Its view takes another result of its run in place (the renderer's `continues`): this file is handed the
+ * so its Runs, the results beside it (`useCfdResults.js`), come with its picture (`results`, null for any other GLB). Its view takes another result of its run in place (the renderer's `continues`): this file is handed the
  * next one's `view` and `data`, and the scene on screen stays until the next one's has loaded (`useGlbScene`).
  */
 export function GlbResultFile({ view, data, surface }) {
@@ -72,7 +71,7 @@ function CamResultSurface({ view, document, loaded, pending: feaPending, feaErro
     error: loaded.error || feaError || camFailed,
     busy: loaded.busy || pending
   };
-  // Model is drawn by the results viewer (`fields`, its chunk, loaded by the file's name): its results are handed with
-  // it, never before it, whichever comes first. A viewer that does not load is the file failing, with no Model.
+  // Runs is drawn by the results viewer (`fields`, its chunk, loaded by the file's name): its results are handed with
+  // it, never before it, whichever comes first. A viewer that does not load is the file failing, with no Runs.
   return <Surface view={view} document={document} loaded={shown} cam={{ cv, job }} fields={fields} results={fields ? cfd.results : null} />;
 }

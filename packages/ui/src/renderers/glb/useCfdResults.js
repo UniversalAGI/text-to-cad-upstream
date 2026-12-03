@@ -55,19 +55,20 @@ const noSnapshot = () => null;
 
 /**
  * The results beside a simulation result (`<name>.cfd.glb` with its `<name>.cfd.json`, `cfdResults.js`), for its
- * Model tab: every result in its folder, listed by the workspace's client for as long as the result is open
+ * Runs: every result in its folder, listed by the workspace's client for as long as the result is open
  * (`watchFolder`: the web viewer's client reads the folder as it reads the files on screen, the CAD app's is told by
  * its sync, one shape either way), and each one's numbers, the small JSON beside its picture, read through the one
  * reader of them (`besideJson.js`), never its picture: every one, as the rows' order and parts are their numbers'
  * (a host's limit on requests in flight is the host bridge's to keep). A result's picture whose numbers are missing or
  * are not a result's is not a row; one whose numbers could not be read (the way to them failed) is a row by its name,
- * read again with the folder's next listing. A result whose own numbers are not a result's has no Model tab, and its
+ * read again with the folder's next listing. A result whose own numbers are not a result's has no Runs, and its
  * folder is not listed; nor has one in a view that cannot open another file in place (`navigation.openFile`).
  *
- * Returns `pending` while the open result's own numbers are read (the view waits for them as for its picture, so the
- * tab is there from the first frame), and `results`, null for any other file: `groups` (`cfdResultGroups`), `current`
- * (its path) and `open(path)`, which opens `path` in this view, replacing it: the view takes it in place (the GLB
- * renderer's `continues`), its picture swapped for the next one's once it is loaded.
+ * Returns `pending` while the open result's own numbers are read (the view waits for them as for its picture, so
+ * Runs is there with it), and `results`, null for any other file: `groups` (`cfdResultGroups`), `current` (its path),
+ * `numbers` (its own, `readCfdNumbers`'s; null while they could not be read) and `open(path)`, which opens `path` in
+ * this view, replacing it: the view takes it in place (the GLB renderer's `continues`), its picture swapped for the
+ * next one's once it is loaded.
  *
  * @param {{ path: string, client: import("@cad/core/client").CadClient | null, url: string }} options
  *   `url`: the open result's picture's asset URL, beside which every numbers file is read.
@@ -104,7 +105,7 @@ export function useCfdResults({ path, client, url }) {
   }, [wanted, resources, folder, url, listed]);
 
   // Each listed result's numbers, as read. A result read again (its numbers rewritten, or a read that failed asked
-  // again) keeps its row, and the open one its tab, until the new numbers are in; one never read is `UNREAD`.
+  // again) keeps its row, and the open one its Runs, until the new numbers are in; one never read is `UNREAD`.
   const last = useRef(new Map());
   const shown = useMemo(() => {
     const now = new Map();
@@ -128,7 +129,7 @@ export function useCfdResults({ path, client, url }) {
     const results = [...shown].filter(([, numbers]) => numbers).map(([entry, numbers]) => ({ path: `${folder.replace(/\/$/, "")}/${entry}`, name: entry, stem: cfdStem(entry),
       numbers: numbers === UNREAD ? null : numbers }));
     return { pending: false, results: {
-      groups: cfdResultGroups(results), current: file,
+      groups: cfdResultGroups(results), current: file, numbers: own === UNREAD ? null : own,
       open: (next) => openFile(next, { replace: true }),
     } };
   }, [wanted, own, shown, folder, file, openFile]);

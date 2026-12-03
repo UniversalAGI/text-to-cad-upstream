@@ -6,17 +6,12 @@
  * its pieces here, each called from one line of the view.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ScrollArea } from "@cad/ui/primitives/scroll-area";
-import { ToolStackContext } from "../../kit/tools/ToolStack.jsx";
 import { goneFromEngine } from "../useXbfScene.js";
 import { WORKSPACE_SELECTION_COLOR } from "./editLayout.js";
 import { rollbackExport } from "./rollbackExport.js";
 import { useXbfCadMode } from "./useXbfCadMode.jsx";
 
 const EMPTY = Object.freeze([]);
-// CAD mode's PMI, a section docked under the FeatureManager and always open: nothing sits on the model.
-// `panelHead` draws it as the column's section (`ToolPanel`'s docked mode): no box, the dock's head pinned over it.
-const PMI_DOCKED = Object.freeze({ panelHead: true });
 
 /**
  * What the view reads of CAD mode before it reads CAD mode (set by `useXbfCadSurface`): the rollback bar's body while
@@ -68,18 +63,4 @@ export function useRollbackExport(current, rollback) {
   const exportView = rollbackExport({ current, kept: exported.current.kept, rollback, bars: exported.current.bars });
   exported.current.kept = exportView;
   return exportView;
-}
-
-/**
- * CAD mode's design tree (`dock`, its `frame.leftDock`) with the PMI section docked under it (`pmi`, none where the
- * document has none): the tree as tall as its rows, up to 75% of the column, past which it scrolls; PMI directly under
- * it, filling the rest and scrolling inside itself.
- */
-export function cadLeftDock(dock, pmi) {
-  return dock && pmi ? <div className="grid min-h-0 flex-1 grid-rows-[fit-content(75%)_minmax(0,1fr)]">
-    <div className="flex min-h-0 flex-col overflow-hidden">{dock}</div>
-    <ScrollArea barShown className="border-t border-border" data-cad-dock="pmi">
-      <ToolStackContext.Provider value={PMI_DOCKED}>{pmi}</ToolStackContext.Provider>
-    </ScrollArea>
-  </div> : dock;
 }

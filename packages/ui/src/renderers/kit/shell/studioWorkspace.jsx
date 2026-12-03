@@ -1,12 +1,14 @@
 // Studio (studio-base): edit mode's workspace (`renderers/xbf/edit/`) as the frame lays it out over the view, a CAD
 // tool's window: the toolbar across the top, the design tree docked at the left, the open command's dialog beside it,
 // and the timeline along the bottom. `RendererShell` calls `useStudioWorkspace` and places what it answers; its props
-// (`ribbon`, `leftDock`, `bottomDock`, `dialogPlace`, `dialogOpen`) are handed here.
+// (`ribbon`, `leftDock`, `leftDockName`, `bottomDock`, `dialogPlace`, `dialogOpen`) are handed here.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@cad/ui/utils";
+import { ScrollArea } from "@cad/ui/primitives/scroll-area";
 import { WORKSPACE_DOCK_CLASS } from "../../../lib/workspaceSurface.js";
 import { DOCK_PANEL_HEAD_CLASS } from "../tools/DockedToolPanel.jsx";
+import { ToolStackContext } from "../tools/ToolStack.jsx";
 import { modelUpdateStatus, ViewUpdateStatus } from "../status/ViewUpdateStatus.jsx";
 import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM } from "./viewportLayout.js";
 
@@ -47,6 +49,23 @@ const UNDER_TOOLBAR_CLASS = "[&_[data-cad-tool-groups]]:top-[calc(var(--cad-work
 // The workspace fades in as the layout turns to it and out as Simple view takes its place: one opacity
 // transition this long (`duration-150`).
 const WORKSPACE_FADE_MS = 150;
+// The sections docked under the design tree (CAD mode's PMI), always open: nothing sits on the model.
+// `panelHead` draws each as the column's section (`ToolPanel`'s docked mode): no box, the dock's head pinned over it.
+const SECTIONS_DOCKED = Object.freeze({ panelHead: true });
+
+/**
+ * The design tree (`dock`, a renderer's `leftDock`) with the sections docked under it (`sections`: CAD mode's PMI;
+ * none where there are none): the tree as tall as its rows, up to 75% of the column, past which it scrolls; the
+ * sections directly under it, filling the rest and scrolling inside themselves.
+ */
+export function cadLeftDock(dock, sections) {
+  return dock && sections ? <div className="grid min-h-0 flex-1 grid-rows-[fit-content(75%)_minmax(0,1fr)]">
+    <div className="flex min-h-0 flex-col overflow-hidden">{dock}</div>
+    <ScrollArea barShown className="border-t border-border" data-cad-dock="sections">
+      <ToolStackContext.Provider value={SECTIONS_DOCKED}>{sections}</ToolStackContext.Provider>
+    </ScrollArea>
+  </div> : dock;
+}
 
 /**
  * The workspace's chrome as the frame draws it. While `up` (the tools are), what the renderer hands over
@@ -126,7 +145,7 @@ function usePastNavigator(rootRef, up, deps, remeasure) {
  * The workspace, laid out as a CAD tool lays out its window: the toolbar across the top (`ribbon`, given the strip's
  * tools for its command search; the strip keeps them, less the view's own controls, under the toolbar with its
  * panels and Quick Edit); the design tree, a column docked at the left under it, holding `leftDock`, which folds to
- * its title and stands in for the view's panel. The column takes its width from the canvas, so the model is never
+ * its title (`leftDockName`, else the FeatureManager's) and stands in for the view's panel. The column takes its width from the canvas, so the model is never
  * under it and the canvas resizes as the layout turns to the workspace and Simple view's ai layout, or as the column
  * folds: a plain resize, the camera left as it is. Beside it the place the open command's dialog mounts in
  * (`dialogPlace`, a ref callback); and the timeline along the bottom up to the cube (`bottomDock`, drawing its own
@@ -143,10 +162,10 @@ function usePastNavigator(rootRef, up, deps, remeasure) {
  * and `canvasClass`/`canvasStyle` (the canvas past the design tree's column and under the toolbar, so a fit centres
  * in the room the model really has).
  */
-export function useStudioWorkspace({ ribbon, leftDock, bottomDock, dialogPlace, dialogOpen, frame, tools, toolsHidden, previewing, compact, failed, mobile, references }) {
+export function useStudioWorkspace({ ribbon, leftDock, leftDockName, bottomDock, dialogPlace, dialogOpen, frame, tools, toolsHidden, previewing, compact, failed, mobile, references }) {
   const editFrame = !toolsHidden && !previewing;
   // The workspace, over the canvas while the tools are up, and for its fade as Simple view takes its place.
-  const workspace = useWorkspaceChrome(ribbon || leftDock || bottomDock || dialogPlace ? { ribbon, leftDock, bottomDock, dialogPlace } : null, editFrame);
+  const workspace = useWorkspaceChrome(ribbon || leftDock || bottomDock || dialogPlace ? { ribbon, leftDock, leftDockName, bottomDock, dialogPlace } : null, editFrame);
   // The design tree folded to its title, as long as the frame is up.
   const [navigatorFolded, setNavigatorFolded] = useState(false);
   // The canvas starts past the design tree's column. Through a load the tools are away and the room is kept, so
@@ -203,13 +222,13 @@ export function useStudioWorkspace({ ribbon, leftDock, bottomDock, dialogPlace, 
     {workspace.chrome.ribbon ? <div ref={workspaceToolbar} className="pointer-events-auto absolute inset-x-0 top-0" data-cad-dock="toolbar">
       {workspace.chrome.ribbon(tools, toolbarView)}
     </div> : null}
-    {workspace.chrome.leftDock ? <aside aria-label="FeatureManager design tree" data-cad-dock="navigator" style={NAVIGATOR_POSITION}
+    {workspace.chrome.leftDock ? <aside aria-label={workspace.chrome.leftDockName || "FeatureManager design tree"} data-cad-dock="navigator" style={NAVIGATOR_POSITION}
       data-cad-dock-full={navigatorFolded ? undefined : ""}
       className={cn(WORKSPACE_DOCK_CLASS, NAVIGATOR_QUIET_CHECKS_CLASS, "pointer-events-auto absolute left-0 flex w-[16rem] flex-col overflow-hidden @max-xl/cad-viewport:hidden",
         navigatorFolded ? "border-b" : "bottom-0")}>
       <button type="button" aria-expanded={!navigatorFolded} onClick={() => setNavigatorFolded(folded => !folded)}
         className={cn(DOCK_PANEL_HEAD_CLASS, "pr-2 hover:bg-cad-ws-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/45")}>
-        <span className="min-w-0 flex-1 truncate">FeatureManager</span>
+        <span className="min-w-0 flex-1 truncate">{workspace.chrome.leftDockName || "FeatureManager"}</span>
         <ChevronDown className={cn("size-3 shrink-0 text-muted-foreground", navigatorFolded && "-rotate-90")} aria-hidden="true" />
       </button>
       <div hidden={navigatorFolded} className="flex min-h-0 flex-1 flex-col border-t border-border">{workspace.chrome.leftDock}</div>

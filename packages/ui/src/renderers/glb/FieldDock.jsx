@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Palette } from "lucide-react";
 import { cn } from "@cad/ui/utils";
 import { useI18n } from "@cad/ui/i18n";
 import { DOCK_DIVIDER, DOCK_FOLD, DOCK_GLASS, DOCK_KEPT, chipClass } from "./dockChrome.js";
@@ -21,14 +20,13 @@ function Fold({ kept = false, children }) {
  * A field result's fields at the view's foot, as UniversalAGI's reservoir viewer's dock offers its fields (its
  * `viewer-dock.tsx`): one pill of chips, Geometry (no field, `NO_FIELD`) and each field the file holds, called by the
  * name the file gives it (`fieldTitle`) in capitals, in the file's order; after the field chosen, where it is a vector,
- * its parts (`parts`, `fieldParts`: its magnitude, then X, Y, Z); last, the colour bar, shown or hidden (`barShown`).
- * While the pointer is elsewhere the pill dims and folds to the chip chosen (and the part, where one is), and to the
- * colour bar's chip while the bar is hidden, so the way back is in sight. Nothing is named but what the file names.
+ * its parts (`parts`, `fieldParts`: its magnitude, then X, Y, Z). While the pointer is elsewhere the pill dims and
+ * folds to the chip chosen (and the part, where one is). Nothing is named but what the file names.
  *
- * `value` is the field's attribute; `onField(attribute)`, `onPart(component)` (null, the magnitude),
- * `onBarShown(shown)`. Just above Quick Edit's bar, centred; its chips scroll sideways where the view is narrower.
+ * `value` is the field's attribute; `onField(attribute)`, `onPart(component)` (null, the magnitude). Just above Quick
+ * Edit's bar, centred; its chips scroll sideways where the view is narrower.
  */
-export function FieldDock({ fields, value, parts = [], part = null, onField, onPart, barShown = true, onBarShown }) {
+export function FieldDock({ fields, value, parts = [], part = null, onField, onPart }) {
   const { t } = useI18n();
   const rowRef = useRef(null);
   const [span, setSpan] = useState(null);
@@ -73,15 +71,6 @@ export function FieldDock({ fields, value, parts = [], part = null, onField, onP
                 data-field-part={component ?? "magnitude"}>{component === null ? t("fea.magnitude") : partAxis(component)}</button>
             </Fold>)}
           </div>
-        </> : null}
-        {chosen ? <>
-          <Fold><span aria-hidden="true" className={DOCK_DIVIDER} /></Fold>
-          <Fold kept={!barShown}>
-            <button type="button" aria-pressed={barShown} onClick={() => onBarShown(!barShown)} className={chipClass(false)}
-              title={t(barShown ? "fea.hideColourBar" : "fea.showColourBar")} data-field-dock-bar="">
-              <Palette className="size-3.5" strokeWidth={2} aria-hidden="true" />{t("fea.colourBarChip")}
-            </button>
-          </Fold>
         </> : null}
       </div>
     </div>
