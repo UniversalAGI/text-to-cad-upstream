@@ -18,6 +18,7 @@ Files are exports, written when asked.
 | Task | Start with | Reference |
 | --- | --- | --- |
 | Create or edit a part or assembly | A model script ([below](#write-a-model-and-run-it)) | [Models](references/model-contract.md), [build123d](references/build123d-modeling.md), [positioning](references/positioning.md) |
+| Build an assembly of several parts | In stages the person watches ([below](#build-an-assembly-in-stages)) | [Parameters](references/model-contract.md#parameters-a-person-tunes) |
 | Let the person tune a number (a wall, a fit, a count) | `model.param(...)` at the script's top level; change a value by editing its number and running the script | [Parameters](references/model-contract.md#parameters-a-person-tunes) |
 | Draw a profile as a CAD sketcher does (relations, dimensions) | `cad.sketch` in the body | [Sketching](references/sketching.md) |
 | Edit a part by hand in the viewer's design tree (Equations, features) | The script stays the source | [Edit mode](references/edit-mode.md) |
@@ -97,7 +98,7 @@ built src/bracket.py::bracket cold in 2.61s: bodies 1 run; 6 misses, 0 hits; bod
 
 Each call prints how its model built, what it holds, its document's `id:` and its page, `view:`. The
 id comes from the script's path and the function's name, so it is the same on every run: use it for
-every command, and give the person the page once ([Show the model](#show-the-model)).
+every command, and show the person the page once ([Show the model](#show-the-model)).
 
 - **A model function takes no arguments.** Dimensions are arguments of a plain helper, and each
   configuration is a `@model` of its own. Calling one returns a handle: `.id`, `.url`, `.shape`, `.export(...)`.
@@ -122,6 +123,48 @@ every command, and give the person the page once ([Show the model](#show-the-mod
   ([fillets and chamfers](references/build123d-modeling.md#fillets-and-chamfers)).
 - Units are millimetres, +Z up. A part designed in centimetres, inches, metres, kilometres or feet
   names its unit and multiplies its sizes by it (`CM = 10`, `INCH = 25.4`, `M = 1000`, `KM = 1000000`, `FT = 304.8`).
+
+## Build an assembly in stages
+
+The person watches an assembly of several parts come together a stage at a time, rather than waiting
+for the finished model:
+
+1. Plan 4 to 8 stages in the order the product is put together: the base or frame first, then what
+   mounts on it, inside out (a structure, its mechanisms and electronics, their actuators), and
+   enclosures and external parts last. Keep the datums every stage seats on (`DECK_TOP`, `HUB_R`) as
+   constants at the script's top.
+2. Declare the stage beside them, `STAGE = model.param("stage", 1, min=1, max=N)`, and have the body
+   add each stage's parts only from that stage on (`if STAGE >= 2:`).
+3. Write stage 1, run the script and show the model ([Show the model](#show-the-model)), once: every
+   later run of the same script and `@model` refreshes that view in place, so keep the file's path and
+   the function's name for the whole build.
+4. Write the remaining stages, in one edit where you can, then set the stage's number to each next
+   stage and run the script, one run per stage, in one shell command where you can. The server replays
+   what the earlier stages built, so each run takes a fraction of a second and its line says what it
+   added (`parts 5 (+4)`).
+5. Finish on N, so the script builds the whole assembly; the person steps back through the build with
+   the stage's slider in the viewer.
+6. Check the finished assembly ([Check each change](#check-each-change)): `cad model interference "$ID"`,
+   then the snapshots its review takes. Check a stage on its own only where it is tight (a packed
+   bay); a check after every stage stalls the build the person is watching.
+
+```python
+DECK_TOP = 46.0                              # a datum every stage seats on
+STAGE = model.param("stage", 1, min=1, max=3)
+
+
+@model
+def tower():
+    parts = [base()]                         # 1: the base
+    if STAGE >= 2:
+        parts += posts()                     # 2: the posts on it
+    if STAGE >= 3:
+        parts.append(deck(DECK_TOP))         # 3: the deck on the posts
+    return bd.Compound(children=parts, label="tower")
+```
+
+A single part, an edit to an assembly already built, or one the person asks to see only whole needs
+no stages.
 
 ## Commands
 
@@ -220,4 +263,5 @@ of the page. If it fails to launch, say so.
 ## Hand off
 
 Say what was made or changed, the files written, the checks run and what they showed, what no check
-covered, and every assumption or departure from the request.
+covered, and every assumption or departure from the request. For an assembly built in stages, name
+its stages and say that the stage's slider in the viewer steps through them.
