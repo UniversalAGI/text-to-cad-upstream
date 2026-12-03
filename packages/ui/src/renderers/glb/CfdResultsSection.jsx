@@ -76,7 +76,7 @@ export function CfdRuns({ groups, current, onOpen }) {
     <div ref={listRef} className="flex flex-col px-1 py-1" data-cfd-results="" onKeyDown={walk}>
       {grouped ? groups.map((group) => {
         const part = group.part || t("fea.otherResults");
-        return <section key={group.document} aria-label={part} data-cfd-results-part={part}>
+        return <section key={group.key} aria-label={part} data-cfd-results-part={part}>
           <TreeRowHeading className={PART_HEADING_CLASS} style={PART_HEADING}>{part}<span className="ml-1 tabular-nums">{group.results.length}</span></TreeRowHeading>
           {rowsOf(group.results)}
         </section>;

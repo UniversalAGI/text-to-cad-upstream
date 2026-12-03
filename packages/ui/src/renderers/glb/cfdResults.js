@@ -33,7 +33,8 @@ const measured = (listed) => (Array.isArray(listed) ? listed : [])
  * A result's numbers, from its `.cfd.json`, or null where it is not one (another generator, not an object):
  * `outputs` and `conditions` (each `{ name, value, units }`, in the order the file lists them; a value is a number or
  * words), `analysis` (what it measured, as the file names it, "aerodynamics"; "" for none), `notes` (its findings'
- * words, in its order) and `document` (the part it was run on, as the file names it; "" for none).
+ * words, in its order), `document` (the part it was run on, as the file names it; "" for none), and `geometry` and
+ * `model` (the ids of the geometry and the model it was computed with; "" for none).
  */
 export function readCfdNumbers(json) {
   if (!plainObject(json) || json.generator !== CFD_GENERATOR) return null;
@@ -44,6 +45,8 @@ export function readCfdNumbers(json) {
     analysis: typeof json.analysis === "string" ? json.analysis : "",
     notes: findings.filter((finding) => plainObject(finding) && typeof finding.message === "string" && finding.message).map((finding) => finding.message),
     document: typeof json.document === "string" ? json.document : "",
+    geometry: typeof json.geometry === "string" ? json.geometry : "",
+    model: typeof json.model === "string" ? json.model : "",
   };
 }
 
@@ -62,15 +65,20 @@ export function cfdRowTitle(numbers, stem) {
 // The part a result was run on, by name ("blended_wing_drone.step"); "" for none.
 const cfdPartName = (numbers) => baseName(numbers?.document);
 
+// The sweep a result is one of: its geometry and model, where its file names a geometry, else the part it was run on.
+const cfdSweep = (numbers) => (numbers?.geometry ? `${numbers.geometry}\n${numbers.model}` : numbers?.document || "");
+
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const compareValue = (left, right) => (typeof left === "number" && typeof right === "number" ? left - right
   : typeof left === "number" ? -1 : typeof right === "number" ? 1 : collator.compare(left, right));
 
-// The one order of a folder's results: by part (a result run on none last), then by its conditions' values, compared
+// The one order of a folder's results: by part (a result run on none last), then by sweep, then by its conditions' values, compared
 // numerically, in the order the file lists them (the first first), then by name.
 function compareCfdResults(left, right) {
   const [a, b] = [left.numbers?.document || "", right.numbers?.document || ""];
   if (a !== b) return !a ? 1 : !b ? -1 : collator.compare(cfdPartName(left.numbers), cfdPartName(right.numbers)) || collator.compare(a, b);
+  const [c, d] = [cfdSweep(left.numbers), cfdSweep(right.numbers)];
+  if (c !== d) return collator.compare(c, d);
   const [first, second] = [left.numbers?.conditions || [], right.numbers?.conditions || []];
   for (let at = 0; at < Math.min(first.length, second.length); at += 1) {
     const order = compareValue(first[at].value, second[at].value);
@@ -80,20 +88,20 @@ function compareCfdResults(left, right) {
 }
 
 /**
- * A folder's results as Runs lists them: in the one order (`compareCfdResults`), grouped by the part each was
- * run on (`document`; "" for none), each group `{ document, part, results }` (`part` its name). A folder of one part is
- * one group.
+ * A folder's results as Runs lists them: in the one order (`compareCfdResults`), grouped by sweep (`cfdSweep`: the
+ * geometry and model each was computed with, else the part it was run on), each group `{ key, document, part, results }`
+ * (`key` its sweep, `part` its part's name). A folder of one sweep is one group.
  * @template {{ stem: string, numbers: ReturnType<typeof readCfdNumbers> }} T
  * @param {readonly T[]} results
- * @returns {{ document: string, part: string, results: T[] }[]}
+ * @returns {{ key: string, document: string, part: string, results: T[] }[]}
  */
 export function cfdResultGroups(results) {
   const groups = [];
   for (const result of [...results].sort(compareCfdResults)) {
-    const document = result.numbers?.document || "";
+    const key = cfdSweep(result.numbers);
     const last = groups.at(-1);
-    if (last && last.document === document) last.results.push(result);
-    else groups.push({ document, part: cfdPartName(result.numbers), results: [result] });
+    if (last && last.key === key) last.results.push(result);
+    else groups.push({ key, document: result.numbers?.document || "", part: cfdPartName(result.numbers), results: [result] });
   }
   return groups;
 }
