@@ -591,6 +591,8 @@ export default {
   "viewCube.step.downTip": "ビューを下に回転（上下にドラッグすると自由に回転）",
   "viewCube.step.leftTip": "ビューを左に回転（左右にドラッグすると自由に回転）",
   "viewCube.step.rightTip": "ビューを右に回転（左右にドラッグすると自由に回転）",
+  "viewCube.home": "ホームビューに移動",
+  "viewCube.homeTip": "ホームビューに移動（右前の上方からモデル全体を表示）",
 
   "quickEdit.title": "クイック編集",
   "quickEdit.ref": "参照 {count} 件",

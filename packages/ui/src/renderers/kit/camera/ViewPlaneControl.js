@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, RotateCcw, RotateCw } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, House, RotateCcw, RotateCw } from "lucide-react";
 import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { VIEW_CUBE_CORNERS, VIEW_CUBE_EDGES, viewPlaneTitle } from "./viewportCameraKit.js";
 import { axisColors } from "@cad/core/lib/viewportTheme.js";
@@ -53,6 +53,8 @@ const ARROWS = Object.freeze([
 // Each arrow is on the quiet chrome's surface, legible over the grid and the model, its glyph at full strength.
 const ARROW_RING_CLASS = "pointer-events-auto grid grid-cols-[var(--cad-icon-button)_auto_var(--cad-icon-button)] grid-rows-[var(--cad-icon-button)_auto_var(--cad-icon-button)] place-items-center p-2";
 const ARROW_BUTTON_CLASS = `${QUIET_CHROME_SURFACE_CLASS} rounded-full text-foreground active:scale-90`;
+// Home (`goHome`) stands in the ring's bottom-right cell, its tooltip below it as the right-hand arrows' are.
+const HOME_AREA = "3 / 3";
 // A draggable arrow says which way it drags, and a touch drag turns the view rather than scrolling the page.
 const DRAG_BUTTON_CLASS = { across: `${ARROW_BUTTON_CLASS} touch-none cursor-ew-resize`, along: `${ARROW_BUTTON_CLASS} touch-none cursor-ns-resize` };
 
@@ -189,6 +191,8 @@ function ViewPlaneControl({
   stepView,
   // Turns the view as an arrow is dragged: `(step, alongPx, starts)`, the pixels from the press the arrow's way (`way`).
   dragView,
+  // Eases to the home view, the whole model from the opening direction; without it the ring has no Home.
+  goHome,
   // The viewport's light or dark (`lib/viewportTheme.js`): the axes in the one XYZ palette, as the grid's.
   scheme = "light"
 }) {
@@ -464,6 +468,13 @@ function ViewPlaneControl({
               </ToolbarButton>
             );
           })}
+          {typeof goHome === "function" ? (
+            <ToolbarButton label={t("viewCube.home")} tooltip={t("viewCube.homeTip")} tooltipSide="bottom" disabled={disabled}
+              className={ARROW_BUTTON_CLASS} style={{ gridArea: HOME_AREA }} data-view-cube-home=""
+              onClick={() => { usage.used("view_home"); goHome(); }}>
+              <House className="size-glyph-sm" />
+            </ToolbarButton>
+          ) : null}
         </div>
       ) : showSelector ? cube : null}
     </div>

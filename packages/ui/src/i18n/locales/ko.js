@@ -591,6 +591,8 @@ export default {
   "viewCube.step.downTip": "뷰를 아래로 회전 (위아래로 드래그하면 자유롭게 회전)",
   "viewCube.step.leftTip": "뷰를 왼쪽으로 회전 (좌우로 드래그하면 자유롭게 회전)",
   "viewCube.step.rightTip": "뷰를 오른쪽으로 회전 (좌우로 드래그하면 자유롭게 회전)",
+  "viewCube.home": "홈 뷰로 이동",
+  "viewCube.homeTip": "홈 뷰로 이동 (오른쪽 앞 위에서 모델 전체를 표시)",
 
   "quickEdit.title": "빠른 편집",
   "quickEdit.ref": "참조 {count}개",

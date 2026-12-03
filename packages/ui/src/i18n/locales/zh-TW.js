@@ -592,6 +592,8 @@ export default {
   "viewCube.step.downTip": "向下旋轉視圖（上下拖曳可自由旋轉）",
   "viewCube.step.leftTip": "向左旋轉視圖（左右拖曳可自由旋轉）",
   "viewCube.step.rightTip": "向右旋轉視圖（左右拖曳可自由旋轉）",
+  "viewCube.home": "跳至主視圖",
+  "viewCube.homeTip": "跳至主視圖（從右前上方顯示整個模型）",
 
   "quickEdit.title": "快速編輯",
   "quickEdit.ref": "{count} 個參照",
