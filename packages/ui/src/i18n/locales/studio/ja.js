@@ -103,7 +103,7 @@ export default {
   // PMI's switch lighting the faces no tolerance holds (`renderers/xbf/pmi/studioUntolerancedFaces.jsx`).
   "pmi.untoleranced": "公差のない面",
   // While the agent's turn runs, in the frame's status place (`kit/shell/StudioWorkingNote.jsx`).
-  "studio.working": "Studio がこの部品を変更しています…",
+  "studio.working": "CADx がこの部品を変更しています…",
   "studio.workingLabel": "エージェントがこのプロジェクトで作業中です",
   "studio.quickEditDescribe": "変更内容を入力（このチャットに送信）…",
   // Probe, on a result a field colours: its tool, its readings and their chips (`renderers/kit/tools/probe`).
