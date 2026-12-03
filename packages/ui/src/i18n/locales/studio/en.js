@@ -52,7 +52,6 @@ export default {
   "fea.results": "Results",
   "fea.outputs": "Outputs",
   "fea.conditions": "Conditions",
-  "fea.notes": "Notes",
   "fea.geometry": "Geometry",
   "fea.colourMap": "Colour scheme",
   "fea.surfaceView": "Surface",

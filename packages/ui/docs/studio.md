@@ -236,10 +236,9 @@ UniversalAGI's platform shows a result:
   a heading per part where the folder holds results of more than one; in one order, by part, then by each condition's
   value in the order the file lists them, then by name (`compareCfdResults`). Docked under the tree, as CAD mode's PMI
   is, Scene where the file has layers, then **Results**, the open run's numbers (`CfdResultsSection`), built as PMI is:
-  what it measured under the file's own word for its analysis (else Outputs), its **Conditions**, each a row of its
-  name, muted, and its value at the right, and its **Notes** (its findings' words), wrapped; each only where the file
-  lists any, and no Results for a run that lists none. A picture whose numbers are missing or are
-  not a result's is no row; one whose numbers could not be read (the host or the connection failed the read) is a row by
+  what it measured under the file's own word for its analysis (else Outputs) and its **Conditions**, each a row of its
+  name, muted, and its value at the right; each only where the file lists any, and no Results for a run that lists
+  none. A picture whose numbers are missing or are not a result's is no row; one whose numbers could not be read (the host or the connection failed the read) is a row by
   its name, read again with the folder's next listing. Every result's numbers are read, as the order and the parts are
   theirs; the MCP App page keeps its requests to its host within the host's limit (`apps/mcp/src/host/bridge.ts`'s
   `MAX_REQUESTS_IN_FLIGHT`), the rest waiting their turn. The folder is listed for as long as the result is open

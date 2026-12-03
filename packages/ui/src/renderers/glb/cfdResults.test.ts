@@ -28,17 +28,16 @@ describe('a simulation result by its name', () => {
 });
 
 describe('its numbers', () => {
-  it('are its outputs and conditions in the file\'s order, its analysis, its findings\' words and its part; another file\'s are none', () => {
+  it('are its outputs and conditions in the file\'s order, its analysis and its part; another file\'s are none', () => {
     const json = numbers(30, 4);
-    json.findings = [{ severity: 'info', code: 'mesh', message: 'Mesh converged to 1%' }, { severity: 'info', code: 'none' }, 'loose words'];
     expect(readCfdNumbers(json)).toEqual({
       outputs: [{ name: 'Lift', value: 65.06, units: 'N' }],
       conditions: [{ name: 'Velocity', value: 30, units: 'm/s' }, { name: 'Angle of attack', value: 4, units: 'deg' }, { name: 'Altitude', value: 1, units: 'km' }],
-      analysis: 'aerodynamics', notes: ['Mesh converged to 1%'], document: 'assemblies/blended_wing_drone.step',
+      analysis: 'aerodynamics', document: 'assemblies/blended_wing_drone.step',
     });
     // The fixture's: no outputs, no conditions, no analysis and no part.
     expect(readCfdNumbers({ generator: 'CADx simulation result', findings: [], verdict: { headline: 'U 0 to 5.831' }, measurements: { outputs: [], conditions: [] } }))
-      .toEqual({ outputs: [], conditions: [], analysis: '', notes: [], document: '' });
+      .toEqual({ outputs: [], conditions: [], analysis: '', document: '' });
     expect([readCfdNumbers({ generator: 'cad plan' }), readCfdNumbers([]), readCfdNumbers(null)]).toEqual([null, null, null]);
     // An output or a condition with no value to show is left out.
     json.measurements.conditions.push({ name: 'Mach', value: null as unknown as number, units: '' });

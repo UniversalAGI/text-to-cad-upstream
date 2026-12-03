@@ -45,7 +45,6 @@ export default {
   "fea.results": "결과",
   "fea.outputs": "출력",
   "fea.conditions": "조건",
-  "fea.notes": "참고",
   "fea.geometry": "형상",
   "fea.colourMap": "색 구성",
   "fea.surfaceView": "표면",

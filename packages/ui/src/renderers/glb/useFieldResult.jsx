@@ -179,7 +179,7 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
   // run's file lists any numbers.
   const runs = results ? <fv.CfdRuns groups={results.groups} current={results.current} onOpen={openResult} /> : null;
   const numbers = results?.numbers;
-  const numbered = numbers && (numbers.outputs.length || numbers.conditions.length || numbers.notes.length) ? <fv.CfdResultsSection numbers={numbers} /> : null;
+  const numbered = numbers && (numbers.outputs.length || numbers.conditions.length) ? <fv.CfdResultsSection numbers={numbers} /> : null;
   const dock = (scened) => resultsLeftDock(runs, scened || numbered ? <>{scened}{numbered}</> : null);
 
   if (!result) return { error: read.error, rendererState: null, probe: null, displaySections: null, panel: null, leftDock: runs ? () => dock(null) : null, overlay: null, floatingBar: null, showLayers: null };

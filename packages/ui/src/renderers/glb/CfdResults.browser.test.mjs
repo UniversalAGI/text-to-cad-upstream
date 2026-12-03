@@ -53,12 +53,11 @@ function scaled(glb, scale) {
   binHead.writeUInt32LE(binary.length, 0); binHead.writeUInt32LE(0x004e4942, 4);
   return Buffer.concat([head, jsonChunk, binHead, binary]);
 }
-// A result's numbers as CADx writes them; the wing's fastest, steepest run has a finding longer than a line of the dock.
-const LONG = 'The flow stays attached over the whole span and the wake steady downstream';
+// A result's numbers as CADx writes them.
 const lift = (velocity, angle) => Number((velocity * velocity * 0.02 * (angle + 1)).toFixed(1));
 const numbers = (part, velocity, angle) => Buffer.from(JSON.stringify({
   generator: 'CADx simulation result', analysis: 'aerodynamics', document: `assemblies/${part}.step`,
-  findings: part === 'wing' && velocity === 40 && angle === 6 ? [{ severity: 'info', code: 'flow', message: LONG }] : [],
+  findings: [],
   verdict: { headline: `Lift ${lift(velocity, angle)} N` },
   measurements: { outputs: [{ name: 'Lift', value: lift(velocity, angle), units: 'N' }],
     conditions: [{ name: 'Velocity', value: velocity, units: 'm/s' }, { name: 'Angle of attack', value: angle, units: 'deg' }],
@@ -822,7 +821,7 @@ for (const [count, keep] of [[1, ORDER.slice(0, 1)], [30, ORDER]]) {
 }
 
 for (const scheme of ['dark', 'light']) {
-  test(`in the docked column (${scheme}), every row of Runs and Results stays inside it, a run one line and a note over as many as it takes`, async (t) => {
+  test(`in the docked column (${scheme}), every row of Runs and Results stays inside it, a run one line`, async (t) => {
     const { page, pane, errors } = await open(t, 'wing-40mps-6deg.cfd.glb', { scheme });
     await rowsAre(page, 30);
     const past = await dock(pane).evaluate((column) => {
@@ -840,10 +839,6 @@ for (const scheme of ['dark', 'light']) {
     // Each run one line, its words cut, never wrapped.
     const heights = await pane.locator('[data-cfd-result]').evaluateAll((all) => [...new Set(all.map((element) => Math.round(element.getBoundingClientRect().height)))]);
     assert.equal(heights.length, 1, `one row height: ${heights}`);
-    // Its finding, under Notes, whole over more than one line.
-    const note = await pane.locator('[data-tool-panel-id="results"] [data-cfd-note]').evaluate((row) => ({ height: row.getBoundingClientRect().height, text: row.textContent }));
-    assert.equal(note.text, LONG);
-    assert.ok(note.height > heights[0], `the note wraps (${note.height} px against a row's ${heights[0]})`);
     // At its open row, the wing's last, Runs still says which part its rows were run on: the wing's heading, held at its top.
     const held = await pane.locator('[data-cfd-results-part="wing.step"] [data-tree-heading]').evaluate((heading) => {
       const box = heading.getBoundingClientRect();

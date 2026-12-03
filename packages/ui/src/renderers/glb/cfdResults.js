@@ -32,17 +32,15 @@ const measured = (listed) => (Array.isArray(listed) ? listed : [])
 /**
  * A result's numbers, from its `.cfd.json`, or null where it is not one (another generator, not an object):
  * `outputs` and `conditions` (each `{ name, value, units }`, in the order the file lists them; a value is a number or
- * words), `analysis` (what it measured, as the file names it, "aerodynamics"; "" for none), `notes` (its findings'
- * words, in its order) and `document` (the part it was run on, as the file names it; "" for none).
+ * words), `analysis` (what it measured, as the file names it, "aerodynamics"; "" for none) and `document` (the part
+ * it was run on, as the file names it; "" for none).
  */
 export function readCfdNumbers(json) {
   if (!plainObject(json) || json.generator !== CFD_GENERATOR) return null;
-  const findings = Array.isArray(json.findings) ? json.findings : [];
   return {
     outputs: measured(json.measurements?.outputs),
     conditions: measured(json.measurements?.conditions),
     analysis: typeof json.analysis === "string" ? json.analysis : "",
-    notes: findings.filter((finding) => plainObject(finding) && typeof finding.message === "string" && finding.message).map((finding) => finding.message),
     document: typeof json.document === "string" ? json.document : "",
   };
 }

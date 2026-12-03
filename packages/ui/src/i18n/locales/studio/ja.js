@@ -45,7 +45,6 @@ export default {
   "fea.results": "結果",
   "fea.outputs": "出力",
   "fea.conditions": "条件",
-  "fea.notes": "注記",
   "fea.geometry": "形状",
   "fea.colourMap": "配色",
   "fea.surfaceView": "表面",
