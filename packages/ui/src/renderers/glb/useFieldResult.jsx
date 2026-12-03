@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "@cad/ui/i18n";
 import { readFileView } from "../kit/shell/fileView.js";
-import { cadLeftDock } from "../kit/shell/studioWorkspace.jsx";
+import { resultsLeftDock } from "../kit/shell/studioWorkspace.jsx";
 import { sceneNodeName } from "../kit/inspector/studioSceneNames.js";
 import { studioNames } from "../../tab-store/studioNames.js";
 import { COLOUR_MAPS, colourMap } from "./colourMaps.js";
@@ -44,8 +44,8 @@ const NONE_HIDDEN = Object.freeze(new Set());
  * renderer's, filled once the shell exists: its frames and its view saves.
  *
  * A simulation result (`results`: `useCfdResults.js`'s, null for any other file, handed only with `fv`) has Studio's
- * docked column in place of the sidebar, as CAD mode's design tree with its PMI (`cadLeftDock`): **Runs**, the results
- * beside it (`CfdRuns`), and under it Scene and **Results**, the open run's numbers (`CfdResultsSection`), there even
+ * docked column in place of the sidebar (`resultsLeftDock`): **Runs**, the results
+ * beside it (`CfdRuns`), from the column's top, and at its foot Scene and **Results**, the open run's numbers (`CfdResultsSection`), there even
  * while no picture is (one that failed to load). A press on one of its rows shows that result in this view, which takes it in place, going on
  * as it was: the camera, the field and its part, the colours, the scale, the surface view, where the bar stands, and a
  * range the person set on the bar (dragged or typed: `choice.ranges`), until Reset; a range never set, or one at the
@@ -175,12 +175,12 @@ export function useFieldResult({ fv, scene, view, shellRef, results = null }) {
     if (ranges && Object.entries(ranges).some(own)) choose({ ranges: Object.fromEntries(Object.entries(ranges).filter((entry) => !own(entry))) });
     results.open(path);
   }, [fv, results, result, choose]);
-  // A simulation result's dock: Runs, and docked under it Scene where the file has layers and Results where the open
+  // A simulation result's dock: Runs, and docked at its foot Scene where the file has layers and Results where the open
   // run's file lists any numbers.
   const runs = results ? <fv.CfdRuns groups={results.groups} current={results.current} onOpen={openResult} /> : null;
   const numbers = results?.numbers;
   const numbered = numbers && (numbers.outputs.length || numbers.conditions.length || numbers.notes.length) ? <fv.CfdResultsSection numbers={numbers} /> : null;
-  const dock = (scened) => cadLeftDock(runs, scened || numbered ? <>{scened}{numbered}</> : null);
+  const dock = (scened) => resultsLeftDock(runs, scened || numbered ? <>{scened}{numbered}</> : null);
 
   if (!result) return { error: read.error, rendererState: null, probe: null, displaySections: null, panel: null, leftDock: runs ? () => dock(null) : null, overlay: null, floatingBar: null, showLayers: null };
   const layered = ({ selection, onPick }) => (layers.length > 1 ? <fv.FieldResultSection layers={{ layers, hidden, onToggle: toggleLayer,

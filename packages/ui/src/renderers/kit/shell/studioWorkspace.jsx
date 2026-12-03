@@ -85,18 +85,34 @@ function settleMoved(root, before) {
 // `panelHead` draws each as the column's section (`ToolPanel`'s docked mode): no box, the dock's head pinned over it.
 const SECTIONS_DOCKED = Object.freeze({ panelHead: true });
 
+// The column's two parts (`dock`: the tree; `sections`: what is docked under it), their row heights (`rows`) and the rule
+// between them (`rule`); the sections alone are drawn as the column's own (`SECTIONS_DOCKED`), and none where there are
+// none leave the tree alone.
+function dockWithSections(dock, sections, rows, rule) {
+  return dock && sections ? <div className={cn("grid min-h-0 flex-1", rows)}>
+    <div className="flex min-h-0 flex-col overflow-hidden">{dock}</div>
+    <ScrollArea barShown className={rule} data-cad-dock="sections">
+      <ToolStackContext.Provider value={SECTIONS_DOCKED}>{sections}</ToolStackContext.Provider>
+    </ScrollArea>
+  </div> : dock;
+}
+
 /**
  * The design tree (`dock`, a renderer's `leftDock`) with the sections docked under it (`sections`: CAD mode's PMI;
  * none where there are none): the tree as tall as its rows, up to 75% of the column, past which it scrolls; the
  * sections directly under it, filling the rest and scrolling inside themselves.
  */
 export function cadLeftDock(dock, sections) {
-  return dock && sections ? <div className="grid min-h-0 flex-1 grid-rows-[fit-content(75%)_minmax(0,1fr)]">
-    <div className="flex min-h-0 flex-col overflow-hidden">{dock}</div>
-    <ScrollArea barShown className="border-t border-border" data-cad-dock="sections">
-      <ToolStackContext.Provider value={SECTIONS_DOCKED}>{sections}</ToolStackContext.Provider>
-    </ScrollArea>
-  </div> : dock;
+  return dockWithSections(dock, sections, "grid-rows-[fit-content(75%)_minmax(0,1fr)]", "border-t border-border");
+}
+
+/**
+ * A simulation result's column: the runs (`dock`) filling the column from its top and scrolling inside themselves, the
+ * sections (the open run's numbers) at its foot, as tall as their rows up to 60% of the column, past which they scroll,
+ * set off from the runs by a heavier rule than the column's other lines, so the two read as two blocks.
+ */
+export function resultsLeftDock(dock, sections) {
+  return dockWithSections(dock, sections, "grid-rows-[minmax(0,1fr)_fit-content(60%)]", "border-t-2 border-border");
 }
 
 /**

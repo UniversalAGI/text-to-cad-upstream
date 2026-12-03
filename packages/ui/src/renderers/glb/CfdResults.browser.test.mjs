@@ -796,6 +796,31 @@ test('a result without its numbers has the file\'s own Model, its nodes; a plain
   assert.deepEqual([...lone.errors, ...plain.errors, ...stress.errors, ...part.errors], []);
 });
 
+// Results sit at the column's foot, Runs from its top, a heavier rule between: with one run, the gap is between them;
+// with thirty, Runs scrolls inside itself and Results keeps its place.
+for (const [count, keep] of [[1, ORDER.slice(0, 1)], [30, ORDER]]) {
+  test(`Results are snapped to the column's foot under a rule, Runs from its top (${count} run${count > 1 ? 's' : ''})`, async (t) => {
+    const first = ORDER[0];
+    const { page, pane, errors } = await open(t, `${first.name}.cfd.glb`, { prepare: () => {
+      for (const run of RUNS) if (!keep.includes(run)) { FILES.delete(`${run.name}.cfd.glb`); FILES.delete(`${run.name}.cfd.json`); }
+    } });
+    await rowsAre(page, count);
+    const box = await pane.locator('[data-cad-dock="navigator"]').evaluate((column) => {
+      const edge = column.getBoundingClientRect();
+      const sections = column.querySelector('[data-cad-dock="sections"]').getBoundingClientRect();
+      const lastRow = [...column.querySelectorAll('[data-cfd-result]')].at(-1).getBoundingClientRect();
+      const rule = parseFloat(getComputedStyle(column.querySelector('[data-cad-dock="sections"]')).borderTopWidth);
+      return { footGap: Math.round(edge.bottom - sections.bottom), rule, runsEnd: lastRow.bottom <= sections.top + 0.5, sectionsTop: sections.top, runsTop: column.querySelector('[data-cfd-results]').getBoundingClientRect().top - edge.top };
+    });
+    assert.equal(box.footGap, 0, 'Results end where the column does');
+    assert.ok(box.rule >= 2, `the rule between Runs and Results is heavier than a hairline (${box.rule} px)`);
+    assert.ok(box.runsTop < 100, `Runs start at the column's top (${box.runsTop} px down)`);
+    if (count === 1) assert.ok(box.runsEnd && box.sectionsTop > 200, `with one run, a gap lies between Runs and Results (Results from ${box.sectionsTop} px)`);
+    assert.equal(await dock(pane).locator('[data-tool-panel-id="results"]').isVisible(), true);
+    assert.deepEqual(errors, []);
+  });
+}
+
 for (const scheme of ['dark', 'light']) {
   test(`in the docked column (${scheme}), every row of Runs and Results stays inside it, a run one line and a note over as many as it takes`, async (t) => {
     const { page, pane, errors } = await open(t, 'wing-40mps-6deg.cfd.glb', { scheme });
